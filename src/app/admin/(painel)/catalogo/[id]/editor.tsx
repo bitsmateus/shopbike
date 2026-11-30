@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { categorias, marcas, produtos, type Produto } from "@/mock/catalogo";
 import { cn, reais } from "@/lib/format";
 import { parcelasPermitidas } from "@/modules/precos/parcelamento";
@@ -12,7 +12,7 @@ import { Botao, CampoPainel, Card, Chip, SelectPainel } from "@/ui/painel/ui";
 
 const secoes: [string, string, IconName][] = [
   ["dados", "Dados gerais", "doc"],
-  ["midia", "Fotos e vídeos", "eye"],
+  ["midia", "Fotos e vídeos", "imagem"],
   ["variacoes", "Variações e estoque", "box"],
   ["descricao", "Descrição", "doc"],
   ["ficha", "Ficha técnica", "wrench"],
@@ -49,10 +49,40 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
   const [selos, setSelos] = useState<string[]>(p.selos);
   const [seminova, setSeminova] = useState(!!p.seminova);
   const { avisar, aviso } = useAviso();
+  const [alterado, setAlterado] = useState(false);
+  const [versao, setVersao] = useState(0); // muda para "descartar" (remonta o formulário)
+  const [secaoAtiva, setSecaoAtiva] = useState("dados");
+
+  // Aviso do navegador ao sair com alterações não salvas
+  useEffect(() => {
+    if (!alterado) return;
+    const sair = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", sair);
+    return () => window.removeEventListener("beforeunload", sair);
+  }, [alterado]);
+
+  // Seção visível marcada no menu lateral
+  useEffect(() => {
+    const alvos = secoes.map(([id]) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
+    const obs = new IntersectionObserver(
+      (ents) => {
+        const visivel = ents.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (visivel) setSecaoAtiva(visivel.target.id);
+      },
+      { rootMargin: "-90px 0px -60% 0px" },
+    );
+    alvos.forEach((a) => obs.observe(a));
+    return () => obs.disconnect();
+  }, [versao, seminova]);
+
+  const salvar = () => {
+    setAlterado(false);
+    avisar("Alterações salvas · registradas na auditoria");
+  };
   const fotos = Math.max(p.qualidade.fotos, novo ? 0 : 1);
 
   const checklist: [boolean, string][] = [
-    [fotos >= 5, `${fotos} de 5 fotos`],
+    [fotos >= 5, `${fotos} ${fotos === 1 ? "foto" : "fotos"} (mín. 5)`],
     [p.qualidade.video, "Vídeo"],
     [p.descricao.length > 80, "Descrição completa"],
     [ficha.filter(([, v]) => v).length >= 4, "Ficha técnica (4+ itens)"],
@@ -75,7 +105,7 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
         <Botao tom="ghost" onClick={() => avisar("Produto duplicado como rascunho")}>
           <Icon name="copy" className="size-4" /> Duplicar
         </Botao>
-        <Botao tom="ink" onClick={() => avisar("Alterações salvas · registradas na auditoria")}>
+        <Botao tom="ink" onClick={salvar}>
           <Icon name="check" className="size-4" /> Salvar
         </Botao>
       </div>
@@ -88,15 +118,20 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
         </div>
       </div>
 
-      <div className="mt-5 grid gap-4 xl:grid-cols-[200px_1fr_320px]">
+      {/* qualquer digitação ou troca no formulário marca "alterações não salvas" */}
+      <div key={versao} className="mt-5 grid gap-4 pb-20 xl:grid-cols-[200px_1fr_320px]" onInput={() => setAlterado(true)} onChange={() => setAlterado(true)} onClickCapture={(e) => (e.target as HTMLElement).closest("[role=switch],[aria-pressed]") && setAlterado(true)}>
         {/* Índice */}
         <nav aria-label="Seções do produto" className="hidden xl:block">
-          <ul className="glass sticky top-[96px] space-y-0.5 rounded-[22px] p-2">
+          <ul className="glass sticky top-[96px] space-y-0.5 rounded-[var(--radius-card)] p-2">
             {secoes
               .filter(([id]) => id !== "seminova" || seminova)
               .map(([id, rotulo, i]) => (
                 <li key={id}>
-                  <a href={`#${id}`} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-ink-2 hover:bg-white">
+                  <a
+                    href={`#${id}`}
+                    aria-current={secaoAtiva === id ? "true" : undefined}
+                    className={cn("flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink-2 hover:bg-snow", secaoAtiva === id ? "bg-snow font-semibold text-ink" : "font-medium")}
+                  >
                     <Icon name={i} className="size-4 text-muted" /> {rotulo}
                   </a>
                 </li>
@@ -133,7 +168,7 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
                     {!novo && <ProductArt kind={p.art} color={p.cores[i % p.cores.length].hex} angle={i} className="size-full p-2" />}
                   </div>
                   {i === 0 && <span className="absolute top-2 left-2 rounded-full bg-ink px-2 py-0.5 text-[10px] font-bold text-white">Capa</span>}
-                  <input defaultValue={novo ? "" : `${p.nome} ${i === 0 ? "vista lateral" : `detalhe ${i}`}`} aria-label={`Texto alternativo da foto ${i + 1}`} className="mt-1.5 h-8 w-full rounded-lg bg-snow px-2 text-xs ring-1 ring-black/5" />
+                  <input defaultValue={novo ? "" : `${p.nome} ${i === 0 ? "vista lateral" : `detalhe ${i}`}`} aria-label={`Texto alternativo da foto ${i + 1}`} className="campo mt-1.5 h-8 w-full rounded-lg px-2 text-xs" />
                 </div>
               ))}
               <label className="grid aspect-square cursor-pointer place-items-center rounded-2xl border-2 border-dashed border-black/15 text-center text-xs text-muted hover:bg-white/60">
@@ -148,7 +183,7 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
               <Icon name="link" className="size-4 text-muted" />
-              <input placeholder="Link do vídeo (YouTube ou Vimeo)" defaultValue={p.qualidade.video ? "https://youtube.com/watch?v=exemplo" : ""} className="h-10 min-w-[240px] flex-1 rounded-xl bg-white px-3 ring-1 ring-black/10" aria-label="Link do vídeo" />
+              <input placeholder="Link do vídeo (YouTube ou Vimeo)" defaultValue={p.qualidade.video ? "https://youtube.com/watch?v=exemplo" : ""} className="h-10 min-w-[240px] flex-1 rounded-xl bg-white px-3 campo" aria-label="Link do vídeo" />
             </div>
             <p className="mt-2 text-xs text-muted">Arraste para ordenar. A primeira é a capa. Fotos viram WebP/AVIF em vários tamanhos automaticamente.</p>
           </Card>
@@ -216,7 +251,7 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
             <div id="descricao" className="scroll-mt-28">
               <CampoPainel label="Descrição curta" defaultValue={p.descricao.split(".")[0]} />
               <p className="mt-4 mb-1.5 text-sm font-medium text-ink-2">Descrição completa</p>
-              <div className="overflow-hidden rounded-xl bg-white ring-1 ring-black/10">
+              <div className="campo overflow-hidden rounded-xl">
                 <div className="flex flex-wrap gap-1 border-b border-black/5 p-1.5">
                   {["B", "I", "H2", "• Lista", "1. Lista", "Link", "Imagem", "Tabela"].map((b) => (
                     <button key={b} className="rounded-lg px-2.5 py-1 text-xs font-semibold text-ink-2 hover:bg-snow">
@@ -224,7 +259,7 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
                     </button>
                   ))}
                 </div>
-                <textarea defaultValue={p.descricao} className="h-36 w-full resize-y p-3 text-sm outline-none" aria-label="Descrição completa" />
+                <textarea defaultValue={p.descricao} className="h-36 w-full resize-y p-3 text-sm" aria-label="Descrição completa" />
               </div>
             </div>
           </Card>
@@ -233,8 +268,8 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
             <ul id="ficha" className="scroll-mt-28 space-y-2">
               {ficha.map(([k, v], i) => (
                 <li key={i} className="flex gap-2">
-                  <input value={k} onChange={(e) => setFicha(ficha.map((f, j) => (j === i ? [e.target.value, f[1]] : f)))} placeholder="Característica" aria-label="Característica" className="h-10 w-40 rounded-xl bg-white px-3 text-sm font-medium ring-1 ring-black/10 sm:w-52" />
-                  <input value={v} onChange={(e) => setFicha(ficha.map((f, j) => (j === i ? [f[0], e.target.value] : f)))} placeholder="Valor" aria-label="Valor" className="h-10 min-w-0 flex-1 rounded-xl bg-white px-3 text-sm ring-1 ring-black/10" />
+                  <input value={k} onChange={(e) => setFicha(ficha.map((f, j) => (j === i ? [e.target.value, f[1]] : f)))} placeholder="Característica" aria-label="Característica" className="h-10 w-40 rounded-xl bg-white px-3 text-sm font-medium campo sm:w-52" />
+                  <input value={v} onChange={(e) => setFicha(ficha.map((f, j) => (j === i ? [f[0], e.target.value] : f)))} placeholder="Valor" aria-label="Valor" className="h-10 min-w-0 flex-1 rounded-xl bg-white px-3 text-sm campo" />
                   <button onClick={() => setFicha(ficha.filter((_, j) => j !== i))} className="grid size-10 place-items-center rounded-full hover:bg-white" aria-label="Remover linha">
                     <Icon name="close" className="size-4" />
                   </button>
@@ -334,7 +369,7 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
                 <CampoPainel label="Ano do modelo" defaultValue="2023" />
                 <label className="block sm:col-span-2">
                   <span className="mb-1.5 block text-sm font-medium text-ink-2">Laudo técnico da oficina</span>
-                  <textarea defaultValue={p.seminova?.laudo} className="h-24 w-full resize-none rounded-xl bg-white p-3 text-sm ring-1 ring-black/10" />
+                  <textarea defaultValue={p.seminova?.laudo} className="h-24 w-full resize-none rounded-xl bg-white p-3 text-sm campo" />
                 </label>
                 <CampoPainel label="Revisado por" defaultValue="Oficina ShopBike · Juliano" />
                 <CampoPainel label="Garantia da seminova" defaultValue="90 dias" />
@@ -400,7 +435,7 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
               ))}
             </div>
             <p className="mt-4 mb-2 text-sm font-medium">Tags</p>
-            <input defaultValue="black-friday, aro-29, trilha" className="h-10 w-full rounded-xl bg-white px-3 text-sm ring-1 ring-black/10" aria-label="Tags" />
+            <input defaultValue="black-friday, aro-29, trilha" className="h-10 w-full rounded-xl bg-white px-3 text-sm campo" aria-label="Tags" />
           </Card>
           <Card titulo="Qualidade do cadastro">
             <div className="flex items-center gap-3">
@@ -422,7 +457,7 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
                 {[
                   ["Vendas", String(p.vendidos30d)],
                   ["Visitas", String(p.vendidos30d * 41 + 120)],
-                  ["Conversão", `${((p.vendidos30d / (p.vendidos30d * 41 + 120)) * 100).toFixed(1)}%`],
+                  ["Conversão", `${((p.vendidos30d / (p.vendidos30d * 41 + 120)) * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`],
                   ["Avise-me", "4"],
                 ].map(([k, v]) => (
                   <div key={k}>
@@ -435,6 +470,31 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
           )}
         </aside>
       </div>
+      {/* PE1: barra fixa de alterações não salvas */}
+      {alterado && (
+        <div role="region" aria-label="Alterações não salvas" className="rise fixed bottom-24 left-1/2 z-50 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-ink py-2 pr-2 pl-5 text-sm text-white shadow-[0_12px_32px_-12px_rgb(26_25_23/0.5)] md:bottom-6">
+          <Icon name="alert" className="size-4 shrink-0 text-warn-400" />
+          <strong className="mr-2 font-semibold whitespace-nowrap">Alterações não salvas</strong>
+          <button
+            onClick={() => {
+              setVersao((v) => v + 1);
+              setTitulo(p.nome);
+              setSlug(p.slug);
+              setSeoDesc(p.descricao.slice(0, 150));
+              setFicha(p.caracteristicas.length ? p.caracteristicas : [["Quadro", ""], ["Aro", ""]]);
+              setSelos(p.selos);
+              setSeminova(!!p.seminova);
+              setAlterado(false);
+            }}
+            className="h-9 rounded-full px-3 font-semibold text-white ring-1 ring-white/25 hover:bg-white/10"
+          >
+            Descartar
+          </button>
+          <button onClick={salvar} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 font-semibold text-ink hover:bg-snow">
+            <Icon name="check" className="size-4" /> Salvar
+          </button>
+        </div>
+      )}
       {aviso}
     </>
   );

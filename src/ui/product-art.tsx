@@ -68,8 +68,8 @@ function Wheel({ cx, cy, r, tire }: { cx: number; cy: number; r: number; tire: n
           key={a}
           x1={cx}
           y1={cy}
-          x2={cx + Math.cos(a) * (r - tire / 2 - 4)}
-          y2={cy + Math.sin(a) * (r - tire / 2 - 4)}
+          x2={Math.round((cx + Math.cos(a) * (r - tire / 2 - 4)) * 100) / 100}
+          y2={Math.round((cy + Math.sin(a) * (r - tire / 2 - 4)) * 100) / 100}
           stroke="#cfccc6"
           strokeWidth="1"
         />

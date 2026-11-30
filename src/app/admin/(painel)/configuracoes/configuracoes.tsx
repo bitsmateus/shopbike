@@ -47,7 +47,7 @@ export function Configuracoes() {
               <CampoPainel label="Endereço de origem dos envios" defaultValue="Tubarão/SC · CEP 88700-000" />
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-ink-2">Aviso no topo do checkout</span>
-                <textarea defaultValue="Pedidos aprovados até 14h saem no mesmo dia." className="h-20 w-full resize-none rounded-xl bg-white p-3 text-sm ring-1 ring-black/10" />
+                <textarea defaultValue="Pedidos aprovados até 14h saem no mesmo dia." className="h-20 w-full resize-none rounded-xl bg-white p-3 text-sm campo" />
               </label>
               <label className="flex items-center justify-between text-sm">
                 Loja em manutenção (só administradores navegam) <InterruptorLocal inicial={false} rotulo="Manutenção" />
@@ -196,7 +196,7 @@ export function Configuracoes() {
               <CampoPainel label="Sitemap" defaultValue="shopbike.com.br/sitemap.xml" readOnly dica="Gerado automaticamente." />
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-ink-2">robots.txt</span>
-                <textarea defaultValue={"User-agent: *\nDisallow: /admin\nDisallow: /checkout\nSitemap: https://shopbike.com.br/sitemap.xml"} className="h-28 w-full resize-none rounded-xl bg-white p-3 font-mono text-xs ring-1 ring-black/10" />
+                <textarea defaultValue={"User-agent: *\nDisallow: /admin\nDisallow: /checkout\nSitemap: https://shopbike.com.br/sitemap.xml"} className="h-28 w-full resize-none rounded-xl bg-white p-3 font-mono text-xs campo" />
               </label>
               <CampoPainel label="Título padrão" defaultValue="ShopBike | Bikes e acessórios em Tubarão/SC" />
             </div>

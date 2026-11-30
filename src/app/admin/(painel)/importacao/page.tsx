@@ -2,39 +2,34 @@ import type { Metadata } from "next";
 import { importacoes } from "@/mock/painel";
 import { cn, numero } from "@/lib/format";
 import { Icon, type IconName } from "@/ui/icons";
-import { Botao, Cabecalho, Card, Chip } from "@/ui/painel/ui";
+import { Cabecalho, Card, Chip } from "@/ui/painel/ui";
+import { AcaoEntrada, BaixarErros, ListaExportar } from "./acoes";
 
 export const metadata: Metadata = { title: "Importação e exportação" };
 
 const entradas: [IconName, string, string, string][] = [
   ["doc", "Produtos e variações", "Planilha XLSX no modelo ShopBike", "Baixar modelo"],
-  ["eye", "Fotos em lote", "ZIP com fotos nomeadas pelo código (OGBW7-1.jpg)", "Ver regra de nomes"],
+  ["imagem", "Fotos em lote", "ZIP com fotos nomeadas pelo código (OGBW7-1.jpg)", "Ver regra de nomes"],
   ["tag", "Tags e etiquetas", "XLSX com código e tags", "Baixar modelo"],
-  ["users", "Clientes", "Exportação da Climba (migração)", "Usar só na migração"],
-];
-
-const saidas: [string, string][] = [
-  ["Catálogo completo", "XLSX com produtos, variações, preços e estoque"],
-  ["URLs das imagens", "Lista de todas as fotos com link público"],
-  ["Feed Google Shopping", "XML atualizado a cada hora"],
-  ["Catálogo Meta", "CSV para Facebook e Instagram"],
-  ["Códigos duplicados", "SKUs e EANs repetidos"],
+  ["users", "Clientes", "XLSX com nome, CPF, e-mail e telefone", "Baixar modelo"],
 ];
 
 export default function ImportacaoPage() {
+  const ultima = importacoes[0];
+  const errosPeriodo = importacoes.reduce((s, i) => s + i.erros, 0);
   return (
     <>
       <Cabecalho
         titulo="Importação e exportação"
         kpis={[
-          { icon: "box", rotulo: "Última importação", valor: "7.383 ok" },
-          { icon: "alert", rotulo: "Linhas com erro", valor: "12" },
-          { icon: "eye", rotulo: "Fotos processadas", valor: numero(4011) },
+          { icon: "box", rotulo: "Última importação", valor: `${numero(ultima.ok)} importados` },
+          { icon: "alert", rotulo: "Erros (últimos 7 dias)", valor: numero(errosPeriodo) },
+          { icon: "imagem", rotulo: "Fotos processadas", valor: numero(4011) },
         ]}
       />
       <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
         <Card titulo="Importar">
-          <label className="grid cursor-pointer place-items-center rounded-[20px] border-2 border-dashed border-black/15 bg-snow p-8 text-center hover:bg-white">
+          <label className="grid cursor-pointer place-items-center rounded-[var(--radius-card)] border-2 border-dashed border-line-2 bg-snow p-8 text-center hover:bg-white">
             <span>
               <span className="mx-auto grid size-14 place-items-center rounded-full bg-ink text-white">
                 <Icon name="arrowUp" />
@@ -47,37 +42,27 @@ export default function ImportacaoPage() {
           <ul className="mt-4 grid gap-2 sm:grid-cols-2">
             {entradas.map(([i, t, d, a]) => (
               <li key={t} className="tile flex gap-3 p-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white ring-1 ring-black/5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white ring-1 ring-line">
                   <Icon name={i} className="size-4" />
                 </span>
                 <span className="text-sm">
                   <span className="block font-semibold">{t}</span>
                   <span className="text-muted">{d}</span>
-                  <button className="mt-1 block text-xs font-semibold underline">{a}</button>
+                  <span className="block">
+                    <AcaoEntrada rotulo={a} />
+                  </span>
                 </span>
               </li>
             ))}
           </ul>
         </Card>
         <Card titulo="Exportar">
-          <ul className="space-y-2">
-            {saidas.map(([t, d]) => (
-              <li key={t} className="tile flex items-center gap-3 p-3">
-                <span className="flex-1 text-sm">
-                  <span className="block font-semibold">{t}</span>
-                  <span className="text-muted">{d}</span>
-                </span>
-                <Botao tom="ghost">
-                  <Icon name="arrowDown" className="size-4" /> Baixar
-                </Botao>
-              </li>
-            ))}
-          </ul>
+          <ListaExportar />
         </Card>
       </div>
 
       <Card titulo="Histórico" className="mt-4 overflow-hidden">
-        <div className="-mx-5 overflow-x-auto">
+        <div className="-mx-4 overflow-x-auto">
           <table className="tabela min-w-[820px]">
             <thead>
               <tr>
@@ -90,25 +75,32 @@ export default function ImportacaoPage() {
               </tr>
             </thead>
             <tbody>
-              {importacoes.map((i) => (
-                <tr key={i.arquivo}>
-                  <td className="font-semibold">{i.arquivo}</td>
-                  <td>{i.tipo}</td>
-                  <td className="tabular">{i.quando}</td>
-                  <td className="w-56">
-                    <div className="h-2 overflow-hidden rounded-full bg-black/5">
-                      <div className={cn("h-full rounded-full", i.status === "Processando" ? "bg-info" : "bg-ok")} style={{ width: `${((i.ok + i.erros) / i.linhas) * 100}%` }} />
-                    </div>
-                    <span className="text-xs text-muted tabular">
-                      {numero(i.ok + i.erros)} de {numero(i.linhas)}
-                    </span>
-                  </td>
-                  <td className="text-right">{i.erros > 0 ? <button className="text-sm font-semibold text-danger underline">{i.erros} · baixar</button> : <span className="text-muted">0</span>}</td>
-                  <td>
-                    <Chip tom={i.status === "Processando" ? "info" : "ok"}>{i.status}</Chip>
-                  </td>
-                </tr>
-              ))}
+              {importacoes.map((i) => {
+                const processando = i.status === "Processando";
+                const comErros = !processando && i.erros > 0;
+                const feitos = i.ok + i.erros;
+                return (
+                  <tr key={i.arquivo}>
+                    <td className="font-semibold">{i.arquivo}</td>
+                    <td>{i.tipo}</td>
+                    <td className="tabular">{i.quando}</td>
+                    <td className="w-56">
+                      {/* barra com trecho âmbar proporcional aos erros */}
+                      <div role="progressbar" aria-valuenow={feitos} aria-valuemin={0} aria-valuemax={i.linhas} aria-label={`${i.arquivo}: ${numero(feitos)} de ${numero(i.linhas)}`} className="flex h-2 overflow-hidden rounded-full bg-fundo-painel">
+                        <span className={cn("h-full", processando ? "bg-info" : "bg-ok")} style={{ width: `${(i.ok / i.linhas) * 100}%` }} />
+                        <span className="h-full bg-warn-400" style={{ width: `${(i.erros / i.linhas) * 100}%` }} />
+                      </div>
+                      <span className="text-xs text-muted tabular">
+                        {numero(feitos)} de {numero(i.linhas)}
+                      </span>
+                    </td>
+                    <td className="text-right">{i.erros > 0 ? <BaixarErros qtd={i.erros} arquivo={i.arquivo} /> : <span className="text-muted">0</span>}</td>
+                    <td>
+                      <Chip tom={processando ? "info" : comErros ? "warn" : "ok"}>{processando ? "Processando" : comErros ? "Concluída com erros" : "Concluída"}</Chip>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

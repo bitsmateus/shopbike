@@ -340,6 +340,11 @@ input[type="radio"] {
   }
 }
 
+/* Interruptor desligado com contraste (≥3:1): trilho #8c8984, não cinza-claro */
+[role="switch"][aria-checked="false"] {
+  background-color: var(--color-borda-campo);
+}
+
 /* Prévia: botões que alterariam dados ficam visivelmente desativados */
 .area-previa button[aria-disabled="true"] {
   opacity: 0.5;

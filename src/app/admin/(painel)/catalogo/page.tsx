@@ -13,8 +13,8 @@ export default function CatalogoPage() {
         titulo="Catálogo"
         kpis={[
           { icon: "box", rotulo: "Produtos ativos", valor: numero(7395) },
-          { icon: "tag", rotulo: "Sem estoque (amostra)", valor: `${produtos.filter((p) => estoqueTotal(p) === 0).length}` },
-          { icon: "alert", rotulo: "Cadastro fraco (amostra)", valor: `${produtos.filter((p) => p.qualidade.nota < 80).length}` },
+          { icon: "tag", rotulo: "Sem estoque", valor: `${produtos.filter((p) => estoqueTotal(p) === 0).length}` },
+          { icon: "alert", rotulo: "Cadastro fraco", valor: `${produtos.filter((p) => p.qualidade.nota < 80).length}` },
         ]}
       />
       <Catalogo />

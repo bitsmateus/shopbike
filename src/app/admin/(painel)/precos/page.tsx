@@ -10,7 +10,7 @@ export default function PrecosPage() {
       <Cabecalho
         titulo="Preços e parcelamento"
         kpis={[
-          { icon: "card", rotulo: "Parcelamento geral", valor: "até 21x" },
+          { icon: "card", rotulo: "Parcelamento geral", valor: "até 12x" },
           { icon: "pix", rotulo: "Desconto à vista", valor: "10%" },
           { icon: "tag", rotulo: "Em promoção agora", valor: "214" },
         ]}
