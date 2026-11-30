@@ -1,5 +1,6 @@
 "use client";
 
+import { checklistCadastro, notaCadastro } from "@/modules/catalogo/qualidade";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { categorias, marcas, produtos, type Produto } from "@/mock/catalogo";
@@ -35,7 +36,7 @@ const vazio: Produto = {
   tamanhos: [],
   caracteristicas: [],
   descricao: "",
-  qualidade: { fotos: 0, video: false, descricao: false, nota: 0 },
+  qualidade: { fotos: 0, video: false, descricao: false },
 };
 
 export function EditorProduto({ p: original }: { p: Produto | null }) {
@@ -79,16 +80,17 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
     setAlterado(false);
     avisar("Alterações salvas · registradas na auditoria");
   };
-  const fotos = Math.max(p.qualidade.fotos, novo ? 0 : 1);
+  const fotos = p.qualidade.fotos;
 
-  const checklist: [boolean, string][] = [
-    [fotos >= 5, `${fotos} ${fotos === 1 ? "foto" : "fotos"} (mín. 5)`],
-    [p.qualidade.video, "Vídeo"],
-    [p.descricao.length > 80, "Descrição completa"],
-    [ficha.filter(([, v]) => v).length >= 4, "Ficha técnica (4+ itens)"],
-    [seoDesc.length >= 100, "Descrição de SEO"],
-  ];
-  const nota = Math.round((checklist.filter(([ok]) => ok).length / checklist.length) * 100);
+  const dados = {
+    fotos,
+    video: p.qualidade.video,
+    descricaoCompleta: p.qualidade.descricao,
+    itensFicha: ficha.filter(([, v]) => v).length,
+    tamanhoDescricaoSeo: seoDesc.length,
+  };
+  const checklist = checklistCadastro(dados);
+  const nota = notaCadastro(dados);
 
   return (
     <>

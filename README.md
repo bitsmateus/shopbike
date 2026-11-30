@@ -23,7 +23,7 @@ Protótipo navegável da loja e do painel, **com dados fictícios e sem backend*
 | Relatórios | central de relatórios, relatório detalhado, vendedores e metas (F2) |
 | Configurações | loja/pagamento/frete/SEO/LGPD, notificações, usuários e perfis, auditoria, integrações e API, minha conta |
 
-**Loja:** `/` home, `/c/mtb` categoria, `/busca?q=bike`, `/p/oggi-big-wheel-7-0-2027` produto, `/carrinho`, `/checkout`, `/pagar/Xa81Pd` link do vendedor, `/conta`, `/oficina`.
+**Loja:** `/` home, `/c/mtb` categoria, `/busca?q=bike`, `/p/oggi-big-wheel-7-0` produto, `/carrinho`, `/checkout`, `/pagar/Xa81Pd` link do vendedor, `/conta`, `/oficina`.
 
 Dica no checkout: cupom `PEDAL5`. Nada é cobrado; pagamento, antifraude e 3DS são simulados.
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { cadastroFraco, notaDoProduto } from "@/modules/catalogo/qualidade";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -38,7 +39,7 @@ export function Catalogo() {
 
   const lista = useMemo(() => {
     let r = produtos.filter((p) => (cat === "todas" || p.categoria === cat) && (!q || `${p.nome} ${p.marca} ${p.variacoes.map((v) => v.sku).join(" ")}`.toLowerCase().includes(q.toLowerCase())));
-    if (aba === "revisao") r = r.filter((p) => p.qualidade.nota < 80).sort((a, b) => b.vendidos30d - a.vendidos30d);
+    if (aba === "revisao") r = r.filter((p) => cadastroFraco(p)).sort((a, b) => b.vendidos30d - a.vendidos30d);
     return r;
   }, [q, cat, aba]);
 
@@ -57,7 +58,7 @@ export function Catalogo() {
           {(
             [
               ["todos", `Produtos (${produtos.length})`],
-              ["revisao", `Revisão do cadastro (${produtos.filter((p) => p.qualidade.nota < 80).length})`],
+              ["revisao", `Revisão do cadastro (${produtos.filter((p) => cadastroFraco(p)).length})`],
             ] as const
           ).map(([k, r]) => (
             <button
@@ -173,7 +174,7 @@ export function Catalogo() {
                           ))}
                         </span>
                       ) : (
-                        <QualidadeBarra nota={p.qualidade.nota} />
+                        <QualidadeBarra nota={notaDoProduto(p)} />
                       )}
                     </td>
                     <td className="text-right tabular">{p.vendidos30d}</td>

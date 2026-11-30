@@ -45,7 +45,7 @@ const loja: [string, string, string][] = [
   ["/", "Home montada por blocos", "5.4"],
   ["/c/mtb", "Categoria com filtros (marca, aro, tamanho, preço, cor)", "5.4"],
   ["/busca?q=bike", "Busca com sinônimos e tolerância a erro", "5.5"],
-  ["/p/oggi-big-wheel-7-0-2027", "Produto com variações, frete por CEP, avaliações", "5.4"],
+  ["/p/oggi-big-wheel-7-0", "Produto com variações, frete por CEP, avaliações", "5.4"],
   ["/carrinho", "Carrinho com barra de frete grátis", "5.6"],
   ["/checkout", "Checkout transparente (cartão, Pix, 2 cartões, Pix + cartão)", "5.6 · 5.7"],
   ["/pedido/48214?forma=pix", "Pedido concluído com QR Code do Pix", "5.6"],

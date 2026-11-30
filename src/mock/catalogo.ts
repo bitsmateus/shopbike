@@ -28,7 +28,7 @@ export type Produto = {
   seminova?: { estado: string; laudo: string };
   garantia: string;
   limiteParcelas?: number;
-  qualidade: { fotos: number; video: boolean; descricao: boolean; nota: number };
+  qualidade: { fotos: number; video: boolean; descricao: boolean };
   vendidos30d: number;
 };
 
@@ -75,7 +75,7 @@ const fichaMtb = (quadro: string, cambio: string, freio: string, suspensao: stri
 export const produtos: Produto[] = [
   {
     id: "p1",
-    slug: "oggi-big-wheel-7-0-2027",
+    slug: "oggi-big-wheel-7-0",
     nome: "Oggi Big Wheel 7.0",
     marca: "Oggi",
     categoria: "mtb",
@@ -93,7 +93,7 @@ export const produtos: Produto[] = [
       "A Big Wheel 7.0 é a porta de entrada certa para quem quer pedalar trilha de verdade: grupo Shimano Deore 12 velocidades, freio hidráulico e suspensão a ar com trava no guidão.",
     avaliacao: { nota: 4.8, total: 64 },
     garantia: "Quadro vitalício, componentes 1 ano",
-    qualidade: { fotos: 8, video: true, descricao: true, nota: 96 },
+    qualidade: { fotos: 8, video: true, descricao: true },
     vendidos30d: 14,
   },
   {
@@ -114,7 +114,7 @@ export const produtos: Produto[] = [
     descricao: "Geometria moderna e trilha sem drama. A Rockhopper Sport é a MTB de entrada da Specialized com grupo Cues e freio hidráulico.",
     avaliacao: { nota: 4.9, total: 31 },
     garantia: "Quadro vitalício, componentes 1 ano",
-    qualidade: { fotos: 6, video: false, descricao: true, nota: 82 },
+    qualidade: { fotos: 6, video: false, descricao: true },
     vendidos30d: 9,
   },
   {
@@ -136,7 +136,7 @@ export const produtos: Produto[] = [
     descricao: "Versátil para estrada de chão e trilha leve, com 18 marchas e freio hidráulico.",
     avaliacao: { nota: 4.6, total: 112 },
     garantia: "Quadro 5 anos, componentes 1 ano",
-    qualidade: { fotos: 3, video: false, descricao: true, nota: 61 },
+    qualidade: { fotos: 3, video: false, descricao: true },
     vendidos30d: 21,
   },
   {
@@ -157,7 +157,7 @@ export const produtos: Produto[] = [
     descricao: "A primeira MTB de muita gente em Tubarão. Robusta e fácil de manter.",
     avaliacao: { nota: 4.7, total: 203 },
     garantia: "Quadro 5 anos, componentes 1 ano",
-    qualidade: { fotos: 5, video: true, descricao: true, nota: 90 },
+    qualidade: { fotos: 5, video: true, descricao: true },
     vendidos30d: 26,
   },
   {
@@ -185,7 +185,7 @@ export const produtos: Produto[] = [
     descricao: "A speed de alumínio mais famosa do mundo, agora com freio a disco.",
     avaliacao: { nota: 4.9, total: 18 },
     garantia: "Quadro vitalício, componentes 1 ano",
-    qualidade: { fotos: 6, video: true, descricao: true, nota: 94 },
+    qualidade: { fotos: 6, video: true, descricao: true },
     vendidos30d: 5,
   },
   {
@@ -212,7 +212,7 @@ export const produtos: Produto[] = [
     descricao: "Speed confortável para os primeiros 100 km.",
     avaliacao: { nota: 4.7, total: 22 },
     garantia: "Quadro 5 anos, componentes 1 ano",
-    qualidade: { fotos: 2, video: false, descricao: false, nota: 38 },
+    qualidade: { fotos: 2, video: false, descricao: false },
     vendidos30d: 3,
   },
   {
@@ -240,7 +240,7 @@ export const produtos: Produto[] = [
     descricao: "Para ir e voltar do trabalho sem chegar suado. Bateria removível com carregador.",
     avaliacao: { nota: 4.5, total: 40 },
     garantia: "Bateria e motor 1 ano",
-    qualidade: { fotos: 5, video: false, descricao: true, nota: 78 },
+    qualidade: { fotos: 5, video: false, descricao: true },
     vendidos30d: 4,
   },
   {
@@ -267,7 +267,7 @@ export const produtos: Produto[] = [
     avaliacao: { nota: 5, total: 6 },
     garantia: "Quadro vitalício, motor 2 anos",
     limiteParcelas: 12,
-    qualidade: { fotos: 7, video: true, descricao: true, nota: 92 },
+    qualidade: { fotos: 7, video: true, descricao: true },
     vendidos30d: 1,
   },
   {
@@ -292,7 +292,7 @@ export const produtos: Produto[] = [
     descricao: "Primeira bike com rodinhas, freio fácil e cesta.",
     avaliacao: { nota: 4.8, total: 77 },
     garantia: "1 ano",
-    qualidade: { fotos: 4, video: false, descricao: true, nota: 72 },
+    qualidade: { fotos: 4, video: false, descricao: true },
     vendidos30d: 11,
   },
   {
@@ -317,7 +317,7 @@ export const produtos: Produto[] = [
     descricao: "Postura ereta e quadro baixo para o dia a dia.",
     avaliacao: { nota: 4.4, total: 15 },
     garantia: "Quadro 5 anos",
-    qualidade: { fotos: 1, video: false, descricao: false, nota: 24 },
+    qualidade: { fotos: 1, video: false, descricao: false },
     vendidos30d: 2,
   },
   {
@@ -339,7 +339,7 @@ export const produtos: Produto[] = [
     avaliacao: { nota: 5, total: 2 },
     seminova: { estado: "Muito bom", laudo: "Quadro sem trincas; suspensões revisadas; transmissão com 20% de desgaste." },
     garantia: "90 dias (oficina ShopBike)",
-    qualidade: { fotos: 9, video: true, descricao: true, nota: 98 },
+    qualidade: { fotos: 9, video: true, descricao: true },
     vendidos30d: 0,
   },
   {
@@ -361,7 +361,7 @@ export const produtos: Produto[] = [
     avaliacao: { nota: 4.7, total: 3 },
     seminova: { estado: "Bom", laudo: "Pequenos riscos no quadro; pneus novos." },
     garantia: "90 dias (oficina ShopBike)",
-    qualidade: { fotos: 6, video: false, descricao: true, nota: 80 },
+    qualidade: { fotos: 6, video: false, descricao: true },
     vendidos30d: 1,
   },
   {
@@ -385,7 +385,7 @@ export const produtos: Produto[] = [
     descricao: "Proteção MIPS com ótimo custo-benefício.",
     avaliacao: { nota: 4.9, total: 88 },
     garantia: "1 ano",
-    qualidade: { fotos: 5, video: false, descricao: true, nota: 84 },
+    qualidade: { fotos: 5, video: false, descricao: true },
     vendidos30d: 19,
   },
   {
@@ -409,7 +409,7 @@ export const produtos: Produto[] = [
     descricao: "Cassete 12 velocidades para upgrade de transmissão.",
     avaliacao: { nota: 4.9, total: 41 },
     garantia: "1 ano",
-    qualidade: { fotos: 2, video: false, descricao: true, nota: 55 },
+    qualidade: { fotos: 2, video: false, descricao: true },
     vendidos30d: 12,
   },
   {
@@ -432,7 +432,7 @@ export const produtos: Produto[] = [
     descricao: "Corrente com PowerLock para transmissões Eagle.",
     avaliacao: { nota: 4.8, total: 27 },
     garantia: "1 ano",
-    qualidade: { fotos: 1, video: false, descricao: false, nota: 20 },
+    qualidade: { fotos: 1, video: false, descricao: false },
     vendidos30d: 8,
   },
   {
@@ -456,7 +456,7 @@ export const produtos: Produto[] = [
     descricao: "Pneu rápido para XC, tubeless ready.",
     avaliacao: { nota: 4.7, total: 34 },
     garantia: "Contra defeito de fabricação",
-    qualidade: { fotos: 4, video: false, descricao: true, nota: 70 },
+    qualidade: { fotos: 4, video: false, descricao: true },
     vendidos30d: 15,
   },
   {
@@ -479,7 +479,7 @@ export const produtos: Produto[] = [
     descricao: "A camisa oficial do pedal da ShopBike.",
     avaliacao: { nota: 4.9, total: 52 },
     garantia: "Contra defeito de fabricação",
-    qualidade: { fotos: 4, video: false, descricao: true, nota: 74 },
+    qualidade: { fotos: 4, video: false, descricao: true },
     vendidos30d: 23,
   },
   {
@@ -499,7 +499,7 @@ export const produtos: Produto[] = [
     descricao: "Garrafa sem BPA com bico de fluxo rápido.",
     avaliacao: { nota: 4.6, total: 19 },
     garantia: "—",
-    qualidade: { fotos: 2, video: false, descricao: true, nota: 58 },
+    qualidade: { fotos: 2, video: false, descricao: true },
     vendidos30d: 31,
   },
 ];
