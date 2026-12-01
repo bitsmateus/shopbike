@@ -120,3 +120,11 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Onde fica (Etapa 0):** arquivo JSON em `VITRINE_DADOS_DIR` (padrão `./data`, fora do Git) com rascunho, publicado e as 20 últimas publicações; imagens na mesma pasta, servidas por `/api/vitrine/midia/[nome]`. Etapa 1: tabelas `pagina`/`bloco` no Postgres e imagens no R2. No Easypanel, a pasta precisa de volume persistente.
 - **Parcelas nos cards:** o editor só oferece 10x ou 12x. A home atual mostra 21x, mas acima de 12x só depois de a Rede confirmar no PV (regra do CLAUDE.md).
 - **Pendências:** `TODO(etapa1)` para sessão com permissão "vitrine" e auditoria nas server functions; o cadastro de e-mail do rodapé ainda não grava em Leads; vitrines de produtos usam o catálogo fictício.
+
+## 01/12/2026 · Relatórios funcionando (sem "Em breve")
+
+- **Decisão:** os 28 relatórios da seção 5.19 passam a ser calculados de verdade em `src/modules/relatorios` (todos liberados, nenhum "Em breve"). Cada um tem colunas próprias: aniversariantes por mês, cadastros incompletos com o que falta, estoque por marca ou categoria, curva ABC com classe pelo acumulado, conversão por dispositivo etc.
+- **Funciona na tela:** período (hoje, 7 e 30 dias, este mês, mês passado, 12 meses, este ano, personalizado), comparação com o período anterior equivalente (indicadores e coluna de variação), ordenação por coluna, filtro de texto, paginação de 50 linhas e filtros na URL (dá para mandar o link).
+- **Exportação:** `/admin/relatorios/[slug]/exportar?formato=xlsx|csv` com os mesmos filtros. XLSX gerado no servidor (fflate, sem dependência pesada), com R$, % e cabeçalho congelado; CSV com ";" e vírgula decimal para o Excel em português.
+- **Dados (Etapa 0):** base determinística gerada desde 01/09/2025 a partir do catálogo, clientes, cupons e pedidos fictícios; "produtos encontrados" nas pesquisas usa a busca real do catálogo. Sem período anterior completo (antes de 01/09/2025), a comparação é desligada com aviso em vez de mostrar variação enganosa. Etapa 1: mesma interface lendo o Postgres (e o histórico migrado da Climba).
+- **Pendente:** `TODO(etapa1)` de permissão "relatorios" e registro das exportações na auditoria.
