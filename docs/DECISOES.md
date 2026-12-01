@@ -111,3 +111,12 @@ Logs JSON com pino; erros no Sentry com remoção de dados pessoais; Uptime Kuma
 ## Etapa 0: protótipo
 
 Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fictícios e sem backend, na stack final. Serve para aprovar o layout. Dados em `src/mock/`; nada dele vai para produção sem passar pelos módulos reais.
+
+## 30/11/2026 · Editor visual da loja (vitrine por blocos)
+
+- **Decisão:** a loja passa a ser montada no painel por um editor visual em tela cheia (`/admin/editor`), no estilo Elementor: a loja real no centro, clique para editar o texto direto na página, painel de propriedades (Conteúdo, Estilo, Avançado), biblioteca de blocos com arrastar e soltar, estrutura, páginas, estilos globais, histórico com desfazer, prévia em computador/tablet/celular, rascunho salvo sozinho, publicar e agendar (hotsite que vira a página inicial num período, como a Climba).
+- **Visual da loja:** a pedido do Mateus, o conteúdo inicial recria a home atual da shopbike.com.br (Montserrat, Oswald e Inter; menu #BC1420; fundo #F8F8F8). Isso substitui o layout "novo" da Etapa 0 na home, no cabeçalho e no rodapé. As outras páginas da loja (categoria, produto, checkout) continuam com o layout da Etapa 0 até serem revistas.
+- **Um só renderizador:** `src/ui/loja/blocos/site.tsx` desenha a loja e o canvas do editor; o que se vê no editor é o que vai para a loja. Responsivo por container query, para o canvas simular celular e tablet.
+- **Onde fica (Etapa 0):** arquivo JSON em `VITRINE_DADOS_DIR` (padrão `./data`, fora do Git) com rascunho, publicado e as 20 últimas publicações; imagens na mesma pasta, servidas por `/api/vitrine/midia/[nome]`. Etapa 1: tabelas `pagina`/`bloco` no Postgres e imagens no R2. No Easypanel, a pasta precisa de volume persistente.
+- **Parcelas nos cards:** o editor só oferece 10x ou 12x. A home atual mostra 21x, mas acima de 12x só depois de a Rede confirmar no PV (regra do CLAUDE.md).
+- **Pendências:** `TODO(etapa1)` para sessão com permissão "vitrine" e auditoria nas server functions; o cadastro de e-mail do rodapé ainda não grava em Leads; vitrines de produtos usam o catálogo fictício.

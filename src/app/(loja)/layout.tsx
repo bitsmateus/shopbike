@@ -1,21 +1,30 @@
+import { connection } from "next/server";
+import { sitePublicado } from "@/modules/vitrine/armazenamento";
+import { CabecalhoSite, RodapeSite, varsDoSite, WhatsSite } from "@/ui/loja/blocos/site";
 import { CarrinhoProvider } from "@/ui/loja/carrinho";
-import { AvisoCookies, WhatsFlutuante } from "@/ui/loja/extras";
-import { Footer } from "@/ui/loja/footer";
-import { Header } from "@/ui/loja/header";
+import { AvisoCookies } from "@/ui/loja/extras";
 import { MiniCarrinho } from "@/ui/loja/mini-carrinho";
 import { PrototipoBadge } from "@/ui/prototipo-badge";
 
-export default function LojaLayout({ children }: { children: React.ReactNode }) {
+/* Cabeçalho, rodapé e cores vêm do editor visual (Painel › Vitrine da loja › Editor visual). */
+export default async function LojaLayout({ children }: { children: React.ReactNode }) {
+  await connection(); // o site publicado pode mudar a qualquer momento
+  const site = await sitePublicado();
+  const vars = varsDoSite(site.estilos);
   return (
     <CarrinhoProvider>
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-white">
         Pular para o conteúdo
       </a>
-      <Header />
+      <div className="sb-site" style={vars}>
+        <CabecalhoSite c={site.cabecalho} />
+      </div>
       <main id="conteudo">{children}</main>
-      <Footer />
+      <div className="sb-site" style={vars}>
+        <RodapeSite r={site.rodape} />
+      </div>
       <MiniCarrinho />
-      <WhatsFlutuante />
+      {site.estilos.whatsappFlutuante && <WhatsSite numero={site.rodape.whatsapp} />}
       <AvisoCookies />
       <PrototipoBadge destino="painel" />
     </CarrinhoProvider>
