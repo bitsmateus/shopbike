@@ -60,32 +60,18 @@ export function Antifraude({ inicial }: { inicial?: string }) {
 /* ---------- Conferência ativa: cada forma tem estado, não é só texto ---------- */
 type EstadoConf = "Não solicitado" | "Aguardando" | "Recebido" | "Confirmado" | "Falhou";
 const tomConf: Record<EstadoConf, Tom> = { "Não solicitado": "apagado", Aguardando: "warn", Recebido: "info", Confirmado: "ok", Falhou: "red" };
-type IdConf = "whatsapp" | "documento" | "3ds";
+/* Sem confirmação SIM/NÃO pelo WhatsApp: a mensagem iria para o telefone que o próprio comprador
+   digitou, então o fraudador confirmaria a si mesmo (decisão de 03/12/2026 em docs/DECISOES.md). */
+type IdConf = "documento" | "3ds";
 type Conferencia = { id: IdConf; rotulo: string; icone: IconName; acao: string; soCartao?: boolean };
 const conferencias: Conferencia[] = [
-  { id: "whatsapp", rotulo: "Confirmação no WhatsApp", icone: "whatsapp", acao: "Enviar confirmação" },
   { id: "documento", rotulo: "Documento com foto e selfie", icone: "doc", acao: "Pedir documento" },
   { id: "3ds", rotulo: "Autenticação 3DS do banco", icone: "shield", acao: "Pedir 3DS", soCartao: true },
 ];
 
-/**
- * Quanto vale um "SIM" no WhatsApp. A mensagem vai para o telefone que o comprador digitou:
- * se o fraudador cadastrou o próprio número, ele mesmo confirma. Só conta como confirmação
- * forte quando esse telefone já comprou na loja sem problema e não está ligado a outro caso.
- */
-function forcaTelefone(p: Pedido): { forte: boolean; texto: string } {
-  const recente = p.risco.motivos.some((m) => m.codigo === "contato_recente");
-  const ligado = p.vinculos.some((v) => v.tipo === "Telefone" && v.alerta);
-  if (ligado) return { forte: false, texto: "Este telefone aparece ligado a outro caso: um SIM não vale como confirmação." };
-  if (p.cliente.pedidosAnteriores === 0 || recente)
-    return { forte: false, texto: "Telefone sem compras anteriores na loja: quem fez o pedido pode ter cadastrado o próprio número e responder SIM. Use junto com documento ou 3DS." };
-  return { forte: true, texto: `Telefone usado em ${plural(p.cliente.pedidosAnteriores, "compra anterior", "compras anteriores")} sem problema: o SIM vale como confirmação.` };
-}
-
 /** Titular do cartão (quando o antifraude já sabe que é diferente do comprador). */
 const titularCartao = (p: Pedido) => /Titular: (.+)/.exec(p.vinculos.find((v) => v.tipo === "Cartão")?.alerta ?? "")?.[1];
-/* Estado inicial do protótipo: a confirmação do #48212 já foi enviada (aparece no log de notificações às 11:22). */
-const confInicial: Record<string, { estado: EstadoConf; hora: string }> = { "48212:whatsapp": { estado: "Aguardando", hora: "enviada 11:22" } };
+const confInicial: Record<string, { estado: EstadoConf; hora: string }> = {};
 
 function Fila({ inicial }: { inicial?: string }) {
   // Mais antigo primeiro: é o que está mais perto de perder a pré-autorização do cartão
@@ -110,13 +96,7 @@ function Fila({ inicial }: { inicial?: string }) {
   const pedirConferencia = (c: Conferencia) => {
     if (!p) return;
     marcar(c.id, "Aguardando", c.id === "documento" ? "link enviado agora" : "agora");
-    avisar(
-      c.id === "whatsapp"
-        ? `Confirmação enviada no WhatsApp de ${p.cliente.nome}`
-        : c.id === "documento"
-          ? `Link seguro para documento e selfie enviado a ${p.cliente.nome}. O pedido continua na fila.`
-          : `3DS será exigido na próxima tentativa de #${p.numero}`,
-    );
+    avisar(c.id === "documento" ? `Link seguro para documento e selfie enviado a ${p.cliente.nome}. O pedido continua na fila.` : `3DS será exigido na próxima tentativa de #${p.numero}`);
   };
 
   const captura = p ? horasParaCaptura(p) : null;
@@ -213,16 +193,13 @@ function Fila({ inicial }: { inicial?: string }) {
                 .filter((c) => !c.soCartao || ehCartao(p))
                 .map((c) => {
                   const s = conf[`${p.numero}:${c.id}`] ?? { estado: "Não solicitado" as EstadoConf, hora: "" };
-                  const tel = forcaTelefone(p);
                   const titular = titularCartao(p);
                   return (
                     <li key={c.id} className="px-3 py-2.5 text-sm">
                       <div className="flex flex-wrap items-center gap-3">
                         <Icon name={c.icone} className="size-4 text-muted" />
                         <span className="min-w-0 flex-1 font-medium">{c.rotulo}</span>
-                        <Chip tom={c.id === "whatsapp" && s.estado === "Confirmado" && !tel.forte ? "warn" : tomConf[s.estado]}>
-                          {c.id === "whatsapp" && s.estado === "Confirmado" && !tel.forte ? "SIM · vale pouco" : s.estado}
-                        </Chip>
+                        <Chip tom={tomConf[s.estado]}>{s.estado}</Chip>
                         {s.hora && <span className="text-xs text-muted">{s.hora}</span>}
                         {s.estado === "Não solicitado" && (
                           <Botao tom="ghost" tamanho="card" onClick={() => pedirConferencia(c)}>
@@ -230,30 +207,6 @@ function Fila({ inicial }: { inicial?: string }) {
                           </Botao>
                         )}
                       </div>
-
-                      {/* WhatsApp: para onde vai e quanto vale a resposta */}
-                      {c.id === "whatsapp" && (
-                        <p className={cn("mt-2 ml-7 flex items-start gap-1.5 text-xs", tel.forte ? "text-muted" : "font-semibold text-warn")}>
-                          <Icon name="info" className="mt-px size-3.5 shrink-0" />
-                          <span>
-                            Vai para {p.cliente.tel}. {tel.texto}
-                          </span>
-                        </p>
-                      )}
-                      {c.id === "whatsapp" && s.estado === "Aguardando" && (
-                        <div className="mt-2 ml-7 flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-info-50 px-2 py-0.5 text-xs font-semibold text-info">Simulação · só no protótipo</span>
-                          <Botao tom="ghost" tamanho="card" onClick={() => (marcar("whatsapp", "Confirmado", "respondeu SIM"), avisar(tel.forte ? "Cliente confirmou a compra" : "Cliente respondeu SIM, mas o telefone é novo: confira documento ou 3DS"))}>
-                            Cliente respondeu SIM
-                          </Botao>
-                          <Botao tom="ghost" tamanho="card" onClick={() => (marcar("whatsapp", "Falhou", "respondeu NÃO"), avisar("Cliente negou a compra: recusar e bloquear"))}>
-                            Cliente respondeu NÃO
-                          </Botao>
-                        </div>
-                      )}
-                      {c.id === "whatsapp" && s.estado === "Falhou" && (
-                        <p className="mt-2 ml-7 text-xs font-semibold text-danger">O dono do telefone diz que não fez esta compra. Recomendado: recusar e bloquear.</p>
-                      )}
 
                       {/* Documento: link seguro, o pedido fica na fila até o cliente enviar e alguém conferir */}
                       {c.id === "documento" && s.estado === "Aguardando" && (

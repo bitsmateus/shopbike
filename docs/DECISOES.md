@@ -134,3 +134,8 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Decisão (Mateus):** o link de pagamento tem duas opções: "Só o valor" (padrão: o vendedor digita o valor, uma descrição opcional e o cliente, sem escolher produto) e "Produtos do catálogo" (itens reais, variação, desconto do perfil e reserva de estoque). O antigo "item avulso" saiu.
 - **Risco aceito:** a especificação (seção 4) lista como gambiarra a eliminar o produto genérico "30106 - Link de Pagamento ShopBike", porque a venda fica sem os itens reais e o estoque não baixa certo. O "Só o valor" tem o mesmo efeito: não baixa estoque nem leva itens para o pedido; a baixa e a nota ficam com a Bruning. Também não aplica o limite de desconto do perfil, porque o vendedor digita o valor final. Mantido assim por decisão do Mateus em 03/12/2026, sem restrição de perfil nem motivo obrigatório.
 - **Pendente:** revisitar se os relatórios de produto ficarem incompletos por vendas sem item, ou se surgir divergência de estoque com a Bruning.
+## 03/12/2026 · Antifraude sem confirmação SIM/NÃO pelo WhatsApp
+
+- **Decisão (Mateus):** sai a "Confirmação pelo WhatsApp oficial" da camada 4 do antifraude (ESPECIFICACAO §5.8). A conferência ativa fica com documento com foto e selfie (link seguro, arquivo restrito) e 3DS.
+- **Motivo:** a mensagem vai para o telefone que o próprio comprador digitou; se o fraudador cadastrou o número dele, ele mesmo responde SIM. A confirmação não protege no caso que mais importa.
+- **Efeito:** saem a ação na fila de revisão, o template `confirma_compra_seguranca` das notificações e os registros de exemplo. Pedir documento mantém o pedido na fila (Aguardando documento → Documento recebido → Confere/Não confere) até alguém decidir.

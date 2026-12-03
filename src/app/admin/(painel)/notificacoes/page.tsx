@@ -18,7 +18,6 @@ const textos: Record<string, string> = {
   saiu_entrega: "Hoje é o dia! Seu pedido #{{pedido}} saiu para entrega.",
   pronto_retirada: "{{nome}}, seu pedido #{{pedido}} está pronto para retirada. Traga um documento com foto do titular.",
   troca_status: "Atualização da sua troca {{troca}}: {{status}}.",
-  confirma_compra_seguranca: "{{nome}}, para sua segurança: você fez uma compra de {{valor}} na ShopBike? Responda SIM ou NÃO.",
   carrinho_abandonado: "{{nome}}, ficou alguma dúvida sobre {{produto}}? Dá para pagar em até 21x. Seu carrinho: {{link}}",
 };
 

@@ -171,14 +171,12 @@ export const eventosNotificacao = [
   { evento: "Saiu para entrega", whatsapp: "saiu_entrega", email: false, ativo: true },
   { evento: "Pronto para retirada", whatsapp: "pronto_retirada", email: true, ativo: true },
   { evento: "Troca atualizada", whatsapp: "troca_status", email: true, ativo: true },
-  { evento: "Confirmação do antifraude", whatsapp: "confirma_compra_seguranca", email: false, ativo: true },
   { evento: "Carrinho abandonado (30 min)", whatsapp: "carrinho_abandonado", email: true, ativo: true },
 ];
 
 export const logEnvios = [
   { quando: "25/11, 13:34", evento: "Pagamento aprovado", canal: "WhatsApp", destino: "(48) 99812-••••", status: "Lida" },
   { quando: "25/11, 13:34", evento: "Pagamento aprovado", canal: "E-mail", destino: "rafa•••@gmail.com", status: "Entregue" },
-  { quando: "25/11, 11:22", evento: "Confirmação do antifraude", canal: "WhatsApp", destino: "(11) 94410-••••", status: "Enviada" },
   { quando: "25/11, 10:40", evento: "Carrinho abandonado (30 min)", canal: "WhatsApp", destino: "(48) 99120-••••", status: "Respondeu" },
   { quando: "25/11, 10:02", evento: "Pix gerado (lembrete em 15 min)", canal: "WhatsApp", destino: "(48) 99134-••••", status: "Lida" },
   { quando: "24/11, 17:55", evento: "Enviado com rastreio", canal: "WhatsApp", destino: "(48) 99601-••••", status: "Lida" },
@@ -225,7 +223,7 @@ export const perfis: { nome: string; usuarios: number; permite: (typeof permisso
 ];
 
 export const auditoria = [
-  { quando: "25/11, 13:52", quem: "Gerência", acao: "Aprovou pedido no antifraude", alvo: "Pedido #48198", detalhe: "Nota 41 · motivo: cliente confirmou pelo WhatsApp", ip: "177.•••.12.40" },
+  { quando: "25/11, 13:52", quem: "Gerência", acao: "Aprovou pedido no antifraude", alvo: "Pedido #48198", detalhe: "Nota 41 · motivo: documento e selfie conferidos", ip: "177.•••.12.40" },
   { quando: "25/11, 12:10", quem: "Priscila", acao: "Alterou preço promocional", alvo: "Oggi Big Wheel 7.0", detalhe: "R$ 4.699,00 → R$ 4.499,00 até 30/11", ip: "177.•••.12.41" },
   { quando: "25/11, 11:47", quem: "Mateus (NX)", acao: "Alterou peso de regra", alvo: "Regra: Pix pago por CPF diferente", detalhe: "+25 → +30", ip: "189.•••.80.2" },
   { quando: "25/11, 10:09", quem: "Diego", acao: "Gerou link de pagamento", alvo: "Link k7Qp2x", detalhe: "R$ 3.398,00 · até 21x · desconto 0%", ip: "177.•••.12.44" },
