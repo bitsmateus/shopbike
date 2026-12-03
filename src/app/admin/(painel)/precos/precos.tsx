@@ -34,7 +34,11 @@ export function Precos() {
 }
 
 function Massa() {
-  const [filtro, setFiltro] = useState({ tipo: "Marca", valor: "Oggi" });
+  const [filtro, setFiltro] = useState({ tipo: "Produtos", valor: "" });
+  /** Modo "Produtos": lista montada um a um. Nos outros modos: os que a pessoa desmarcou na prévia. */
+  const [escolhidos, setEscolhidos] = useState<string[]>([]);
+  const [fora, setFora] = useState<string[]>([]);
+  const [busca, setBusca] = useState("");
   const [modo, setModo] = useState<"%" | "R$">("%");
   const [qtd, setQtd] = useState(10);
   const [incluirSeminovas, setIncluirSeminovas] = useState(false);
@@ -43,17 +47,24 @@ function Massa() {
   const [fim, setFim] = useState("2026-11-30");
   const [confirmar, setConfirmar] = useState(false);
   const { avisar, aviso } = useAviso();
+  const porProduto = filtro.tipo === "Produtos";
   const doFiltro = (p: (typeof produtos)[number]) =>
-    filtro.tipo === "Marca" ? p.marca === filtro.valor : filtro.tipo === "Categoria" ? categorias.find((c) => c.slug === p.categoria)?.nome === filtro.valor : p.selos.includes(filtro.valor);
-  const afetados = useMemo(() => produtos.filter((p) => (incluirSeminovas || !p.seminova) && doFiltro(p)), [filtro, incluirSeminovas]); // eslint-disable-line react-hooks/exhaustive-deps
-  const seminovasFora = incluirSeminovas ? 0 : produtos.filter((p) => p.seminova && doFiltro(p)).length;
+    porProduto ? escolhidos.includes(p.id) : filtro.tipo === "Marca" ? p.marca === filtro.valor : filtro.tipo === "Categoria" ? categorias.find((c) => c.slug === p.categoria)?.nome === filtro.valor : p.selos.includes(filtro.valor);
+  const afetados = useMemo(() => produtos.filter((p) => (porProduto || incluirSeminovas || !p.seminova) && doFiltro(p)), [filtro, incluirSeminovas, escolhidos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const seminovasFora = incluirSeminovas || porProduto ? 0 : produtos.filter((p) => p.seminova && doFiltro(p)).length;
+  const sugestoes = busca.trim().length < 2 ? [] : produtos.filter((p) => !escolhidos.includes(p.id) && `${p.nome} ${p.marca} ${p.variacoes.map((v) => v.sku).join(" ")}`.toLowerCase().includes(busca.trim().toLowerCase())).slice(0, 6);
   // A promoção nova parte do preço base da Bruning (preço "de"), não do preço já promocional
   const base = (p: (typeof produtos)[number]) => p.precoDe ?? p.preco;
   const novo = (preco: number) => Math.max(0, modo === "%" ? Math.round(preco * (1 - qtd / 100)) : preco - qtd * 100);
   const margemDe = (p: (typeof produtos)[number]) => Math.round((1 - (base(p) * 0.68) / Math.max(1, novo(base(p)))) * 100);
-  const pedemConfirmacao = afetados.filter((p) => margemDe(p) < 15).length;
+  /** O "novo" sai do preço base; se não ficar abaixo do preço de hoje, a promoção aumentaria o preço. */
+  const piora = (p: (typeof produtos)[number]) => novo(base(p)) >= p.preco;
+  const aplicados = afetados.filter((p) => !piora(p) && !fora.includes(p.id));
+  const pioram = afetados.filter(piora).length;
+  const selecionaveis = afetados.filter((p) => !piora(p));
+  const pedemConfirmacao = aplicados.filter((p) => margemDe(p) < 15).length;
   const dataBR = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
-  const resumo = `−${modo === "%" ? `${qtd}%` : reais(qtd * 100)} · ${filtro.tipo.toLowerCase()} ${filtro.valor} · ${dataBR(inicio)} a ${dataBR(fim)}${etiqueta ? " · etiqueta Promoção" : ""}`;
+  const resumo = `−${modo === "%" ? `${qtd}%` : reais(qtd * 100)} · ${porProduto ? plural(aplicados.length, "produto escolhido", "produtos escolhidos") : `${filtro.tipo.toLowerCase()} ${filtro.valor}`} · ${dataBR(inicio)} a ${dataBR(fim)}${etiqueta ? " · etiqueta Promoção" : ""}`;
   const opcoes = filtro.tipo === "Marca" ? marcas : filtro.tipo === "Categoria" ? categorias.map((c) => c.nome) : ["Promoção", "Lançamento", "Seminova", "Exclusivo"];
 
   return (
@@ -67,12 +78,68 @@ function Massa() {
           <div className="grid grid-cols-2 gap-2">
             <SelectPainel
               label="Aplicar por"
-              opcoes={["Marca", "Categoria", "Etiqueta"]}
+              opcoes={["Produtos", "Marca", "Categoria", "Etiqueta"]}
               value={filtro.tipo}
-              onChange={(e) => setFiltro({ tipo: e.target.value, valor: e.target.value === "Marca" ? "Oggi" : e.target.value === "Categoria" ? "Mountain bike" : "Promoção" })}
+              onChange={(e) => {
+                setFora([]);
+                setFiltro({ tipo: e.target.value, valor: e.target.value === "Marca" ? "Oggi" : e.target.value === "Categoria" ? "Mountain bike" : e.target.value === "Etiqueta" ? "Promoção" : "" });
+              }}
             />
-            <SelectPainel label="Qual" opcoes={opcoes} value={filtro.valor} onChange={(e) => setFiltro({ ...filtro, valor: e.target.value })} />
+            {porProduto ? (
+              <div className="flex items-end text-xs text-muted">Busque e escolha um a um</div>
+            ) : (
+              <SelectPainel
+                label="Qual"
+                opcoes={opcoes}
+                value={filtro.valor}
+                onChange={(e) => {
+                  setFora([]);
+                  setFiltro({ ...filtro, valor: e.target.value });
+                }}
+              />
+            )}
           </div>
+          {porProduto && (
+            <div className="relative">
+              <label className="campo flex h-11 items-center gap-2 rounded-xl px-3">
+                <Icon name="search" className="size-4 text-faint" />
+                <input
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && sugestoes[0]) {
+                      e.preventDefault();
+                      setEscolhidos((x) => [...x, sugestoes[0].id]);
+                      setBusca("");
+                    } else if (e.key === "Escape") setBusca("");
+                  }}
+                  placeholder="Nome, marca ou SKU"
+                  aria-label="Buscar produto para a promoção"
+                  className="flex-1 bg-transparent text-sm font-medium"
+                />
+              </label>
+              {sugestoes.length > 0 && (
+                <ul className="absolute inset-x-0 top-[calc(100%+6px)] z-10 rounded-[var(--radius-tile)] bg-paper p-1.5 shadow-[var(--shadow-pop)] ring-1 ring-line">
+                  {sugestoes.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEscolhidos((x) => [...x, p.id]);
+                          setBusca("");
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-snow"
+                      >
+                        <span className="min-w-0 flex-1 truncate font-medium">{p.nome}</span>
+                        <span className="text-xs text-muted tabular">{reais(p.preco)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-1 text-xs text-muted">{escolhidos.length ? `${plural(escolhidos.length, "produto escolhido", "produtos escolhidos")}: veja e remova na prévia ao lado.` : "Nenhum produto escolhido ainda."}</p>
+            </div>
+          )}
           <div>
             <span className="mb-1.5 block text-sm font-medium text-ink-2">Desconto</span>
             <div className="flex gap-2">
@@ -96,22 +163,22 @@ function Massa() {
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4" /> Frete grátis nesses produtos
           </label>
-          <label className="flex items-center gap-2 text-sm">
+          {!porProduto && <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={incluirSeminovas} onChange={(e) => setIncluirSeminovas(e.target.checked)} className="size-4" /> Incluir seminovas
             {seminovasFora > 0 && <span className="text-xs text-muted">({plural(seminovasFora, "seminova fica", "seminovas ficam")} de fora)</span>}
-          </label>
+          </label>}
         </div>
         {/* resumo do que vai acontecer, antes do botão */}
         <p className="mt-5 rounded-[var(--radius-tile)] bg-snow px-3 py-2 text-sm text-ink-2">{resumo}</p>
-        <Botao className="mt-2 w-full" disabled={afetados.length === 0} onClick={() => setConfirmar(true)}>
-          Aplicar em {plural(afetados.length, "produto", "produtos")}
+        <Botao className="mt-2 w-full" disabled={aplicados.length === 0} onClick={() => setConfirmar(true)}>
+          {aplicados.length ? `Aplicar em ${plural(aplicados.length, "produto", "produtos")}` : porProduto ? "Escolha os produtos" : "Nenhum produto selecionado"}
         </Botao>
         {confirmar && (
           <div className="fixed inset-0 z-[60] grid place-items-center p-4" role="alertdialog" aria-modal aria-labelledby="titulo-promo">
             <button className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" aria-label="Fechar" onClick={() => setConfirmar(false)} />
             <div className="rise relative w-full max-w-md rounded-[var(--radius-card)] bg-paper p-5 shadow-[var(--shadow-pop)]">
               <h2 id="titulo-promo" className="text-lg font-bold">
-                Aplicar promoção em {plural(afetados.length, "produto", "produtos")}?
+                Aplicar promoção em {plural(aplicados.length, "produto", "produtos")}?
               </h2>
               <p className="mt-2 rounded-[var(--radius-tile)] bg-snow px-3 py-2 text-sm">{resumo}</p>
               <p className="mt-2 text-sm text-muted">Promoções que já existem nesses produtos são substituídas por esta. Fica registrado na auditoria.</p>
@@ -127,7 +194,7 @@ function Massa() {
                 <Botao
                   onClick={() => {
                     setConfirmar(false);
-                    avisar(`Promoção agendada em ${plural(afetados.length, "produto", "produtos")} · registrada na auditoria`);
+                    avisar(`Promoção agendada em ${plural(aplicados.length, "produto", "produtos")} · registrada na auditoria`);
                   }}
                 >
                   Aplicar promoção
@@ -137,11 +204,29 @@ function Massa() {
           </div>
         )}
       </Card>
-      <Card titulo={`Prévia · ${afetados.length} produtos`} className="overflow-hidden p-0 [&>div:first-child]:px-5 [&>div:first-child]:pt-5">
+      <Card titulo={`Prévia · ${plural(aplicados.length, "produto selecionado", "produtos selecionados")}`} className="overflow-hidden p-0 [&>div:first-child]:px-5 [&>div:first-child]:pt-5">
         <div className="overflow-x-auto">
-          <table className="tabela min-w-[560px]">
+          {pioram > 0 && (
+            <p className="mx-5 mb-2 flex items-start gap-1.5 rounded-[var(--radius-tile)] bg-warn-50 px-3 py-2 text-xs font-semibold text-warn">
+              <Icon name="info" className="mt-px size-3.5 shrink-0" />
+              {plural(pioram, "produto já tem", "produtos já têm")} preço menor que o desta promoção e {pioram === 1 ? "fica" : "ficam"} de fora: aplicar subiria o preço.
+            </p>
+          )}
+          <table className="tabela min-w-[600px]">
             <thead>
               <tr>
+                <th className="w-10">
+                  {porProduto ? null : (
+                    <input
+                      type="checkbox"
+                      aria-label="Selecionar todos"
+                      disabled={selecionaveis.length === 0}
+                      checked={selecionaveis.length > 0 && selecionaveis.every((p) => !fora.includes(p.id))}
+                      onChange={(e) => setFora(e.target.checked ? [] : selecionaveis.map((p) => p.id))}
+                      className="size-4 accent-[var(--color-ink)]"
+                    />
+                  )}
+                </th>
                 <th>Produto</th>
                 <th className="text-right">Preço atual</th>
                 <th className="text-right">Novo preço</th>
@@ -152,14 +237,36 @@ function Massa() {
               {afetados.map((p) => {
                 const n = novo(base(p));
                 const margem = margemDe(p);
+                const sobe = piora(p);
+                const marcado = !sobe && !fora.includes(p.id);
                 return (
-                  <tr key={p.id}>
+                  <tr key={p.id} className={cn(!marcado && "opacity-60")}>
+                    <td>
+                      {porProduto ? (
+                        <button onClick={() => setEscolhidos((x) => x.filter((id) => id !== p.id))} className="grid size-7 place-items-center rounded-full hover:bg-snow" aria-label={`Remover ${p.nome}`} title="Remover">
+                          <Icon name="close" className="size-3.5" />
+                        </button>
+                      ) : (
+                        <input
+                          type="checkbox"
+                          aria-label={`Incluir ${p.nome}`}
+                          checked={marcado}
+                          disabled={sobe}
+                          onChange={(e) => setFora((f) => (e.target.checked ? f.filter((id) => id !== p.id) : [...f, p.id]))}
+                          className="size-4 accent-[var(--color-ink)]"
+                        />
+                      )}
+                    </td>
                     <td>
                       <span className="block font-medium">{p.nome}</span>
-                      {p.precoDe && <span className="text-xs text-muted">Já em promoção · base {reais(p.precoDe)}</span>}
+                      {sobe ? (
+                        <span className="text-xs font-semibold text-warn">Fica de fora: hoje já custa menos que o novo preço</span>
+                      ) : (
+                        p.precoDe && <span className="text-xs text-muted">Já em promoção · base {reais(p.precoDe)}</span>
+                      )}
                     </td>
                     <td className="text-right text-muted tabular">{reais(p.preco)}</td>
-                    <td className="text-right font-bold tabular">{reais(n)}</td>
+                    <td className={cn("text-right tabular", sobe ? "text-faint line-through" : "font-bold")}>{reais(n)}</td>
                     <td className="text-right">
                       {/* cor pela regra escrita: só abaixo de 15% é problema */}
                       {margem < 15 ? (
@@ -178,8 +285,8 @@ function Massa() {
               })}
               {afetados.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="py-10 text-center text-muted">
-                    Nenhum produto com esse filtro.
+                  <td colSpan={5} className="py-10 text-center text-muted">
+                    {porProduto ? "Busque e escolha os produtos ao lado." : "Nenhum produto com esse filtro."}
                   </td>
                 </tr>
               )}
