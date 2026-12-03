@@ -402,7 +402,10 @@ export function Links() {
                 </div>
               </div>
               {ativo(l) && (
-                <div className="mt-3 flex gap-2 border-t border-line pt-3">
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+                  <button onClick={() => copiar(`https://shopbike.com.br/pagar/${l.token}`)} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3 text-[13px] font-semibold text-white hover:bg-ink-2" title={`shopbike.com.br/pagar/${l.token}`}>
+                    <Icon name="copy" className="size-3.5" /> Copiar link
+                  </button>
                   <Link href={`/pagar/${l.token}`} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-semibold ring-1 ring-line hover:bg-snow">
                     <Icon name="eye" className="size-3.5" /> Ver como cliente
                   </Link>
