@@ -18,7 +18,6 @@ const sobre: Record<string, [string, string]> = {
   "/admin/leads": ["Leads do pop-up e do avise-me, envio ao CRM NX", "5.13"],
   "/admin/avaliacoes": ["Moderação de avaliações e respostas a perguntas", "5.13"],
   "/admin/oficina": ["Agenda da oficina e lembretes de revisão de 30 e 180 dias", "5.18"],
-  "/admin/b2b": ["Aprovação de lojistas, lista de preço própria e pedido mínimo", "5.20"],
   "/admin/catalogo": ["Produtos, nota de qualidade do cadastro e editor completo", "5.1"],
   "/admin/precos": ["Promoção em massa, regras de parcelamento, desconto à vista e listas", "5.2"],
   "/admin/categorias": ["Árvore de categorias, marcas, tabelas de tamanho, etiquetas e tags", "5.1"],

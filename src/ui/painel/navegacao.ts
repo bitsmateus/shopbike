@@ -25,7 +25,6 @@ export const areas: Area[] = [
       { href: "/admin/leads", rotulo: "Leads" },
       { href: "/admin/avaliacoes", rotulo: "Avaliações e perguntas" },
       { href: "/admin/oficina", rotulo: "Oficina e pós-venda", fase: 2 },
-      { href: "/admin/b2b", rotulo: "Lojistas B2B", fase: 2 },
     ],
   },
   {

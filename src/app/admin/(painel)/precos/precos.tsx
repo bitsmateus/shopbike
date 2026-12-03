@@ -301,7 +301,7 @@ function Listas() {
         ["Varejo", "Padrão do site", "Todos os clientes, menos lojistas", "28.401"],
         ["Lojista (B2B)", "Bruning − 18%", "Grupo Lojista, pedido mínimo R$ 2.000", "11"],
         ["Equipes de pedal", "Varejo − 5% em peças", "Grupo Equipe de pedal", "64"],
-      ].map(([n, base, quem, cli], i) => (
+      ].map(([n, base, quem, cli]) => (
         <Card key={n} titulo={n}>
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
@@ -323,7 +323,6 @@ function Listas() {
               <Icon name="copy" className="size-4" /> Copiar lista
             </Botao>
           </div>
-          {i === 1 && <p className="mt-3 text-xs text-muted">Venda B2B completa chega em breve.</p>}
         </Card>
       ))}
     </div>
