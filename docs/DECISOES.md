@@ -128,3 +128,9 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Exportação:** `/admin/relatorios/[slug]/exportar?formato=xlsx|csv` com os mesmos filtros. XLSX gerado no servidor (fflate, sem dependência pesada), com R$, % e cabeçalho congelado; CSV com ";" e vírgula decimal para o Excel em português.
 - **Dados (Etapa 0):** base determinística gerada desde 01/09/2025 a partir do catálogo, clientes, cupons e pedidos fictícios; "produtos encontrados" nas pesquisas usa a busca real do catálogo. Sem período anterior completo (antes de 01/09/2025), a comparação é desligada com aviso em vez de mostrar variação enganosa. Etapa 1: mesma interface lendo o Postgres (e o histórico migrado da Climba).
 - **Pendente:** `TODO(etapa1)` de permissão "relatorios" e registro das exportações na auditoria.
+
+## 03/12/2026 · Link de pagamento "Só o valor"
+
+- **Decisão (Mateus):** o link de pagamento tem duas opções: "Só o valor" (padrão: o vendedor digita o valor, uma descrição opcional e o cliente, sem escolher produto) e "Produtos do catálogo" (itens reais, variação, desconto do perfil e reserva de estoque). O antigo "item avulso" saiu.
+- **Risco aceito:** a especificação (seção 4) lista como gambiarra a eliminar o produto genérico "30106 - Link de Pagamento ShopBike", porque a venda fica sem os itens reais e o estoque não baixa certo. O "Só o valor" tem o mesmo efeito: não baixa estoque nem leva itens para o pedido; a baixa e a nota ficam com a Bruning. Também não aplica o limite de desconto do perfil, porque o vendedor digita o valor final. Mantido assim por decisão do Mateus em 03/12/2026, sem restrição de perfil nem motivo obrigatório.
+- **Pendente:** revisitar se os relatórios de produto ficarem incompletos por vendas sem item, ou se surgir divergência de estoque com a Bruning.
