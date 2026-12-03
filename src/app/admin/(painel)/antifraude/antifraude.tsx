@@ -58,13 +58,32 @@ export function Antifraude({ inicial }: { inicial?: string }) {
 }
 
 /* ---------- Conferência ativa: cada forma tem estado, não é só texto ---------- */
-type EstadoConf = "Não solicitado" | "Aguardando" | "Confirmado" | "Falhou";
-const tomConf: Record<EstadoConf, Tom> = { "Não solicitado": "apagado", Aguardando: "warn", Confirmado: "ok", Falhou: "red" };
-type Conferencia = { id: "whatsapp" | "3ds"; rotulo: string; icone: IconName; acao: string; soCartao?: boolean };
+type EstadoConf = "Não solicitado" | "Aguardando" | "Recebido" | "Confirmado" | "Falhou";
+const tomConf: Record<EstadoConf, Tom> = { "Não solicitado": "apagado", Aguardando: "warn", Recebido: "info", Confirmado: "ok", Falhou: "red" };
+type IdConf = "whatsapp" | "documento" | "3ds";
+type Conferencia = { id: IdConf; rotulo: string; icone: IconName; acao: string; soCartao?: boolean };
 const conferencias: Conferencia[] = [
   { id: "whatsapp", rotulo: "Confirmação no WhatsApp", icone: "whatsapp", acao: "Enviar confirmação" },
+  { id: "documento", rotulo: "Documento com foto e selfie", icone: "doc", acao: "Pedir documento" },
   { id: "3ds", rotulo: "Autenticação 3DS do banco", icone: "shield", acao: "Pedir 3DS", soCartao: true },
 ];
+
+/**
+ * Quanto vale um "SIM" no WhatsApp. A mensagem vai para o telefone que o comprador digitou:
+ * se o fraudador cadastrou o próprio número, ele mesmo confirma. Só conta como confirmação
+ * forte quando esse telefone já comprou na loja sem problema e não está ligado a outro caso.
+ */
+function forcaTelefone(p: Pedido): { forte: boolean; texto: string } {
+  const recente = p.risco.motivos.some((m) => m.codigo === "contato_recente");
+  const ligado = p.vinculos.some((v) => v.tipo === "Telefone" && v.alerta);
+  if (ligado) return { forte: false, texto: "Este telefone aparece ligado a outro caso: um SIM não vale como confirmação." };
+  if (p.cliente.pedidosAnteriores === 0 || recente)
+    return { forte: false, texto: "Telefone sem compras anteriores na loja: quem fez o pedido pode ter cadastrado o próprio número e responder SIM. Use junto com documento ou 3DS." };
+  return { forte: true, texto: `Telefone usado em ${plural(p.cliente.pedidosAnteriores, "compra anterior", "compras anteriores")} sem problema: o SIM vale como confirmação.` };
+}
+
+/** Titular do cartão (quando o antifraude já sabe que é diferente do comprador). */
+const titularCartao = (p: Pedido) => /Titular: (.+)/.exec(p.vinculos.find((v) => v.tipo === "Cartão")?.alerta ?? "")?.[1];
 /* Estado inicial do protótipo: a confirmação do #48212 já foi enviada (aparece no log de notificações às 11:22). */
 const confInicial: Record<string, { estado: EstadoConf; hora: string }> = { "48212:whatsapp": { estado: "Aguardando", hora: "enviada 11:22" } };
 
@@ -87,10 +106,17 @@ function Fila({ inicial }: { inicial?: string }) {
     avisar(`Pedido #${p.numero}: ${texto}. Registrado na auditoria.`);
   };
 
+  const marcar = (id: IdConf, estado: EstadoConf, hora: string) => p && setConf((s) => ({ ...s, [`${p.numero}:${id}`]: { estado, hora } }));
   const pedirConferencia = (c: Conferencia) => {
     if (!p) return;
-    setConf((s) => ({ ...s, [`${p.numero}:${c.id}`]: { estado: "Aguardando", hora: "agora" } }));
-    avisar(c.id === "whatsapp" ? `Confirmação enviada no WhatsApp de ${p.cliente.nome}` : `3DS será exigido na próxima tentativa de #${p.numero}`);
+    marcar(c.id, "Aguardando", c.id === "documento" ? "link enviado agora" : "agora");
+    avisar(
+      c.id === "whatsapp"
+        ? `Confirmação enviada no WhatsApp de ${p.cliente.nome}`
+        : c.id === "documento"
+          ? `Link seguro para documento e selfie enviado a ${p.cliente.nome}. O pedido continua na fila.`
+          : `3DS será exigido na próxima tentativa de #${p.numero}`,
+    );
   };
 
   const captura = p ? horasParaCaptura(p) : null;
@@ -130,6 +156,8 @@ function Fila({ inicial }: { inicial?: string }) {
                           {x.pagamento.forma} · {reaisCurto(x.total)} ·{" "}
                           <span className={cn(cap != null && cap < 48 ? "font-semibold text-danger" : h >= 24 && "font-semibold text-warn")}>{espera(h)}</span>
                         </span>
+                        {conf[`${x.numero}:documento`]?.estado === "Aguardando" && <span className="mt-1 block text-xs font-semibold text-warn">Aguardando documento do cliente</span>}
+                        {conf[`${x.numero}:documento`]?.estado === "Recebido" && <span className="mt-1 block text-xs font-semibold text-info">Documento recebido · conferir</span>}
                       </span>
                     </button>
                   </li>
@@ -185,16 +213,102 @@ function Fila({ inicial }: { inicial?: string }) {
                 .filter((c) => !c.soCartao || ehCartao(p))
                 .map((c) => {
                   const s = conf[`${p.numero}:${c.id}`] ?? { estado: "Não solicitado" as EstadoConf, hora: "" };
+                  const tel = forcaTelefone(p);
+                  const titular = titularCartao(p);
                   return (
-                    <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
-                      <Icon name={c.icone} className="size-4 text-muted" />
-                      <span className="min-w-0 flex-1 font-medium">{c.rotulo}</span>
-                      <Chip tom={tomConf[s.estado]}>{s.estado}</Chip>
-                      {s.hora && <span className="text-xs text-muted">{s.hora}</span>}
-                      {s.estado === "Não solicitado" && (
-                        <Botao tom="ghost" tamanho="card" onClick={() => pedirConferencia(c)}>
-                          {c.acao}
-                        </Botao>
+                    <li key={c.id} className="px-3 py-2.5 text-sm">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Icon name={c.icone} className="size-4 text-muted" />
+                        <span className="min-w-0 flex-1 font-medium">{c.rotulo}</span>
+                        <Chip tom={c.id === "whatsapp" && s.estado === "Confirmado" && !tel.forte ? "warn" : tomConf[s.estado]}>
+                          {c.id === "whatsapp" && s.estado === "Confirmado" && !tel.forte ? "SIM · vale pouco" : s.estado}
+                        </Chip>
+                        {s.hora && <span className="text-xs text-muted">{s.hora}</span>}
+                        {s.estado === "Não solicitado" && (
+                          <Botao tom="ghost" tamanho="card" onClick={() => pedirConferencia(c)}>
+                            {c.acao}
+                          </Botao>
+                        )}
+                      </div>
+
+                      {/* WhatsApp: para onde vai e quanto vale a resposta */}
+                      {c.id === "whatsapp" && (
+                        <p className={cn("mt-2 ml-7 flex items-start gap-1.5 text-xs", tel.forte ? "text-muted" : "font-semibold text-warn")}>
+                          <Icon name="info" className="mt-px size-3.5 shrink-0" />
+                          <span>
+                            Vai para {p.cliente.tel}. {tel.texto}
+                          </span>
+                        </p>
+                      )}
+                      {c.id === "whatsapp" && s.estado === "Aguardando" && (
+                        <div className="mt-2 ml-7 flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-info-50 px-2 py-0.5 text-xs font-semibold text-info">Simulação · só no protótipo</span>
+                          <Botao tom="ghost" tamanho="card" onClick={() => (marcar("whatsapp", "Confirmado", "respondeu SIM"), avisar(tel.forte ? "Cliente confirmou a compra" : "Cliente respondeu SIM, mas o telefone é novo: confira documento ou 3DS"))}>
+                            Cliente respondeu SIM
+                          </Botao>
+                          <Botao tom="ghost" tamanho="card" onClick={() => (marcar("whatsapp", "Falhou", "respondeu NÃO"), avisar("Cliente negou a compra: recusar e bloquear"))}>
+                            Cliente respondeu NÃO
+                          </Botao>
+                        </div>
+                      )}
+                      {c.id === "whatsapp" && s.estado === "Falhou" && (
+                        <p className="mt-2 ml-7 text-xs font-semibold text-danger">O dono do telefone diz que não fez esta compra. Recomendado: recusar e bloquear.</p>
+                      )}
+
+                      {/* Documento: link seguro, o pedido fica na fila até o cliente enviar e alguém conferir */}
+                      {c.id === "documento" && s.estado === "Aguardando" && (
+                        <div className="mt-2 ml-7 space-y-2">
+                          <p className="text-xs text-muted">
+                            O cliente recebeu no WhatsApp um link de uso único para enviar foto do RG ou CNH e uma selfie segurando o documento.
+                            {captura != null && <> Precisa chegar em até {emTexto(Math.max(0, captura))}, antes de a autorização do cartão vencer.</>}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full bg-info-50 px-2 py-0.5 text-xs font-semibold text-info">Simulação · só no protótipo</span>
+                            <Botao tom="ghost" tamanho="card" onClick={() => (marcar("documento", "Recebido", "recebido agora"), avisar(`Documento de #${p.numero} chegou: confira`))}>
+                              Cliente enviou o documento
+                            </Botao>
+                          </div>
+                        </div>
+                      )}
+                      {c.id === "documento" && s.estado === "Recebido" && (
+                        <div className="mt-2 ml-7 space-y-2">
+                          <div className="grid max-w-md grid-cols-2 gap-2">
+                            {["Documento (frente)", "Selfie com o documento"].map((t) => (
+                              <div key={t} className="grid aspect-[3/2] place-items-center rounded-[var(--radius-tile)] bg-snow text-center text-xs text-muted ring-1 ring-line">
+                                <span>
+                                  <Icon name="lock" className="mx-auto mb-1 size-4" />
+                                  {t}
+                                  <span className="block text-[11px]">acesso restrito ao perfil de risco</span>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                          <dl className="grid gap-1 rounded-[var(--radius-tile)] bg-snow p-2.5 text-xs">
+                            <div className="flex justify-between gap-3">
+                              <dt className="text-muted">Nome no documento</dt>
+                              <dd className="font-semibold">{p.cliente.nome}</dd>
+                            </div>
+                            <div className="flex justify-between gap-3">
+                              <dt className="text-muted">CPF no documento</dt>
+                              <dd className="font-semibold">{p.cliente.cpf}</dd>
+                            </div>
+                            {titular && (
+                              <div className="flex justify-between gap-3 text-danger">
+                                <dt>Titular do cartão</dt>
+                                <dd className="font-semibold">{titular} · diferente</dd>
+                              </div>
+                            )}
+                          </dl>
+                          <p className="text-xs text-muted">Confira se a foto da selfie é a mesma do documento e se nome e CPF batem com o comprador{titular ? " e com o titular do cartão" : ""}.</p>
+                          <div className="flex flex-wrap gap-2">
+                            <Botao tom="ghost" tamanho="card" onClick={() => (marcar("documento", "Confirmado", "conferido"), avisar("Documento confere · registrado na auditoria"))}>
+                              <Icon name="check" className="size-3.5" /> Documento confere
+                            </Botao>
+                            <Botao tom="ghost" tamanho="card" className="text-danger" onClick={() => (marcar("documento", "Falhou", "não confere"), avisar("Documento não confere: recusar e bloquear"))}>
+                              Não confere
+                            </Botao>
+                          </div>
+                        </div>
                       )}
                     </li>
                   );
@@ -210,9 +324,11 @@ function Fila({ inicial }: { inicial?: string }) {
             <Botao tom="ghost" className="mr-4 text-danger ring-danger/40 hover:bg-danger-50" onClick={() => setConfirmarRecusa(true)}>
               <Icon name="ban" className="size-4" /> Recusar e bloquear
             </Botao>
-            <Botao tom="ghost" onClick={() => decidir("pedido de documento e selfie enviado no WhatsApp")}>
-              <Icon name="doc" className="size-4" /> Pedir documento
-            </Botao>
+            {(conf[`${p.numero}:documento`]?.estado ?? "Não solicitado") === "Não solicitado" && (
+              <Botao tom="ghost" onClick={() => pedirConferencia(conferencias.find((c) => c.id === "documento")!)}>
+                <Icon name="doc" className="size-4" /> Pedir documento
+              </Botao>
+            )}
             <Botao tom="ink" onClick={() => decidir(ehCartao(p) ? "aprovado, cartão capturado" : "aprovado, Pix liberado")}>
               <Icon name="check" className="size-4" /> {ehCartao(p) ? "Aprovar e capturar" : "Aprovar pedido"}
             </Botao>
