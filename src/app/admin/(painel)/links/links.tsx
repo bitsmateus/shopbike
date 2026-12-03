@@ -12,8 +12,8 @@ import { Abas, useAviso } from "@/ui/painel/controles";
 import { Botao, Card, Chip, plural, type Tom } from "@/ui/painel/ui";
 
 type Item = { p: Produto; sku: string; rotulo: string; qtd: number };
-/** Item avulso: descrição e valor digitados, sem catálogo. Não baixa estoque. */
-type Avulso = { descricao: string; valor: number };
+/** "valor": o vendedor digita só quanto cobrar, sem produto (não baixa estoque). "produtos": itens do catálogo. */
+type Modo = "valor" | "produtos";
 
 /** "R$" enquanto digita: só números, lidos como centavos (1990 → 19,90). */
 const centavosDe = (v: string) => Number(v.replace(/\D/g, "").slice(0, 9) || "0");
@@ -63,37 +63,29 @@ export function Links() {
   const [parcelas, setParcelas] = useState(21);
   const [nome, setNome] = useState("");
   const [whats, setWhats] = useState("");
-  const [avulsos, setAvulsos] = useState<Avulso[]>([]);
-  const [formAvulso, setFormAvulso] = useState(false);
-  const [descAvulso, setDescAvulso] = useState("");
-  const [valorAvulso, setValorAvulso] = useState(0);
+  const [modo, setModo] = useState<Modo>("valor");
+  const [valorLivre, setValorLivre] = useState(0);
+  const [descricao, setDescricao] = useState("");
   const [lista, setLista] = useState(linksIniciais);
   const [filtro, setFiltro] = useState<(typeof filtrosLista)[number]>("Ativos");
   const [gerado, setGerado] = useState<string | null>(null);
   const { avisar, aviso } = useAviso();
 
   const sugestoes = useMemo(() => (busca.length < 2 ? [] : produtos.filter((p) => `${p.nome} ${p.marca}`.toLowerCase().includes(busca.toLowerCase())).slice(0, 5)), [busca]);
-  const subtotal = itens.reduce((s, i) => s + i.p.preco * i.qtd, 0) + avulsos.reduce((s, a) => s + a.valor, 0);
-  const semItens = itens.length === 0 && avulsos.length === 0;
-  const total = Math.round(subtotal * (1 - desconto / 100));
+  const soValor = modo === "valor";
+  const subtotal = soValor ? valorLivre : itens.reduce((s, i) => s + i.p.preco * i.qtd, 0);
+  // No "só o valor" o vendedor já digita o valor final: o desconto do perfil vale só sobre o preço do catálogo.
+  const total = soValor ? valorLivre : Math.round(subtotal * (1 - desconto / 100));
   const maxParcelas = parcelasPermitidas(total);
   const n = Math.min(parcelas, maxParcelas);
   const whatsOk = whats.replace(/\D/g, "").length >= 10;
 
   // O que falta para gerar o link (texto ao lado do botão desabilitado)
   // WhatsApp é opcional: sem ele, o vendedor copia o link e manda por onde quiser.
-  const falta = [semItens && "um produto ou item avulso", !nome.trim() && "o nome do cliente"].filter(Boolean) as string[];
+  const falta = [soValor ? valorLivre <= 0 && "o valor" : itens.length === 0 && "um produto", !nome.trim() && "o nome do cliente"].filter(Boolean) as string[];
   const faltaTxt = falta.length ? `Adicione ${falta.length > 1 ? falta.slice(0, -1).join(", ") + " e " + falta.at(-1) : falta[0]} para gerar o link.` : "";
 
   const visiveis = filtro === "Ativos" ? lista.filter(ativo) : lista;
-
-  const adicionarAvulso = () => {
-    if (!descAvulso.trim() || valorAvulso <= 0) return;
-    setAvulsos([...avulsos, { descricao: descAvulso.trim(), valor: valorAvulso }]);
-    setDescAvulso("");
-    setValorAvulso(0);
-    setFormAvulso(false);
-  };
 
   const adicionar = (p: Produto) => {
     const v = p.variacoes.find((x) => x.estoque > 0) ?? p.variacoes[0];
@@ -108,7 +100,7 @@ export function Links() {
     // Protótipo: token previsível. Na plataforma, token aleatório gerado no servidor.
     const token = `novo${lista.length + 1}`;
     setLista([
-      { token, cliente: nome.trim(), vendedor: "Você", itens: [...itens.map((i) => i.p.nome), ...avulsos.map((a) => a.descricao)].join(" + "), total, parcelas: n, status: "ativo", validade: "27/11, 18:00", criado: "25/11, 14:00" },
+      { token, cliente: nome.trim(), vendedor: "Você", itens: soValor ? descricao.trim() || "Venda sem produto" : itens.map((i) => i.p.nome).join(" + "), total, parcelas: n, status: "ativo", validade: "27/11, 18:00", criado: "25/11, 14:00" },
       ...lista,
     ]);
     setGerado(token);
@@ -126,8 +118,54 @@ export function Links() {
   return (
     <div className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
       <Card titulo="Novo link de pagamento">
-        <p className="-mt-2 mb-4 text-sm text-muted">Monte o pedido com os itens reais do catálogo. O link abre o checkout da loja, com antifraude, 3DS e baixa de estoque.</p>
+        <p className="-mt-2 mb-4 text-sm text-muted">O link abre o checkout da loja, com antifraude e 3DS. Cobre só um valor ou monte o pedido com os produtos do catálogo.</p>
 
+        <div role="radiogroup" aria-label="Como cobrar" className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-snow p-1 ring-1 ring-line">
+          {(
+            [
+              ["valor", "Só o valor", "Sem escolher produto"],
+              ["produtos", "Produtos do catálogo", "Baixa o estoque"],
+            ] as const
+          ).map(([m, titulo, sub]) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={modo === m}
+              onClick={() => setModo(m)}
+              className={cn("rounded-lg px-3 py-2 text-left transition", modo === m ? "bg-white shadow-[var(--shadow-soft)] ring-1 ring-line" : "text-muted hover:text-ink")}
+            >
+              <span className="block text-sm font-semibold">{titulo}</span>
+              <span className="block text-xs text-muted">{sub}</span>
+            </button>
+          ))}
+        </div>
+
+        {soValor ? (
+          <div className="grid gap-3 sm:grid-cols-[200px_1fr]">
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium">Valor a cobrar</span>
+              <input
+                autoFocus
+                inputMode="numeric"
+                value={valorLivre ? reais(valorLivre) : ""}
+                onChange={(e) => setValorLivre(centavosDe(e.target.value))}
+                placeholder="R$ 0,00"
+                className="campo h-12 w-full rounded-xl px-3 text-right text-lg font-bold tabular"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-medium">
+                Descrição <span className="font-normal text-muted">(opcional, o cliente vê)</span>
+              </span>
+              <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Big Wheel 7.0 + revisão" maxLength={120} className="campo h-12 w-full rounded-xl px-3 text-sm" />
+            </label>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted sm:col-span-2">
+              <Icon name="info" className="size-3.5 shrink-0" /> Não baixa estoque. Se for produto da loja, a baixa e a nota ficam com a Bruning.
+            </p>
+          </div>
+        ) : (
+          <>
         <div>
           <label htmlFor="busca-produto" className="mb-1.5 block text-sm font-medium">
             Produtos
@@ -189,65 +227,11 @@ export function Links() {
               </ul>
             )}
           </div>
-          {/* Avulso: cobra algo fora do catálogo sem precisar buscar produto */}
-          <Botao tom="ghost" aria-expanded={formAvulso} onClick={() => setFormAvulso((v) => !v)} className="h-11 shrink-0 rounded-xl" title="Cobrar um valor sem produto do catálogo">
-            <Icon name="plus" className="size-4" /> Item avulso
-          </Botao>
           </div>
-
-          {formAvulso && (
-            <div className="rise mt-2 rounded-[var(--radius-tile)] bg-snow p-3 ring-1 ring-line">
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="block min-w-[200px] flex-1">
-                  <span className="mb-1 block text-xs font-medium text-muted">Descrição</span>
-                  <input
-                    autoFocus
-                    value={descAvulso}
-                    onChange={(e) => setDescAvulso(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && adicionarAvulso()}
-                    placeholder="Ex.: Revisão completa, montagem, frete especial"
-                    className="campo h-11 w-full rounded-xl px-3 text-sm"
-                  />
-                </label>
-                <label className="block w-36">
-                  <span className="mb-1 block text-xs font-medium text-muted">Valor</span>
-                  <input
-                    inputMode="numeric"
-                    value={valorAvulso ? reais(valorAvulso) : ""}
-                    onChange={(e) => setValorAvulso(centavosDe(e.target.value))}
-                    onKeyDown={(e) => e.key === "Enter" && adicionarAvulso()}
-                    placeholder="R$ 0,00"
-                    className="campo h-11 w-full rounded-xl px-3 text-right text-sm tabular"
-                  />
-                </label>
-                <Botao onClick={adicionarAvulso} disabled={!descAvulso.trim() || valorAvulso <= 0} className="h-11 rounded-xl">
-                  Adicionar
-                </Botao>
-              </div>
-              <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-warn">
-                <Icon name="info" className="size-3.5 shrink-0" /> Item avulso não baixa estoque. Para peças e bikes, prefira buscar o produto.
-              </p>
-            </div>
-          )}
         </div>
 
         <ul className="mt-3 space-y-2">
-          {semItens && <li className="rounded-[var(--radius-tile)] border border-dashed border-line-2 p-5 text-center text-sm text-muted">Nenhum item ainda. Busque acima — ex.: “Big Wheel” — ou adicione um item avulso.</li>}
-          {avulsos.map((a, idx) => (
-            <li key={`avulso-${idx}`} className="tile flex items-center gap-3 p-2.5">
-              <span className="grid size-11 place-items-center rounded-lg bg-white text-muted">
-                <Icon name="tag" className="size-5" />
-              </span>
-              <span className="min-w-0 flex-1 text-sm">
-                <span className="block truncate font-semibold">{a.descricao}</span>
-                <span className="text-xs text-muted">Avulso · não baixa estoque</span>
-              </span>
-              <span className="font-semibold tabular">{reais(a.valor)}</span>
-              <button onClick={() => setAvulsos(avulsos.filter((_, j) => j !== idx))} className="grid size-8 place-items-center rounded-full hover:bg-white" aria-label={`Remover ${a.descricao}`}>
-                <Icon name="close" className="size-4" />
-              </button>
-            </li>
-          ))}
+          {itens.length === 0 && <li className="rounded-[var(--radius-tile)] border border-dashed border-line-2 p-5 text-center text-sm text-muted">Nenhum produto ainda. Busque acima, por exemplo “Big Wheel”.</li>}
           {itens.map((i, idx) => (
             <li key={idx} className="tile flex items-center gap-3 p-2.5">
               <span className="grid size-11 place-items-center rounded-lg bg-white">
@@ -278,6 +262,8 @@ export function Links() {
             </li>
           ))}
         </ul>
+          </>
+        )}
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <label className="block">
@@ -298,6 +284,7 @@ export function Links() {
             />
           </label>
 
+          {!soValor && (
           <div>
             <span className="mb-1.5 flex items-baseline justify-between text-sm font-medium">
               <label htmlFor="desconto">Desconto</label>
@@ -328,6 +315,7 @@ export function Links() {
               Passos de 0,5%{desconto > 0 && subtotal > 0 ? ` · −${reais(subtotal - total)}` : ""}
             </span>
           </div>
+          )}
 
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">Parcelas máximas</span>
@@ -373,7 +361,7 @@ export function Links() {
 
         {gerado && (
           <div className="rise mt-4 rounded-[var(--radius-card)] bg-ok-50 p-4">
-            <p className="text-sm font-semibold text-ok">Link criado · uso único · estoque reservado por 48 h</p>
+            <p className="text-sm font-semibold text-ok">Link criado · uso único{soValor ? "" : " · estoque reservado por 48 h"}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <code className="flex-1 truncate rounded-xl bg-white px-3 py-2 text-sm">shopbike.com.br/pagar/{gerado}</code>
               <Botao tom="ghost" onClick={() => copiar(`https://shopbike.com.br/pagar/${gerado}`)}>
