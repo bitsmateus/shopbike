@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motivosTroca, trocas as iniciais, type Troca } from "@/mock/painel";
+import Link from "next/link";
+import { clientes, enderecosClientes, motivosTroca, trocas as iniciais, type Troca } from "@/mock/painel";
 import { cn, reais } from "@/lib/format";
 import { Icon } from "@/ui/icons";
 import { Abas, Gaveta, useAviso } from "@/ui/painel/controles";
@@ -230,6 +231,8 @@ export function Trocas() {
             ))}
           </dl>
 
+          <ClienteDaTroca troca={aberta} todas={lista} avisar={avisar} />
+
           <p className="mt-5 mb-2 text-sm font-medium">Fotos enviadas pelo cliente</p>
           <div className="flex gap-2">
             {[1, 2, 3].map((i) => (
@@ -274,5 +277,78 @@ export function Trocas() {
       )}
       {aviso}
     </div>
+  );
+}
+
+function Linha({ k, v, copia, copiar }: { k: string; v: string; copia?: string; copiar: (texto: string, rotulo: string) => void }) {
+  return (
+    <div className="contents">
+      <dt className="text-muted">{k}</dt>
+      <dd className="flex min-w-0 items-center gap-1 font-medium">
+        <span className="break-words">{v}</span>
+        {copia && (
+          <button onClick={() => copiar(v, copia)} className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-white" aria-label={`Copiar ${copia.toLowerCase()}`} title="Copiar">
+            <Icon name="copy" className="size-3.5" />
+          </button>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+/** Dados do cliente dentro da troca: contato, endereço da coleta e o histórico que ajuda a decidir. */
+function ClienteDaTroca({ troca, todas, avisar }: { troca: Troca; todas: Troca[]; avisar: (t: string) => void }) {
+  const c = clientes.find((x) => x.nome === troca.cliente);
+  const end = c ? enderecosClientes[c.id] : undefined;
+  const outras = todas.filter((t) => t.cliente === troca.cliente && t.id !== troca.id);
+  const recusadas = outras.filter((t) => t.status === "Recusado").length;
+  const whats = c?.tel.replace(/\D/g, "") ?? "";
+  const copiar = async (texto: string, rotulo: string) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      avisar(`${rotulo} copiado`);
+    } catch {
+      avisar("Não foi possível copiar: selecione o texto e use Ctrl C");
+    }
+  };
+  return (
+    <section className="mt-5 rounded-[var(--radius-tile)] bg-snow p-4 ring-1 ring-line" aria-label="Cliente">
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+            <Icon name="user" className="size-3.5" /> Cliente
+          </p>
+          <p className="mt-0.5 text-base font-bold">{troca.cliente}</p>
+        </div>
+        {c && (
+          <Link href={`/admin/clientes/${c.id}`} className="inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-xs font-semibold ring-1 ring-line hover:bg-paper">
+            Ver perfil completo <Icon name="chevronRight" className="size-3.5" />
+          </Link>
+        )}
+      </div>
+      {c ? (
+        <>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Chip>{c.grupo}</Chip>
+            <Chip>Cliente desde {c.desde}</Chip>
+            {outras.length > 0 && <Chip tom={recusadas ? "warn" : "neutro"}>{outras.length === 1 ? "1 troca anterior" : `${outras.length} trocas anteriores`}{recusadas ? ` · ${recusadas} recusada${recusadas > 1 ? "s" : ""}` : ""}</Chip>}
+          </div>
+          <dl className="mt-3 grid grid-cols-[140px_1fr] gap-x-3 gap-y-2 text-sm">
+            <Linha copiar={copiar} k={c.tipo === "PJ" ? "CNPJ" : "CPF"} v={c.doc} />
+            <Linha copiar={copiar} k="E-mail" v={c.email} copia="E-mail" />
+            <Linha copiar={copiar} k="WhatsApp" v={c.tel} copia="Telefone" />
+            <Linha copiar={copiar} k="Coleta da reversa" v={end ? `${end.endereco}, ${end.bairro}, ${end.cidade}/${end.uf}, CEP ${end.cep}` : `${c.cidade}/${c.uf} (endereço do pedido #${troca.pedido})`} copia={end ? "Endereço" : undefined} />
+            <Linha copiar={copiar} k="Compras na loja" v={`${c.pedidos} ${c.pedidos === 1 ? "pedido" : "pedidos"} · ${reais(c.totalGasto)} · última em ${c.ultimaCompra}`} />
+          </dl>
+          {whats && (
+            <a href={`https://wa.me/55${whats}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold ring-1 ring-line-2 hover:bg-paper">
+              <Icon name="whatsapp" className="size-4" /> Falar com o cliente
+            </a>
+          )}
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-muted">Cliente sem cadastro completo. Os dados estão no pedido #{troca.pedido}.</p>
+      )}
+    </section>
   );
 }

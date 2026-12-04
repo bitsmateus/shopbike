@@ -46,6 +46,16 @@ export const clientes: Cliente[] = [
   { id: "c20", nome: "Simone Fontana", tipo: "PF", doc: "***.637.509-**", email: "simone.fontana@gmail.com", tel: "(48) 99140-5527", cidade: "Gravatal", uf: "SC", grupo: "Varejo", pedidos: 1, totalGasto: 17_990, ultimaCompra: "03/05/2026", desde: "05/2026", marketing: true, aniversario: "15/09", origem: "Site" },
 ];
 
+/** Endereço principal do cliente (coleta da etiqueta reversa, entrega). Etapa 0: só alguns clientes. */
+export const enderecosClientes: Record<string, { endereco: string; bairro: string; cidade: string; uf: string; cep: string }> = {
+  c1: { endereco: "Rua Lauro Müller, 1234, ap. 302", bairro: "Centro", cidade: "Tubarão", uf: "SC", cep: "88701-100" },
+  c3: { endereco: "Rua Bocaiúva, 2100, bloco B", bairro: "Centro", cidade: "Florianópolis", uf: "SC", cep: "88015-530" },
+  c5: { endereco: "Rua Altamiro Guimarães, 88", bairro: "Oficinas", cidade: "Tubarão", uf: "SC", cep: "88702-000" },
+  c6: { endereco: "Rua Henrique Lage, 455", bairro: "Centro", cidade: "Criciúma", uf: "SC", cep: "88801-010" },
+  c8: { endereco: "Rua Coronel Bernardino Machado, 310", bairro: "Centro", cidade: "Braço do Norte", uf: "SC", cep: "88750-000" },
+  c10: { endereco: "Rua das Termas, 31", bairro: "Termas", cidade: "Gravatal", uf: "SC", cep: "88735-000" },
+};
+
 // ---------- Trocas ----------
 export type Troca = {
   id: string;
