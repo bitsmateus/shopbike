@@ -139,3 +139,8 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Decisão (Mateus):** sai a "Confirmação pelo WhatsApp oficial" da camada 4 do antifraude (ESPECIFICACAO §5.8). A conferência ativa fica com documento com foto e selfie (link seguro, arquivo restrito) e 3DS.
 - **Motivo:** a mensagem vai para o telefone que o próprio comprador digitou; se o fraudador cadastrou o número dele, ele mesmo responde SIM. A confirmação não protege no caso que mais importa.
 - **Efeito:** saem a ação na fila de revisão, o template `confirma_compra_seguranca` das notificações e os registros de exemplo. Pedir documento mantém o pedido na fila (Aguardando documento → Documento recebido → Confere/Não confere) até alguém decidir.
+## 04/12/2026 · Etiquetas de envio na expedição
+
+- **Decisão:** a expedição imprime e baixa etiquetas em PDF de 10 × 15 cm (padrão de impressora térmica), uma página por pedido, em `/admin/expedicao/etiquetas?pedidos=…`. Gerado no servidor com `pdf-lib` (MIT, JavaScript puro, sem binário nativo).
+- **Imprimir direto:** o PDF é carregado num quadro escondido e a janela de impressão do navegador abre na hora, sem abrir aba. O navegador sempre mostra essa janela; imprimir sem nenhuma janela exige um programa instalado no computador da expedição (ex.: QZ Tray) ou o Chrome em modo quiosque com `--kiosk-printing`. **[A CONFIRMAR]** com a loja qual impressora usam.
+- **Etapa 1:** para Correios e transportadoras, usar o PDF oficial da pré-postagem (com código de barras); a etiqueta própria fica para a Entrega ShopBike. Retirada na loja não tem etiqueta.

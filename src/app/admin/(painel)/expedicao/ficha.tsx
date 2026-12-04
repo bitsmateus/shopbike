@@ -17,6 +17,8 @@ type Props = {
   erroMover: (para: string) => string | null;
   mover: (para: string) => void;
   copiar: (texto: string, rotulo: string) => void;
+  /** Só quando o pedido tem nota e não é retirada na loja. */
+  etiqueta?: { imprimir: () => void; baixar: () => void };
   fechar: () => void;
 };
 
@@ -52,7 +54,7 @@ function Campo({ rotulo, valor, copiar }: { rotulo: string; valor: React.ReactNo
 }
 
 /** Ficha do pedido na expedição: tudo o que a equipe precisa para separar, embalar e despachar. */
-export function FichaExpedicao({ ficha: f, etapa, etapas, envio, rastreio, obs, erroMover, mover, copiar, fechar }: Props) {
+export function FichaExpedicao({ ficha: f, etapa, etapas, envio, rastreio, obs, erroMover, mover, copiar, etiqueta, fechar }: Props) {
   const c = f.cliente;
   const e = f.entrega;
   const enderecoCompleto = `${e.endereco}, ${e.bairro}, ${e.cidade}/${e.uf}, CEP ${e.cep}`;
@@ -157,6 +159,18 @@ export function FichaExpedicao({ ficha: f, etapa, etapas, envio, rastreio, obs, 
             )}
             {rastreio && <Campo rotulo="Rastreio" valor={rastreio} copiar={() => copiar(rastreio, "Rastreio")} />}
           </dl>
+          {etiqueta ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button onClick={etiqueta.imprimir} className="inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-sm font-semibold text-white hover:bg-ink-2">
+                <Icon name="doc" className="size-4" /> Imprimir etiqueta
+              </button>
+              <button onClick={etiqueta.baixar} className="inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold ring-1 ring-line-2 hover:bg-snow">
+                <Icon name="download" className="size-4" /> Baixar PDF
+              </button>
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-muted">{envio === "Retirada na loja" ? "Retirada na loja: sem etiqueta de envio." : "A etiqueta libera quando a Bruning emitir a nota fiscal."}</p>
+          )}
         </Secao>
 
         <Secao icone="box" titulo={`Itens (${f.itens.reduce((s, i) => s + i.qtd, 0)})`}>

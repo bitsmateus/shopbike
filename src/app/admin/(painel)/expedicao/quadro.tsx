@@ -25,6 +25,43 @@ type CardExp = { pedido: string; cliente: string; itens: number; envio: string; 
 /** Quantos cards cada coluna mostra antes do "+N pedidos". */
 const LIMITE = 5;
 
+const URL_ETIQUETAS = "/admin/expedicao/etiquetas";
+const urlEtiquetas = (ids: string[], baixar = false) => `${URL_ETIQUETAS}?pedidos=${ids.join(",")}${baixar ? "&baixar=1" : ""}`;
+/** Retirada na loja não tem etiqueta de envio; sem nota fiscal o pedido ainda não pode ser etiquetado. */
+const temEtiqueta = (c: CardExp) => c.nf && c.envio !== "Retirada na loja";
+
+/**
+ * Imprime direto: carrega o PDF num quadro escondido e abre a janela de impressão do navegador,
+ * sem abrir outra aba. (Impressão sem nenhuma janela exige um programa local, como o QZ Tray.)
+ */
+function imprimirPdf(url: string, falhou: () => void) {
+  document.getElementById("sb-impressao")?.remove();
+  const f = document.createElement("iframe");
+  f.id = "sb-impressao";
+  f.title = "Impressão de etiquetas";
+  f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
+  f.src = url;
+  f.onload = () => {
+    try {
+      f.contentWindow?.focus();
+      f.contentWindow?.print();
+    } catch {
+      falhou();
+    }
+  };
+  document.body.appendChild(f);
+}
+
+function baixarPdf(url: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.rel = "noopener";
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 const ORDEM: Etapa[] = ["Separar", "Aguardando NF", "Etiqueta", "Pronto", "Enviado"];
 
 /** Regra única do arrastar e do seletor da ficha: sem nota fiscal o pedido não passa de "Aguardando NF". */
@@ -73,8 +110,19 @@ export function QuadroExpedicao() {
     mover([pedido], para, `#${pedido} movido para ${para}`);
   };
   const cardAberto = cards.find((c) => c.pedido === aberto);
+  /** Imprime as etiquetas e, se estavam na etapa Etiqueta, passa para Pronto. */
+  const imprimir = (ids: string[]) => {
+    imprimirPdf(urlEtiquetas(ids), () => window.open(urlEtiquetas(ids), "_blank", "noopener"));
+    const naEtapa = cards.filter((c) => ids.includes(c.pedido) && c.etapa === "Etiqueta").map((c) => c.pedido);
+    if (naEtapa.length) mover(naEtapa, "Pronto", `${plural(ids.length, "etiqueta enviada", "etiquetas enviadas")} para a impressora`);
+    else avisar(`${plural(ids.length, "etiqueta enviada", "etiquetas enviadas")} para a impressora`);
+  };
+  const baixar = (ids: string[]) => {
+    baixarPdf(urlEtiquetas(ids, true));
+    avisar(`PDF com ${plural(ids.length, "etiqueta", "etiquetas")} baixado`);
+  };
   const arrastandoCard = cards.find((c) => c.pedido === arrastando);
-  const etiquetas = cards.filter((c) => c.etapa === "Etiqueta" && sel.includes(c.pedido));
+  const etiquetas = cards.filter((c) => c.etapa === "Etiqueta" && temEtiqueta(c) && sel.includes(c.pedido));
   const correios = cards.filter((c) => c.etapa === "Pronto" && /PAC|Sedex/.test(c.envio)).length;
 
   return (
@@ -175,7 +223,7 @@ export function QuadroExpedicao() {
                       )}
                     >
                       <div className="flex items-start gap-2">
-                        {c.etapa === "Etiqueta" && (
+                        {c.etapa === "Etiqueta" && temEtiqueta(c) && (
                           <label className="-m-1.5 grid size-8 shrink-0 cursor-pointer place-items-center" title="Selecionar para imprimir em lote">
                             <input
                               type="checkbox"
@@ -222,20 +270,43 @@ export function QuadroExpedicao() {
                       {c.etapa === "Aguardando NF" && (
                         <div className="mt-2.5">
                           <span className="mb-1 inline-block rounded-full bg-info-50 px-2 py-0.5 text-xs font-semibold text-info">Simulação · só no protótipo</span>
-                          <Botao tom="ghost" tamanho="card" className="w-full" onClick={() => mover([c.pedido], "Etiqueta", `NF recebida da Bruning para #${c.pedido} (simulado)`)}>
+                          <Botao tom="ghost" tamanho="card" className="w-full" onClick={() => {
+                              setCards((cs) => cs.map((x) => (x.pedido === c.pedido ? { ...x, nf: true } : x)));
+                              mover([c.pedido], "Etiqueta", `NF recebida da Bruning para #${c.pedido} (simulado)`);
+                            }}>
                             Simular NF recebida
                           </Botao>
                         </div>
                       )}
 
-                      {prox && (
+                      {c.etapa === "Etiqueta" && temEtiqueta(c) ? (
+                        <div className="mt-2.5 flex gap-1.5">
+                          <Botao tamanho="card" className="flex-1" onClick={() => imprimir([c.pedido])}>
+                            <Icon name="doc" className="size-3.5" /> Imprimir etiqueta
+                          </Botao>
+                          <Botao tom="ghost" tamanho="card" onClick={() => baixar([c.pedido])} aria-label={`Baixar etiqueta do pedido ${c.pedido} em PDF`} title="Baixar PDF">
+                            <Icon name="download" className="size-3.5" />
+                          </Botao>
+                        </div>
+                      ) : prox && (
                         <Botao
                           tamanho="card"
                           className="mt-2.5 w-full"
                           onClick={() => mover([c.pedido], prox.para, c.etapa === "Etiqueta" ? `Etiqueta de #${c.pedido} impressa` : `#${c.pedido}: ${prox.rotulo.toLowerCase()}`)}
                         >
-                          {c.envio === "Retirada na loja" && c.etapa === "Pronto" ? "Entregue ao titular" : prox.rotulo} <Icon name="chevronRight" className="size-3.5" />
+                          {c.envio === "Retirada na loja" && c.etapa === "Pronto" ? "Entregue ao titular" : c.envio === "Retirada na loja" && c.etapa === "Etiqueta" ? "Pronto para retirada" : prox.rotulo} <Icon name="chevronRight" className="size-3.5" />
                         </Botao>
+                      )}
+                      {(c.etapa === "Pronto" || c.etapa === "Enviado") && temEtiqueta(c) && (
+                        <div className="mt-1.5 flex items-center gap-1 text-xs">
+                          <span className="text-muted">Etiqueta:</span>
+                          <button onClick={() => imprimir([c.pedido])} className="rounded-full px-2 py-1 font-semibold hover:bg-white">
+                            Reimprimir
+                          </button>
+                          <button onClick={() => baixar([c.pedido])} className="rounded-full px-2 py-1 font-semibold hover:bg-white">
+                            Baixar PDF
+                          </button>
+                        </div>
                       )}
                     </li>
                   );
@@ -263,8 +334,9 @@ export function QuadroExpedicao() {
             {
               rotulo: `Imprimir etiquetas (${etiquetas.length})`,
               icone: "doc",
-              onClick: () => mover(etiquetas.map((c) => c.pedido), "Pronto", `${plural(etiquetas.length, "etiqueta impressa", "etiquetas impressas")}`),
+              onClick: () => imprimir(etiquetas.map((c) => c.pedido)),
             },
+            { rotulo: "Baixar PDF", icone: "download", onClick: () => baixar(etiquetas.map((c) => c.pedido)) },
           ]}
           limpar={() => setSel([])}
         />
@@ -280,6 +352,7 @@ export function QuadroExpedicao() {
           erroMover={(para) => erroAoMover(cardAberto, para as Etapa)}
           mover={(para) => moverPara(cardAberto.pedido, para as Etapa)}
           copiar={copiar}
+          etiqueta={temEtiqueta(cardAberto) ? { imprimir: () => imprimir([cardAberto.pedido]), baixar: () => baixar([cardAberto.pedido]) } : undefined}
           fechar={() => setAberto(null)}
         />
       )}
