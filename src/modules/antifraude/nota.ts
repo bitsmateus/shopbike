@@ -24,7 +24,11 @@ export const REGRAS_PADRAO: RegraRisco[] = [
   { codigo: "primeira_compra_alta", descricao: "Primeira compra acima de R$ 3.000", peso: 15, ativa: true },
   { codigo: "estado_diferente", descricao: "Acesso de um estado e entrega em outro", peso: 15, ativa: true },
   { codigo: "vpn_proxy", descricao: "Acesso por VPN ou proxy", peso: 15, ativa: true },
-  { codigo: "contato_recente", descricao: "E-mail ou telefone criado há menos de 30 dias", peso: 10, ativa: true },
+  // Sinais do próprio e-mail (antifraude/email.ts). Não pune cliente novo; decisão de 04/12/2026.
+  // TODO(confirmar): pesos com a loja.
+  { codigo: "email_descartavel", descricao: "E-mail de provedor descartável", peso: 20, ativa: true },
+  { codigo: "email_gerado", descricao: "E-mail com cara de gerado (números ou letras aleatórias)", peso: 10, ativa: true },
+  { codigo: "email_nome_diferente", descricao: "E-mail não lembra o nome do comprador", peso: 5, ativa: true },
   { codigo: "autenticado_3ds", descricao: "Compra autenticada no banco (3DS)", peso: -30, ativa: true },
   { codigo: "cliente_recorrente", descricao: "Cliente com compras anteriores sem problema", peso: -15, ativa: true },
 ];

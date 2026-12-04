@@ -2,6 +2,7 @@
  * Dados fictícios do painel (Etapa 0): pedidos, antifraude, links, integração e dashboard.
  * Nomes e documentos são inventados.
  */
+import { regrasDoEmail } from "@/modules/antifraude/email";
 import { calcularNota } from "@/modules/antifraude/nota";
 
 export type StatusPedido =
@@ -43,7 +44,8 @@ function pedido(p: Omit<Pedido, "risco" | "historico" | "vinculos"> & { regras: 
   const { regras, ...rest } = p;
   return {
     ...rest,
-    risco: calcularNota(regras),
+    // regras do e-mail são calculadas, não escritas à mão
+    risco: calcularNota([...regras, ...regrasDoEmail(p.cliente.email, p.cliente.nome)]),
     vinculos: p.vinculos ?? [
       { tipo: "CPF", valor: p.cliente.cpf },
       { tipo: "E-mail", valor: p.cliente.email },
@@ -77,11 +79,11 @@ export const pedidos: Pedido[] = [
     frete: { servico: "Jamef Econômico", valor: 38_900, prazo: "8 dias úteis" },
     total: 2_538_800,
     status: "Em análise",
-    regras: ["titular_diferente", "primeira_compra_alta", "contato_recente"],
+    regras: ["titular_diferente", "primeira_compra_alta"],
     proximaAcao: "Revisar no antifraude",
     vinculos: [
       { tipo: "CPF", valor: "***.903.441-**" },
-      { tipo: "E-mail", valor: "lucas.antunes.br@outlook.com", alerta: "Criado há 6 dias" },
+      { tipo: "E-mail", valor: "lucas.antunes.br@outlook.com" },
       { tipo: "Telefone", valor: "(11) 94410-2287" },
       { tipo: "Cartão", valor: "5502 09•• •••• 0093", alerta: "Titular: M. SOUZA" },
       { tipo: "Aparelho", valor: "fp_7c1e…a90" },
@@ -216,19 +218,19 @@ export const pedidos: Pedido[] = [
   pedido({
     numero: "48197",
     data: dias(3, 16),
-    cliente: { nome: "Renata Duarte", cpf: "***.208.337-**", email: "renata.duarte88@gmail.com", tel: "(47) 99620-1185", cidade: "Joinville", uf: "SC", pedidosAnteriores: 0 },
+    cliente: { nome: "Renata Duarte", cpf: "***.208.337-**", email: "xkt.7741q@gmail.com", tel: "(47) 99620-1185", cidade: "Joinville", uf: "SC", pedidosAnteriores: 0 },
     canal: "Site",
     pagamento: { forma: "Cartão", parcelas: 12, bandeira: "Visa", final: "6621", tresDS: false },
     itens: [{ nome: "Specialized Rockhopper Sport 29 · M · Preto", sku: "SPRH-M-PRE", qtd: 1, preco: 649_900 }],
     frete: { servico: "Jamef Econômico", valor: 4_900, prazo: "5 dias úteis" },
     total: 654_800,
     status: "Em análise",
-    regras: ["endereco_compartilhado", "contato_recente"],
+    regras: ["endereco_compartilhado"],
     proximaAcao: "Revisar no antifraude",
     vinculos: [
       { tipo: "CPF", valor: "***.208.337-**" },
       { tipo: "Endereço", valor: "R. das Palmeiras, 410 — Joinville/SC", alerta: "Usado por outros 3 CPFs" },
-      { tipo: "E-mail", valor: "renata.duarte88@gmail.com", alerta: "Criado há 12 dias" },
+      { tipo: "E-mail", valor: "xkt.7741q@gmail.com", alerta: "Não lembra o nome da compradora" },
     ],
   }),
   pedido({
@@ -241,7 +243,7 @@ export const pedidos: Pedido[] = [
     frete: { servico: "Sedex", valor: 12_490, prazo: "4 dias úteis" },
     total: 462_390,
     status: "Em análise",
-    regras: ["estado_diferente", "primeira_compra_alta", "contato_recente"],
+    regras: ["estado_diferente", "primeira_compra_alta"],
     proximaAcao: "Revisar no antifraude",
   }),
   pedido({

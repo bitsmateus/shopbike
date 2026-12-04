@@ -145,6 +145,13 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Imprimir direto:** o PDF é carregado num quadro escondido e a janela de impressão do navegador abre na hora, sem abrir aba. O navegador sempre mostra essa janela; imprimir sem nenhuma janela exige um programa instalado no computador da expedição (ex.: QZ Tray) ou o Chrome em modo quiosque com `--kiosk-printing`. **[A CONFIRMAR]** com a loja qual impressora usam.
 - **Etapa 1:** para Correios e transportadoras, usar o PDF oficial da pré-postagem (com código de barras); a etiqueta própria fica para a Entrega ShopBike. Retirada na loja não tem etiqueta.
 
+## 04/12/2026 · Antifraude: sinais do e-mail no lugar de "criado há menos de 30 dias"
+
+- **Decisão (Mateus):** sai a regra "E-mail ou telefone criado há menos de 30 dias" (+10, ESPECIFICACAO §5.8). Não existe fonte pública da data de criação de e-mail ou telefone, e cliente novo é comum: muitos fazem a primeira compra na loja, então ser novo não pode pesar.
+- **No lugar**, três sinais calculados no próprio e-mail (`src/modules/antifraude/email.ts`), sem serviço externo: provedor descartável (+20), e-mail com cara de gerado, como 5+ números seguidos, 5+ consoantes seguidas ou letras e números misturados (+10), e e-mail que não lembra o nome do comprador, aceitando apelido e iniciais (+5). **[A CONFIRMAR]** os pesos com a loja; são editáveis em Antifraude › Regras.
+- **Descartado:** "novo para a loja" (pune o cliente novo) e serviço pago de idade de e-mail/telefone (custo por consulta e nova dependência).
+- **Etapa 1:** lista pública completa de domínios descartáveis, atualizada por job.
+
 ## 07/12/2026 · Etapa 1, Passo 1: container e homologação
 
 - **Decisão:** protótipo aprovado pela loja (cores, logos e telas). O desenvolvimento segue em passos curtos (`docs/ROTEIRO.md`): faz, testa na prática com a imagem de produção e coloca na homologação.
