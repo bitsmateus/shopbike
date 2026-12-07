@@ -13,9 +13,9 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 | # | Passo | Pronto quando | Status |
 |---|---|---|---|
-| 1 | **Container e homologação no ar** | Imagem de produção (`Dockerfile`), `/api/saude`, senha na homologação, volume da vitrine, deploy no Easypanel | ✅ testado localmente · aguardando deploy |
-| 2 | **Banco de dados** | Postgres no Easypanel, Drizzle com migrações rodando no deploy, `/api/saude` checa o banco | 🔜 |
-| 3 | **Login real do painel** | Usuários no banco, senha Argon2id, sessão em cookie seguro, sair, trocar senha; primeiro administrador criado por variável de ambiente | |
+| 1 | **Container e homologação no ar** | Imagem de produção (`Dockerfile`), `/api/saude`, senha na homologação, volume da vitrine, deploy no Easypanel | ✅ testado · aguardando deploy |
+| 2 | **Banco de dados** | Postgres no Easypanel, Drizzle com migrações rodando no deploy, `/api/saude` checa o banco | ✅ testado · aguardando deploy |
+| 3 | **Login real do painel** | Usuários no banco, senha Argon2id, sessão em cookie seguro, sair, trocar senha; primeiro administrador criado por variável de ambiente | 🔜 |
 | 4 | **2FA obrigatório** | TOTP (app autenticador) para todo usuário do painel, com códigos de recuperação | |
 | 5 | **Perfis, permissões e auditoria** | As telas respeitam o perfil; ações sensíveis gravam quem, quando e o quê; `/admin/usuarios` e `/admin/auditoria` com dados reais | |
 | 6 | **CI e testes** | GitHub Actions roda lint, tipos, testes (Vitest) e build a cada envio; regras de parcelamento e nota de risco com testes | |

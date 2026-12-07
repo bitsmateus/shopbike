@@ -29,6 +29,8 @@ RUN groupadd --system --gid 1001 shopbike && useradd --system --uid 1001 --gid s
 COPY --from=build --chown=shopbike:shopbike /app/.next/standalone ./
 COPY --from=build --chown=shopbike:shopbike /app/.next/static ./.next/static
 COPY --from=build --chown=shopbike:shopbike /app/public ./public
+# Migrações do banco: aplicadas ao subir o servidor (src/instrumentation.ts)
+COPY --from=build --chown=shopbike:shopbike /app/drizzle ./drizzle
 
 # Dados da vitrine (Etapa 0). No Easypanel: volume montado em /app/data.
 RUN mkdir -p /app/data && chown shopbike:shopbike /app/data

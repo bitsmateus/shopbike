@@ -162,3 +162,11 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
   - Backup e restauração (Passo 7) usam o mesmo procedimento da mudança: o backup testado é o plano de migração.
   - Tarefas agendadas e filas dentro da própria aplicação (pg-boss), sem recurso exclusivo do Easypanel.
 - **Roteiro:** entra o passo "Mudança para o servidor da ShopBike", antes da migração da Climba.
+
+## 07/12/2026 · Etapa 1, Passo 2: banco de dados
+
+- **Banco:** PostgreSQL 16 com Drizzle ORM e o driver `postgres` (JavaScript puro). Esquema em `src/db/schema.ts`; migrações versionadas em `drizzle/` (`npm run db:gerar`). Primeira tabela: `configuracao` (parâmetros da loja, chave → valor).
+- **Migrações no deploy:** rodam em `src/instrumentation.ts` quando o servidor sobe, com lock do Postgres. O app espera o banco por ~1 minuto (banco e app costumam subir juntos); se não conseguir, encerra com erro e o Docker/Easypanel reinicia, em vez de ficar de pé respondendo erro 500. Falha dentro de uma migração não espera: encerra na hora.
+- **Opcional até o login:** sem `DATABASE_URL` o app funciona e `/api/saude` mostra `"banco": "não configurado"`. A partir do Passo 3 o banco passa a ser obrigatório.
+- **Portabilidade testada:** `pg_dump` de um banco → `pg_restore` num banco novo com outra senha → app apontado para ele: dado preservado e migrações reconhecidas. É o procedimento da mudança para o servidor da ShopBike.
+- **Local:** `npm run db:local` sobe um Postgres 16 com `docker-compose.dev.yml`.

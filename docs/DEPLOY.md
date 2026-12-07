@@ -26,8 +26,13 @@ Como colocar a ShopBike no ar. **O Easypanel atual é provisório:** o destino f
 7. **Domínio (Domains):** porta **3000**, HTTPS ligado.
    - Para testar já: use o domínio que o Easypanel oferece (`…easypanel.host`).
    - Para `homolog.shopbike.com.br`: crie no DNS um registro **A** `homolog` apontando para o IP da VPS. **[A CONFIRMAR]** quem administra o DNS da loja.
-8. **Deploy:** clique em Deploy e acompanhe o log. O build leva de 2 a 4 minutos.
-9. **Deploy automático:** ligue Auto Deploy, para cada envio ao GitHub publicar sozinho.
+8. **Banco (Passo 2):** no mesmo projeto, `+ Service` → **Postgres** → nome `banco`, versão **16**. Copie a **Internal Connection URL** e cadastre no app `homolog`:
+   ```
+   DATABASE_URL=<Internal Connection URL do serviço banco>
+   ```
+   As migrações rodam sozinhas quando o app sobe. Sem `DATABASE_URL`, o app funciona e `/api/saude` mostra `"banco": "não configurado"`.
+9. **Deploy:** clique em Deploy e acompanhe o log. O build leva de 2 a 4 minutos.
+10. **Deploy automático:** ligue Auto Deploy, para cada envio ao GitHub publicar sozinho.
 
 ## Como saber se está no ar
 
@@ -35,7 +40,9 @@ Como colocar a ShopBike no ar. **O Easypanel atual é provisório:** o destino f
   ```json
   {"ok":true,"servico":"shopbike","ambiente":"homologacao","verificacoes":{"dados":"ok"}}
   ```
-  `ok: false` com status 503 diz qual verificação falhou (ex.: volume sem permissão).
+  Com o banco: `"banco": "ok"` e o número de migrações aplicadas.
+  `ok: false` com status 503 diz qual verificação falhou (ex.: volume sem permissão, banco fora).
+- No log do app: `banco.migrado` ao subir. Se aparecer `banco.aguardando` várias vezes e depois `banco.migracao_falhou`, a `DATABASE_URL` está errada ou o banco está fora; o app encerra e o Easypanel reinicia.
 - O resto do site pede usuário e senha (os do passo 5).
 - O Easypanel mostra o container como saudável: o Dockerfile tem `HEALTHCHECK` em `/api/saude`.
 
@@ -60,6 +67,8 @@ Abra http://localhost:3000 (usuário `shopbike`, senha `teste`).
 | Build falha em `npm ci` | `package-lock.json` desatualizado: rode `npm install` e envie o lock |
 | `/api/saude` com `"dados": "pasta de dados sem permissão de escrita"` | Volume não montado em `/app/data` |
 | Logo quebrada | Algum arquivo estático ficou atrás da senha: ver o `matcher` em `src/proxy.ts` |
+| Log com `banco.migracao_falhou` e `password authentication failed` | `DATABASE_URL` com senha errada: copie de novo a Internal Connection URL |
+| `"banco": "sem conexão com o banco"` | Serviço Postgres parado ou reiniciando |
 | 401 em tudo | É a senha da homologação: confira `HOMOLOG_USUARIO` e `HOMOLOG_SENHA` |
 
 ## Mudança de servidor (provisório → servidor da ShopBike)
@@ -67,7 +76,14 @@ Abra http://localhost:3000 (usuário `shopbike`, senha `teste`).
 O mesmo repositório e o mesmo Dockerfile rodam em qualquer servidor com Docker (com ou sem Easypanel). Na mudança:
 
 1. No servidor novo, criar o app como na "primeira vez", com as mesmas variáveis do `.env.example`.
-2. Restaurar o banco: `pg_dump` no provisório → `pg_restore` no novo (procedimento do backup, Passo 7).
+2. Restaurar o banco (testado no Passo 2):
+   ```bash
+   pg_dump -U shopbike -d shopbike -Fc -f shopbike.dump
+   ```
+   ```bash
+   pg_restore -U shopbike -d shopbike --no-owner shopbike.dump
+   ```
+   Ao subir, o app reconhece as migrações já aplicadas e não refaz nada.
 3. Copiar o volume `/app/data` (enquanto a vitrine ainda usar arquivo) ou apontar para o mesmo bucket.
 4. Trocar o DNS para o IP novo e conferir `/api/saude`.
 5. Desligar a homologação provisória só depois de conferir tudo no servidor novo.

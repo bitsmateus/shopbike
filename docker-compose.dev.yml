@@ -1,0 +1,16 @@
+# Postgres para desenvolvimento local (mesma versão do servidor).
+# Subir:  docker compose -f docker-compose.dev.yml up -d
+# .env:   DATABASE_URL=postgres://shopbike:shopbike@localhost:5432/shopbike
+services:
+  banco:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shopbike
+      POSTGRES_PASSWORD: shopbike
+      POSTGRES_DB: shopbike
+    ports:
+      - "5432:5432"
+    volumes:
+      - banco-dev:/var/lib/postgresql/data
+volumes:
+  banco-dev:

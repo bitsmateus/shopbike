@@ -40,6 +40,8 @@ npm run dev
 
 Abra http://localhost:3000 (loja) e http://localhost:3000/admin (painel).
 
+Banco (opcional por enquanto): com Docker instalado, `npm run db:local` e, no `.env`, `DATABASE_URL=postgres://shopbike:shopbike@localhost:5432/shopbike`. As migrações rodam sozinhas ao subir. Para colocar no ar, veja `docs/DEPLOY.md`; o roteiro está em `docs/ROTEIRO.md`.
+
 ```bash
 npm run lint && npm run typecheck && npm run build
 ```
