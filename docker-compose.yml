@@ -59,6 +59,7 @@ services:
       SMTP_REMETENTE_NOME: ${SMTP_REMETENTE_NOME:-ShopBike}
       # 13x a 21x só depois de a Rede confirmar no PV da ShopBike ("sim")
       REDE_PARCELAS_ACIMA_12X: ${REDE_PARCELAS_ACIMA_12X:-}
+      LOJA_INDEXAVEL: ${LOJA_INDEXAVEL:-}
       # o app só lê: mostra o último backup na saúde e na tela Sistema
       BACKUP_PASTA: /app/backups
     ports:

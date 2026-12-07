@@ -1,7 +1,7 @@
 import Link from "next/link";
-import type { Produto } from "@/mock/catalogo";
-import { ProductArt } from "@/ui/product-art";
+import type { CardLoja } from "@/modules/loja";
 import { Icon } from "@/ui/icons";
+import { FotoProduto } from "./foto";
 import { Preco } from "./preco";
 
 export function Selo({ texto }: { texto: string }) {
@@ -16,12 +16,22 @@ export function Selo({ texto }: { texto: string }) {
   return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide ${estilo}`}>{texto}</span>;
 }
 
-export function ProductCard({ p }: { p: Produto }) {
-  const desconto = p.precoDe ? Math.round((1 - p.preco / p.precoDe) * 100) : 0;
+/** % de desconto do "de/por" (inteiro, para o selo). */
+export const descontoPct = (p: Pick<CardLoja, "preco" | "precoDe" | "sobConsulta">) => (p.precoDe && !p.sobConsulta && p.precoDe > p.preco ? Math.floor((100 * (p.precoDe - p.preco)) / p.precoDe) : 0);
+
+export function ProductCard({ p }: { p: CardLoja }) {
+  const desconto = descontoPct(p);
   return (
     <Link href={`/p/${p.slug}`} className="group flex flex-col rounded-[var(--radius-card)] bg-white p-3 ring-1 ring-line transition hover:shadow-[var(--shadow-soft)] hover:ring-line-2">
       <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-snow">
-        <ProductArt kind={p.art} color={p.cores[0].hex} className="size-full p-3 transition duration-500 group-hover:scale-[1.04]" />
+        <FotoProduto
+          foto={p.capa}
+          alt={p.nome}
+          arte={p.arte}
+          cor={p.cores[0]?.hex}
+          sizes="(min-width: 1280px) 22vw, (min-width: 768px) 30vw, 50vw"
+          className="size-full p-3 transition duration-500 group-hover:scale-[1.04]"
+        />
         <div className="absolute top-2.5 left-2.5 flex gap-1.5">
           {desconto > 0 && <span className="rounded-full bg-red px-2.5 py-1 text-[11px] font-bold text-white">-{desconto}%</span>}
           {p.selos
@@ -42,15 +52,11 @@ export function ProductCard({ p }: { p: Produto }) {
         )}
       </div>
       <div className="flex flex-1 flex-col gap-2 px-1.5 pt-3 pb-1">
-        <div className="text-[11px] font-semibold tracking-[0.12em] text-faint uppercase">{p.marca}</div>
+        {p.marca && <div className="text-[11px] font-semibold tracking-[0.12em] text-faint uppercase">{p.marca}</div>}
         <h3 className="line-clamp-2 min-h-[2.6em] leading-snug font-semibold">{p.nome}</h3>
-        <div className="flex items-center gap-1 text-xs text-muted">
-          <Icon name="star" className="size-3.5 fill-ink text-ink" />
-          <span className="font-semibold text-ink">{p.avaliacao.nota.toFixed(1)}</span>
-          <span>({p.avaliacao.total})</span>
-        </div>
+        {p.disponivel <= 0 && !p.sobConsulta && <div className="text-xs font-semibold text-muted">Esgotado</div>}
         <div className="mt-auto">
-          <Preco preco={p.preco} precoDe={p.precoDe} limite={p.limiteParcelas} />
+          <Preco preco={p.preco} precoDe={p.precoDe} parcelas={p.parcelas} descontoPix={p.descontoPix} sobConsulta={p.sobConsulta} />
         </div>
       </div>
     </Link>

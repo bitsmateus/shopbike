@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { corHex, produtoPorSlug } from "@/mock/catalogo";
 import { reais } from "@/lib/format";
 import { parcelasPermitidas, precoAVista, valorParcela } from "@/modules/precos/parcelamento";
 import { Icon } from "@/ui/icons";
-import { ProductArt } from "@/ui/product-art";
 import { useCarrinho } from "@/ui/loja/carrinho";
 import { BarraFreteGratis, Qtd } from "@/ui/loja/mini-carrinho";
+import { Miniatura } from "@/ui/loja/miniatura";
 
 export default function CarrinhoPage() {
   const { itens, subtotal, alterarQtd, remover } = useCarrinho();
@@ -26,18 +25,17 @@ export default function CarrinhoPage() {
         <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_380px]">
           <ul className="divide-y divide-line rounded-[28px] ring-1 ring-line">
             {itens.map((i) => {
-              const p = produtoPorSlug(i.slug);
               return (
                 <li key={i.sku} className="flex gap-4 p-4 md:p-5">
                   <Link href={`/p/${i.slug}`} className="grid size-24 shrink-0 place-items-center rounded-2xl bg-snow md:size-28">
-                    {p && <ProductArt kind={p.art} color={corHex(p, i.cor)} className="size-full p-2" />}
+                    <Miniatura src={i.imagem} alt={i.nome} className="p-2" />
                   </Link>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <Link href={`/p/${i.slug}`} className="font-semibold hover:underline">
                       {i.nome}
                     </Link>
                     <span className="text-sm text-muted">
-                      Tamanho {i.tamanho} · {i.cor} · SKU {i.sku}
+                      {[i.tamanho && `Tamanho ${i.tamanho}`, i.cor, `SKU ${i.sku}`].filter(Boolean).join(" · ")}
                     </span>
                     <div className="mt-auto flex items-center justify-between pt-3">
                       <Qtd valor={i.qtd} onChange={(q) => alterarQtd(i.sku, q)} />

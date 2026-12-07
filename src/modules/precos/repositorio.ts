@@ -100,7 +100,7 @@ export async function listarRegras() {
 
 export type RegraLista = Awaited<ReturnType<typeof listarRegras>>[number];
 
-const paraRegra = (r: RegraLista): RegraParcelamento => ({ id: r.id, tipo: r.tipo, alvoId: r.alvoId, maxParcelas: r.maxParcelas, parcelaMinimaCentavos: r.parcelaMinimaCentavos, ativo: r.ativo });
+export const paraRegra = (r: RegraLista): RegraParcelamento => ({ id: r.id, tipo: r.tipo, alvoId: r.alvoId, maxParcelas: r.maxParcelas, parcelaMinimaCentavos: r.parcelaMinimaCentavos, ativo: r.ativo });
 
 export const RegraEntrada = z.object({
   id: z.string().uuid().optional(),

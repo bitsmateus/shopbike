@@ -92,6 +92,7 @@
 .s-fg{position:absolute;top:12px;left:12px;font-size:11.5px}
 .s-im{height:190px;width:100%;margin-top:34px;display:grid;place-items:center;position:relative}
 .s-im>svg{width:82%;height:auto;max-height:100%}
+.s-im img{width:82%;height:100%;object-fit:contain}
 .s-sg{position:absolute;right:2px;bottom:-6px;font-style:italic;font-weight:900;font-size:10.5px;line-height:.9;color:#E30613;text-align:right}
 .s-sg b{display:block;font-size:22px;letter-spacing:-.5px}
 .s-nm{font-size:13.95px;margin:16px 0 0;min-height:38px;line-height:1.25}

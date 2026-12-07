@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { cn, numero } from "@/lib/format";
 import * as acoes from "@/modules/catalogo/acoes";
-import { gerarSlug, SELOS } from "@/modules/catalogo/regras";
+import { gerarSlug, MEDIDAS_TABELA, SELOS } from "@/modules/catalogo/regras";
 import { MAX_BYTES, TIPOS_ACEITOS, urlMidia } from "@/modules/midia";
 import { Icon } from "@/ui/icons";
 import { Abas, Interruptor, useAviso } from "@/ui/painel/controles";
@@ -463,11 +463,7 @@ function Marcas({ marcas }: { marcas: Marca[] }) {
 /* ---------------------------------------------------------------- tabelas (fixas por enquanto) */
 
 function Tabelas() {
-  const tabelas = [
-    { nome: "Quadro MTB (15 a 21)", linhas: [["15 / S", "1,55 a 1,65 m", "68 a 74 cm"], ["17 / M", "1,65 a 1,75 m", "74 a 80 cm"], ["19 / L", "1,75 a 1,85 m", "80 a 86 cm"], ["21 / XL", "1,85 a 1,95 m", "86 a 92 cm"]] },
-    { nome: "Quadro speed (50 a 58)", linhas: [["50", "1,58 a 1,68 m", "72 a 77 cm"], ["54", "1,70 a 1,78 m", "78 a 83 cm"], ["58", "1,82 a 1,92 m", "85 a 90 cm"]] },
-    { nome: "Vestuário P a GG", linhas: [["P", "Tórax 88–94", "Cintura 74–80"], ["M", "Tórax 94–100", "Cintura 80–86"], ["G", "Tórax 100–106", "Cintura 86–92"], ["GG", "Tórax 106–112", "Cintura 92–98"]] },
-  ];
+  const tabelas = Object.entries(MEDIDAS_TABELA).map(([nome, t]) => ({ nome, linhas: [t.colunas, ...t.linhas] }));
   return (
     <>
       <p className="mb-4 text-sm text-muted">As tabelas são fixas nesta versão e escolhidas no cadastro do produto. A edição pelo painel entra junto com a vitrine nova.</p>

@@ -30,7 +30,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 | 8 | Tabelas de produto, variação, categoria, marca, etiqueta; telas do Catálogo lendo e gravando no banco | ✅ |
 | 9 | Fotos: envio (no servidor por enquanto; R2 depois), variantes WebP/AVIF, ordem e texto alternativo | ✅ |
 | 10 | Preços, promoção em massa e regras de parcelamento no banco | ✅ |
-| 11 | API compatível com a Climba V1 para a Bruning + log de integração e reprocessamento | 🔜 ⏳ documentação da API V1 e log real da Climba |
+| 11 | API compatível com a Climba V1 para a Bruning + log de integração e reprocessamento | ⏳ documentação da API V1 e log real da Climba |
 | 12 | Importação da planilha de produtos da Climba (7.395 itens) | ⏳ exportação da Climba |
 
 ## Etapa 3 · Loja e busca (§5.4, §5.5, §5.21)
@@ -38,8 +38,8 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 | # | Passo | Status |
 |---|---|---|
 | 13 | Vitrine (editor visual) no Postgres e imagens no R2, no lugar do arquivo JSON | |
-| 14 | Categoria e produto lendo o catálogo real; SEO (sitemap, dados estruturados) | |
-| 15 | Meilisearch: busca instantânea, sinônimos, termos fixados, log de pesquisas | |
+| 14 | Categoria e produto lendo o catálogo real; SEO (sitemap, dados estruturados) | ✅ |
+| 15 | Meilisearch: busca instantânea, sinônimos, termos fixados, log de pesquisas | 🔜 |
 
 ## Etapa 4 · Carrinho, checkout e pagamentos (§5.6, §5.7)
 

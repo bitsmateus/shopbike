@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { corHex, produtoPorSlug } from "@/mock/catalogo";
 import { cn, reais } from "@/lib/format";
 import { precoAVista } from "@/modules/precos/parcelamento";
 import { Icon } from "@/ui/icons";
-import { ProductArt } from "@/ui/product-art";
 import { useCarrinho } from "@/ui/loja/carrinho";
+import { Miniatura } from "@/ui/loja/miniatura";
 import { Campo, Pagamento, Processando, type FormaPagamento } from "@/ui/loja/pagamento";
 
 const fretes = [
@@ -123,17 +122,16 @@ export default function CheckoutPage() {
             <h2 className="font-bold">Resumo</h2>
             <ul className="mt-4 space-y-3">
               {itens.map((i) => {
-                const p = produtoPorSlug(i.slug);
                 return (
                   <li key={i.sku} className="flex gap-3">
                     <span className="relative grid size-16 shrink-0 place-items-center rounded-xl bg-white">
-                      {p && <ProductArt kind={p.art} color={corHex(p, i.cor)} className="size-14" />}
+                      <Miniatura src={i.imagem} alt={i.nome} className="rounded-xl p-1" />
                       <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-ink text-[11px] font-bold text-white">{i.qtd}</span>
                     </span>
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="line-clamp-2 font-medium">{i.nome}</span>
                       <span className="text-xs text-muted">
-                        {i.tamanho} · {i.cor}
+                        {[i.tamanho, i.cor].filter(Boolean).join(" · ")}
                       </span>
                     </span>
                     <span className="text-sm font-semibold tabular">{reais(i.preco * i.qtd)}</span>

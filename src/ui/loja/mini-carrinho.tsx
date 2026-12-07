@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { produtoPorSlug, corHex } from "@/mock/catalogo";
 import { reais } from "@/lib/format";
 import { Icon } from "@/ui/icons";
-import { ProductArt } from "@/ui/product-art";
 import { useCarrinho } from "./carrinho";
+import { Miniatura } from "./miniatura";
 
 const FRETE_GRATIS = 29_900;
 
@@ -59,17 +58,15 @@ export function MiniCarrinho() {
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
               <BarraFreteGratis subtotal={subtotal} />
               {itens.map((i) => {
-                const p = produtoPorSlug(i.slug);
                 return (
                   <div key={i.sku} className="flex gap-3">
                     <div className="grid size-20 shrink-0 place-items-center rounded-2xl bg-snow">
-                      {p && <ProductArt kind={p.art} color={corHex(p, i.cor)} className="size-[72px]" />}
+                      <Miniatura src={i.imagem} alt={i.nome} className="p-1" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="leading-snug font-medium">{i.nome}</p>
                       <p className="text-xs text-muted">
-                        {i.tamanho !== "Único" && `Tam. ${i.tamanho} · `}
-                        {i.cor}
+                        {[i.tamanho && i.tamanho !== "Único" && `Tam. ${i.tamanho}`, i.cor].filter(Boolean).join(" · ")}
                       </p>
                       <div className="mt-2 flex items-center justify-between">
                         <Qtd valor={i.qtd} onChange={(q) => alterarQtd(i.sku, q)} />

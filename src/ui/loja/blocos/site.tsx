@@ -11,10 +11,11 @@ import "./blocos.css";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { reais } from "@/lib/format";
-import { corHex } from "@/mock/catalogo";
-import { ehBike, precoDoCard, produtosDaFonte, type Cabecalho, type Dispositivo, type EstilosGlobais, type QualquerBloco, type Rodape } from "@/modules/vitrine";
+import type { VitrinesLoja } from "@/modules/loja";
+import { precoDoCard, type Cabecalho, type Dispositivo, type EstilosGlobais, type QualquerBloco, type Rodape } from "@/modules/vitrine";
 import { Icon } from "@/ui/icons";
 import { ProductArt } from "@/ui/product-art";
+import { FotoProduto } from "../foto";
 import { SlideBanner } from "./banner-arte";
 import { BannerRotativo } from "./banner-rotativo";
 import { CarrinhoBotao } from "./carrinho-botao";
@@ -249,7 +250,7 @@ function Imagem({ src, alt = "" }: { src: string; alt?: string }) {
   return <img src={src} alt={alt} loading="lazy" />;
 }
 
-function ConteudoBloco({ b, estilos, editor }: { b: QualquerBloco; estilos: EstilosGlobais; editor?: ModoEditor }): ReactNode {
+function ConteudoBloco({ b, estilos, editor, vitrines }: { b: QualquerBloco; estilos: EstilosGlobais; editor?: ModoEditor; vitrines?: VitrinesLoja }): ReactNode {
   const ed = !!editor;
   switch (b.tipo) {
     case "avisos":
@@ -323,7 +324,7 @@ function ConteudoBloco({ b, estilos, editor }: { b: QualquerBloco; estilos: Esti
         <div className="s-w">
           <TituloSecao ed={ed} titulo={p.titulo} linkTexto={p.linkTexto} link={p.link} />
           <div className="s-pg" style={{ "--cols": p.colunas } as CSSProperties}>
-            {produtosDaFonte(p.fonte, p.quantidade).map((x) => {
+            {(vitrines?.[p.fonte] ?? []).slice(0, Math.max(1, p.quantidade)).map((x) => {
               const v = precoDoCard(x, estilos.parcelasMax);
               return (
                 <Link key={x.id} href={`/p/${x.slug}`} className="s-pc">
@@ -334,10 +335,10 @@ function ConteudoBloco({ b, estilos, editor }: { b: QualquerBloco; estilos: Esti
                     </span>
                   )}
                   <IconeSB nome="coracao" className={v.descontoPct > 0 ? "si s-hrt o" : "si s-hrt"} />
-                  {p.mostrarFrete && x.preco >= 299_00 && ehBike(x) && <span className="s-fg">Frete Grátis</span>}
+                  {p.mostrarFrete && x.preco >= 299_00 && x.ehBike && <span className="s-fg">Frete Grátis</span>}
                   <span className="s-im">
-                    <ProductArt kind={x.art} color={corHex(x)} />
-                    {p.selo && ehBike(x) && (
+                    <FotoProduto foto={x.capa} alt={x.nome} arte={x.arte} cor={x.cores[0]?.hex} sizes={`(min-width: 1024px) ${Math.round(100 / p.colunas)}vw, 50vw`} />
+                    {p.selo && x.ehBike && (
                       <span className="s-sg">
                         {selo1}
                         {selo2 && <b>{selo2}</b>}
@@ -615,7 +616,7 @@ export { ROTULO as ROTULO_BLOCO };
 const fmt = (s: string) => (s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "");
 
 /** Um bloco com o invólucro (espaçamento, fundo, visibilidade) e, no editor, os controles. */
-export function BlocoSite({ b, estilos, editor }: { b: QualquerBloco; estilos: EstilosGlobais; editor?: ModoEditor }) {
+export function BlocoSite({ b, estilos, editor, vitrines }: { b: QualquerBloco; estilos: EstilosGlobais; editor?: ModoEditor; vitrines?: VitrinesLoja }) {
   const style: CSSProperties = { background: b.estilo.fundo, color: b.estilo.cor, paddingTop: b.estilo.espacoAcima, paddingBottom: b.estilo.espacoAbaixo };
   const centro = b.estilo.centralizar ? " s-centro" : "";
   if (!editor) {
@@ -625,7 +626,7 @@ export function BlocoSite({ b, estilos, editor }: { b: QualquerBloco; estilos: E
       .join("");
     return (
       <section id={b.ancora || undefined} className={`s-bloco${oculto}${centro}`} style={style}>
-        <ConteudoBloco b={b} estilos={estilos} />
+        <ConteudoBloco b={b} estilos={estilos} vitrines={vitrines} />
       </section>
     );
   }
@@ -634,7 +635,7 @@ export function BlocoSite({ b, estilos, editor }: { b: QualquerBloco; estilos: E
   const ocultoEm = (["d", "t", "m"] as const).filter((k) => !b.visivel[k]).map((k) => NOMES_DISP[k]);
   return (
     <section className={`blk${editor.selecionado === b.id ? " is-sel" : ""}${oculto ? " is-hid" : ""}${centro}`} data-bloco={b.id} style={style}>
-      <ConteudoBloco b={b} estilos={estilos} editor={editor} />
+      <ConteudoBloco b={b} estilos={estilos} editor={editor} vitrines={vitrines} />
       {!editor.previa && (
         <>
           <div className="lab">{ROTULO[b.tipo]}</div>

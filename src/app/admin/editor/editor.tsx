@@ -20,6 +20,7 @@ import {
 } from "@/modules/vitrine";
 import { descartarRascunho, enviarImagem, publicarSite, salvarRascunho } from "@/modules/vitrine/acoes";
 import { Icon, type IconName } from "@/ui/icons";
+import type { VitrinesLoja } from "@/modules/loja";
 import { BlocoSite, CabecalhoSite, RodapeSite, ROTULO_BLOCO, varsDoSite, type ModoEditor } from "@/ui/loja/blocos/site";
 import { CAMPOS, CAMPOS_CABECALHO, CAMPOS_RODAPE, GRUPOS, type Campo } from "./campos";
 
@@ -100,7 +101,7 @@ type Entrada = { json: string; rotulo: string; hora: string; pagina: string };
 
 /* ---------- componente principal ---------- */
 
-export function EditorVisual({ inicial, publicado, paginaInicial }: { inicial: Site; publicado: Site; paginaInicial: string }) {
+export function EditorVisual({ inicial, publicado, paginaInicial, vitrines }: { inicial: Site; publicado: Site; paginaInicial: string; vitrines: VitrinesLoja }) {
   const [site, setSite] = useState<Site>(inicial);
   const siteRef = useRef(site);
   const [pagina, setPagina] = useState(inicial.paginas[paginaInicial] ? paginaInicial : "inicial");
@@ -836,7 +837,7 @@ export function EditorVisual({ inicial, publicado, paginaInicial }: { inicial: S
                 {!previa && <div className="lab">Cabeçalho · global</div>}
               </section>
               {pag.blocos.map((b) => (
-                <BlocoSite key={b.id} b={b} estilos={site.estilos} editor={editorInfo} />
+                <BlocoSite key={b.id} b={b} estilos={site.estilos} editor={editorInfo} vitrines={vitrines} />
               ))}
               {!previa && (
                 <button className="ev-add" data-add-zona="1">

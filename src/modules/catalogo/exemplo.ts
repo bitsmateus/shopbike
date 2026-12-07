@@ -55,7 +55,8 @@ export async function carregarCatalogoExemplo(u: Pick<UsuarioSessao, "id" | "nom
           slug: p.slug,
           marcaId: idMarca.get(p.marca) ?? null,
           status: "ativo",
-          descricaoCurta: p.descricao.split(".")[0].slice(0, 300),
+          // primeira frase (o ponto de "7.0" não encerra a frase)
+          descricaoCurta: (/^.+?[.!?](?=\s|$)/.exec(p.descricao)?.[0] ?? p.descricao).slice(0, 300),
           descricao: p.descricao,
           ficha: p.caracteristicas.map(([nome, valor]) => ({ nome, valor })),
           garantia: p.garantia,

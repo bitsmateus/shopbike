@@ -2,7 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-export type ItemCarrinho = { slug: string; sku: string; nome: string; tamanho: string; cor: string; preco: number; qtd: number };
+/** Item no navegador. Preço só para mostrar: o pedido recalcula tudo no servidor (Passo 16). */
+export type ItemCarrinho = { slug: string; sku: string; nome: string; tamanho: string; cor: string; preco: number; qtd: number; imagem: string | null };
 
 type Ctx = {
   itens: ItemCarrinho[];
@@ -17,7 +18,8 @@ type Ctx = {
 };
 
 const CarrinhoCtx = createContext<Ctx | null>(null);
-const CHAVE = "shopbike:carrinho:prototipo";
+// v2: itens do catálogo real (o carrinho do protótipo, com produtos fictícios, fica para trás)
+const CHAVE = "shopbike:carrinho:v2";
 
 export function CarrinhoProvider({ children }: { children: React.ReactNode }) {
   const [itens, setItens] = useState<ItemCarrinho[]>([]);

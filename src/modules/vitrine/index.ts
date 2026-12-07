@@ -6,4 +6,4 @@
  */
 export * from "./tipos";
 export { PROPS_PADRAO, ESTILO_PADRAO, novoBloco, novoId, sitePadrao } from "./padrao";
-export { FONTES, blocosNoAr, duplicarBloco, ehBike, inserirBloco, moverBloco, moverPara, paginaInicialVigente, paginaNoAr, paginaPorSlug, precoDoCard, produtosDaFonte, removerBloco } from "./operacoes";
+export { FONTES, blocosNoAr, duplicarBloco, fontesDosBlocos, inserirBloco, moverBloco, moverPara, paginaInicialVigente, paginaNoAr, paginaPorSlug, precoDoCard, removerBloco } from "./operacoes";

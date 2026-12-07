@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { blocosNoAr, paginaInicialVigente } from "@/modules/vitrine";
+import { blocosNoAr, fontesDosBlocos, paginaInicialVigente } from "@/modules/vitrine";
+import { vitrinesDaLoja } from "@/modules/loja/repositorio";
 import { sitePublicado } from "@/modules/vitrine/armazenamento";
 import { BlocoSite, varsDoSite } from "@/ui/loja/blocos/site";
 
@@ -15,10 +16,12 @@ export default async function Home() {
   await connection();
   const site = await sitePublicado();
   const pagina = paginaInicialVigente(site);
+  const blocos = blocosNoAr(pagina);
+  const vitrines = await vitrinesDaLoja(fontesDosBlocos(blocos));
   return (
     <div className="sb-site" style={varsDoSite(site.estilos)}>
-      {blocosNoAr(pagina).map((b) => (
-        <BlocoSite key={b.id} b={b} estilos={site.estilos} />
+      {blocos.map((b) => (
+        <BlocoSite key={b.id} b={b} estilos={site.estilos} vitrines={vitrines} />
       ))}
     </div>
   );

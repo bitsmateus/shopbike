@@ -23,6 +23,25 @@ export const ROTULO_STATUS: Record<Status, string> = { rascunho: "Rascunho", ati
 export const SELOS = ["Lançamento", "Promoção", "Seminova", "Exclusivo", "Sob encomenda"] as const;
 export const DISPONIBILIDADES = ["Pronta entrega", "Sob encomenda (15 dias)", "Pré-venda", "Produção própria (5 dias)"] as const;
 export const TABELAS_TAMANHO = ["Quadro MTB (15 a 21)", "Quadro speed (50 a 58)", "Vestuário P a GG", "Capacete P/M/G"] as const;
+
+/** Medidas de cada tabela (fixas nesta versão; a do capacete ainda sem medidas). Mostradas no painel e na página do produto. */
+export const MEDIDAS_TABELA: Record<string, { colunas: string[]; linhas: string[][]; dica: string }> = {
+  "Quadro MTB (15 a 21)": {
+    colunas: ["Quadro", "Altura", "Entreperna"],
+    linhas: [["15 / S", "1,55 a 1,65 m", "68 a 74 cm"], ["17 / M", "1,65 a 1,75 m", "74 a 80 cm"], ["19 / L", "1,75 a 1,85 m", "80 a 86 cm"], ["21 / XL", "1,85 a 1,95 m", "86 a 92 cm"]],
+    dica: "Medida da entreperna: em pé, descalço, do chão até a virilha.",
+  },
+  "Quadro speed (50 a 58)": {
+    colunas: ["Quadro", "Altura", "Entreperna"],
+    linhas: [["50", "1,58 a 1,68 m", "72 a 77 cm"], ["54", "1,70 a 1,78 m", "78 a 83 cm"], ["58", "1,82 a 1,92 m", "85 a 90 cm"]],
+    dica: "Medida da entreperna: em pé, descalço, do chão até a virilha.",
+  },
+  "Vestuário P a GG": {
+    colunas: ["Tamanho", "Tórax (cm)", "Cintura (cm)"],
+    linhas: [["P", "88–94", "74–80"], ["M", "94–100", "80–86"], ["G", "100–106", "86–92"], ["GG", "106–112", "92–98"]],
+    dica: "Meça com a fita rente ao corpo, sem apertar.",
+  },
+};
 export const ESTADOS_SEMINOVA = ["Excelente", "Muito bom", "Bom", "Regular"] as const;
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;

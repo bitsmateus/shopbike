@@ -2,7 +2,7 @@
  * Regras puras do editor e da loja: mover/duplicar blocos, qual página vale
  * como inicial agora, quais blocos aparecem e o preço exibido nos cards.
  */
-import { produtos, type Produto } from "@/mock/catalogo";
+import type { CardLoja } from "@/modules/loja";
 import { parcelasPermitidas, precoAVista, valorParcela } from "@/modules/precos/parcelamento";
 import { novoId } from "./padrao";
 import type { FonteProdutos, Pagina, QualquerBloco, Site } from "./tipos";
@@ -74,7 +74,7 @@ export function blocosNoAr(p: Pagina, agora = new Date()) {
   return p.blocos.filter((b) => !b.agenda.ativa || dentro(agora, b.agenda.de, b.agenda.ate));
 }
 
-/* ---------- produtos dos blocos (Etapa 0: catálogo fictício) ---------- */
+/* ---------- produtos dos blocos (vêm do catálogo: src/modules/loja/repositorio.ts) ---------- */
 
 export const FONTES: Record<FonteProdutos, string> = {
   promocao: "Em promoção",
@@ -89,31 +89,21 @@ export const FONTES: Record<FonteProdutos, string> = {
   vestuario: "Vestuário",
 };
 
-const BIKES = new Set(["mtb", "speed", "urbana", "eletrica", "infantil", "seminovas"]);
-
-// TODO(etapa1): trocar o mock pelo módulo de catálogo (vitrines automáticas por regra).
-export function produtosDaFonte(fonte: FonteProdutos, quantidade: number): Produto[] {
-  let lista: Produto[];
-  if (fonte === "promocao") lista = produtos.filter((p) => p.precoDe && p.precoDe > p.preco);
-  else if (fonte === "mais-vendidos") lista = [...produtos].sort((a, b) => b.vendidos30d - a.vendidos30d);
-  else if (fonte === "acessorios") lista = produtos.filter((p) => ["acessorios", "vestuario", "pecas"].includes(p.categoria));
-  else lista = produtos.filter((p) => p.categoria === fonte);
-  return lista.slice(0, Math.max(1, quantidade));
-}
-
-export function ehBike(p: Produto) {
-  return BIKES.has(p.categoria);
+/** Fontes de produtos usadas nos blocos (a loja só busca as que a página mostra). */
+export function fontesDosBlocos(blocos: QualquerBloco[]): FonteProdutos[] {
+  return [...new Set(blocos.flatMap((b) => (b.tipo === "produtos" ? [b.props.fonte] : [])))];
 }
 
 /** Preço do card no padrão da loja: "de/por no cartão", "Nx R$ y" e "R$ z no pix". Centavos. */
-export function precoDoCard(p: Produto, parcelasMax: number) {
-  const n = parcelasPermitidas(p.preco, Math.min(p.limiteParcelas ?? parcelasMax, parcelasMax));
+export function precoDoCard(p: Pick<CardLoja, "preco" | "precoDe" | "parcelas" | "descontoPix">, parcelasMax: number) {
+  const n = parcelasPermitidas(p.preco, Math.min(p.parcelas.maxParcelas, parcelasMax), { limiteLoja: p.parcelas.maxParcelas, parcelaMinimaCentavos: p.parcelas.parcelaMinimaCentavos });
+  const temDe = !!p.precoDe && p.precoDe > p.preco;
   return {
-    de: p.precoDe && p.precoDe > p.preco ? p.precoDe : undefined,
+    de: temDe ? p.precoDe! : undefined,
     por: p.preco,
     parcelas: n,
     parcela: valorParcela(p.preco, n),
-    pix: precoAVista(p.preco),
-    descontoPct: p.precoDe && p.precoDe > p.preco ? Math.floor((1 - p.preco / p.precoDe) * 100) : 0,
+    pix: precoAVista(p.preco, p.descontoPix),
+    descontoPct: temDe ? Math.floor((100 * (p.precoDe! - p.preco)) / p.precoDe!) : 0,
   };
 }

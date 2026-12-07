@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Produto } from "@/mock/catalogo";
+import type { CardLoja } from "@/modules/loja";
 import { cn } from "@/lib/format";
 import { Icon } from "@/ui/icons";
 import { ProductCard } from "./product-card";
@@ -15,16 +15,15 @@ const faixasPreco = [
 
 const ordens = {
   relevancia: "Mais relevantes",
-  vendidos: "Mais vendidos",
+  novidades: "Novidades",
   menor: "Menor preço",
   maior: "Maior preço",
-  avaliacao: "Melhor avaliados",
 } as const;
 
 type Filtros = { marca: string[]; aro: string[]; tamanho: string[]; cor: string[]; tipo: string[]; preco: string[] };
 const vazio: Filtros = { marca: [], aro: [], tamanho: [], cor: [], tipo: [], preco: [] };
 
-export function Listagem({ produtos, promoInicial = false }: { produtos: Produto[]; promoInicial?: boolean }) {
+export function Listagem({ produtos, promoInicial = false }: { produtos: CardLoja[]; promoInicial?: boolean }) {
   const [f, setF] = useState<Filtros>(vazio);
   const [ordem, setOrdem] = useState<keyof typeof ordens>("relevancia");
   const [soPromo, setSoPromo] = useState(promoInicial);
@@ -33,9 +32,9 @@ export function Listagem({ produtos, promoInicial = false }: { produtos: Produto
   const opcoes = useMemo(() => {
     const uniq = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
     return {
-      tipo: uniq(produtos.map((p) => p.tipo)),
-      marca: uniq(produtos.map((p) => p.marca)),
-      aro: uniq(produtos.flatMap((p) => (p.aro ? [p.aro] : []))),
+      tipo: uniq(produtos.map((p) => p.tipo).filter(Boolean)),
+      marca: uniq(produtos.map((p) => p.marca).filter(Boolean)),
+      aro: uniq(produtos.flatMap((p) => p.aros)),
       tamanho: uniq(produtos.flatMap((p) => p.tamanhos)),
       cor: uniq(produtos.flatMap((p) => p.cores.map((c) => c.nome))),
       preco: faixasPreco.map((x) => x.rotulo),
@@ -48,16 +47,18 @@ export function Listagem({ produtos, promoInicial = false }: { produtos: Produto
         (!soPromo || p.precoDe) &&
         (!f.marca.length || f.marca.includes(p.marca)) &&
         (!f.tipo.length || f.tipo.includes(p.tipo)) &&
-        (!f.aro.length || (p.aro && f.aro.includes(p.aro))) &&
+        (!f.aro.length || p.aros.some((a) => f.aro.includes(a))) &&
         (!f.tamanho.length || p.tamanhos.some((t) => f.tamanho.includes(t))) &&
         (!f.cor.length || p.cores.some((c) => f.cor.includes(c.nome))) &&
-        (!f.preco.length || faixasPreco.some((x) => f.preco.includes(x.rotulo) && p.preco >= x.min && p.preco < x.max)),
+        (!f.preco.length || (!p.sobConsulta && faixasPreco.some((x) => f.preco.includes(x.rotulo) && p.preco >= x.min && p.preco < x.max))),
     );
+    // esgotados e sob consulta vão para o fim (na ordem por preço também)
     const s = [...r];
-    if (ordem === "menor") s.sort((a, b) => a.preco - b.preco);
-    if (ordem === "maior") s.sort((a, b) => b.preco - a.preco);
-    if (ordem === "vendidos") s.sort((a, b) => b.vendidos30d - a.vendidos30d);
-    if (ordem === "avaliacao") s.sort((a, b) => b.avaliacao.nota - a.avaliacao.nota);
+    const fim = (p: CardLoja) => Number(p.sobConsulta || p.disponivel <= 0);
+    if (ordem === "relevancia") s.sort((a, b) => fim(a) - fim(b));
+    if (ordem === "novidades") s.sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+    if (ordem === "menor") s.sort((a, b) => fim(a) - fim(b) || a.preco - b.preco);
+    if (ordem === "maior") s.sort((a, b) => fim(a) - fim(b) || b.preco - a.preco);
     return s;
   }, [produtos, f, ordem, soPromo]);
 

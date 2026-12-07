@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { exigirPermissao } from "@/modules/auth";
+import { vitrinesDaLoja } from "@/modules/loja/repositorio";
+import { FONTES } from "@/modules/vitrine";
+import type { FonteProdutos } from "@/modules/vitrine/tipos";
 import { lerArquivo } from "@/modules/vitrine/armazenamento";
 import { EditorVisual } from "./editor";
 
@@ -12,5 +15,7 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
   await exigirPermissao("marketing");
   const a = await lerArquivo();
   const { pagina } = await searchParams;
-  return <EditorVisual inicial={a.rascunho} publicado={a.publicado} paginaInicial={pagina && a.rascunho.paginas[pagina] ? pagina : "inicial"} />;
+  // produtos reais de todas as fontes: trocar a fonte no editor mostra na hora
+  const vitrines = await vitrinesDaLoja(Object.keys(FONTES) as FonteProdutos[]);
+  return <EditorVisual vitrines={vitrines} inicial={a.rascunho} publicado={a.publicado} paginaInicial={pagina && a.rascunho.paginas[pagina] ? pagina : "inicial"} />;
 }
