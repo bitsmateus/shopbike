@@ -293,14 +293,15 @@ export const categoriaDaLoja = cache(async (slug: string): Promise<ResultadoCate
   // atalhos: as subcategorias; sem elas, as irmãs (com a própria marcada)
   const atalhos = filhas.length ? filhas : c.paiId ? cats.filter((x) => x.paiId === c.paiId && x.ativo) : [];
   const ids = subarvore(cats, c.id);
-  // TODO(passo 15): paginação e filtros pelo Meilisearch; até lá, os 500 primeiros por nome
+  // TODO(volume): passando de 500 produtos numa categoria, paginar e filtrar pelo Meilisearch; até lá, os 500 primeiros por nome
   const ls = await linhas(naCategoria(ids));
   return { tipo: "categoria", c, trilha: caminho(cats, c.id), atalhos, produtos: await montarCards(ls) };
 });
 
 /* ---------------------------------------------------------------- busca (Postgres até o Meilisearch, Passo 15) */
 
-const TEXTO_BUSCA = sql`translate(lower(${produto.nome} || ' ' || coalesce(${marca.nome}, '') || ' ' || ${produto.codigo} || ' ' || ${produto.tags}::text || ' ' || coalesce((select string_agg(c.nome, ' ') from ${produtoCategoria} pc join ${categoria} c on c.id = pc.categoria_id where pc.produto_id = ${ID_PRODUTO}), '')), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')`;
+// nome, marca, código, etiquetas e as categorias do produto (com a de cima: "bicicleta" acha a MTB)
+const TEXTO_BUSCA = sql`translate(lower(${produto.nome} || ' ' || coalesce(${marca.nome}, '') || ' ' || ${produto.codigo} || ' ' || ${produto.tags}::text || ' ' || coalesce((select string_agg(c.nome || ' ' || coalesce(cp.nome, ''), ' ') from ${produtoCategoria} pc join ${categoria} c on c.id = pc.categoria_id left join ${categoria} cp on cp.id = c.pai_id where pc.produto_id = ${ID_PRODUTO}), '')), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')`;
 
 export async function buscarNaLoja(q: string, limite = 60) {
   const termos = termosDaBusca(q);
@@ -350,4 +351,15 @@ export async function enderecosDoMapa() {
   const cats = await todasCategorias();
   const produtos = await db().select({ slug: produto.slug, atualizadoEm: produto.atualizadoEm }).from(produto).where(eq(produto.status, "ativo")).orderBy(asc(produto.slug));
   return { categorias: cats.filter((c) => visivel(cats, c.id)).map((c) => c.slug), produtos };
+}
+
+/* ---------------------------------------------------------------- cards por id (resultado do Meilisearch) */
+
+/** Cards na ordem pedida; id de produto que não está mais ativo fica de fora. */
+export async function cardsPorIds(ids: string[]) {
+  const unicos = [...new Set(ids)].filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (!unicos.length) return [];
+  const cards = await montarCards(await linhas(inArray(produto.id, unicos), undefined, unicos.length));
+  const pos = new Map(unicos.map((id, i) => [id, i]));
+  return cards.sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
 }

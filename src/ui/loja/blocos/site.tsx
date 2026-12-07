@@ -18,6 +18,7 @@ import { ProductArt } from "@/ui/product-art";
 import { FotoProduto } from "../foto";
 import { SlideBanner } from "./banner-arte";
 import { BannerRotativo } from "./banner-rotativo";
+import { BuscaInstantanea } from "./busca-instantanea";
 import { CarrinhoBotao } from "./carrinho-botao";
 import { Contador } from "./contador";
 import { IconeSB } from "./icones";
@@ -80,12 +81,7 @@ export function CabecalhoSite({ c, editor }: { c: Cabecalho; editor?: ModoEditor
               </i>
             </div>
           ) : (
-            <form className="s-sr" role="search" action="/busca">
-              <input name="q" placeholder={c.busca} aria-label="Buscar produtos" />
-              <button aria-label="Buscar">
-                <Icon name="search" />
-              </button>
-            </form>
+            <BuscaInstantanea className="s-sr" placeholder={c.busca} />
           )}
           <div className="s-hl">
             {c.atalhos.map((a, i) => (
@@ -114,12 +110,7 @@ export function CabecalhoSite({ c, editor }: { c: Cabecalho; editor?: ModoEditor
             </i>
           </div>
         ) : (
-          <form className="s-msr s-sr" role="search" action="/busca">
-            <input name="q" placeholder={c.busca} aria-label="Buscar produtos" />
-            <button aria-label="Buscar">
-              <Icon name="search" />
-            </button>
-          </form>
+          <BuscaInstantanea className="s-msr s-sr" placeholder={c.busca} />
         )}
       </div>
       <nav className="s-mn" aria-label="Categorias">

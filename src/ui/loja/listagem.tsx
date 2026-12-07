@@ -23,7 +23,8 @@ const ordens = {
 type Filtros = { marca: string[]; aro: string[]; tamanho: string[]; cor: string[]; tipo: string[]; preco: string[] };
 const vazio: Filtros = { marca: [], aro: [], tamanho: [], cor: [], tipo: [], preco: [] };
 
-export function Listagem({ produtos, promoInicial = false }: { produtos: CardLoja[]; promoInicial?: boolean }) {
+/** ordemDaBusca: "Mais relevantes" mantém a ordem recebida (a da busca, com os fixados no topo). */
+export function Listagem({ produtos, promoInicial = false, ordemDaBusca = false }: { produtos: CardLoja[]; promoInicial?: boolean; ordemDaBusca?: boolean }) {
   const [f, setF] = useState<Filtros>(vazio);
   const [ordem, setOrdem] = useState<keyof typeof ordens>("relevancia");
   const [soPromo, setSoPromo] = useState(promoInicial);
@@ -55,12 +56,12 @@ export function Listagem({ produtos, promoInicial = false }: { produtos: CardLoj
     // esgotados e sob consulta vão para o fim (na ordem por preço também)
     const s = [...r];
     const fim = (p: CardLoja) => Number(p.sobConsulta || p.disponivel <= 0);
-    if (ordem === "relevancia") s.sort((a, b) => fim(a) - fim(b));
+    if (ordem === "relevancia" && !ordemDaBusca) s.sort((a, b) => fim(a) - fim(b));
     if (ordem === "novidades") s.sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
     if (ordem === "menor") s.sort((a, b) => fim(a) - fim(b) || a.preco - b.preco);
     if (ordem === "maior") s.sort((a, b) => fim(a) - fim(b) || b.preco - a.preco);
     return s;
-  }, [produtos, f, ordem, soPromo]);
+  }, [produtos, f, ordem, soPromo, ordemDaBusca]);
 
   const alternar = (k: keyof Filtros, v: string) => setF((x) => ({ ...x, [k]: x[k].includes(v) ? x[k].filter((y) => y !== v) : [...x[k], v] }));
   const ativos = Object.entries(f).flatMap(([k, vs]) => vs.map((v: string) => [k as keyof Filtros, v] as const));

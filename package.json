@@ -13,7 +13,7 @@
     "db:local": "docker compose -f docker-compose.dev.yml up -d banco",
     "test": "vitest run --project unidade",
     "test:integracao": "node scripts/testar-integracao.mjs",
-    "test:banco": "docker compose -f docker-compose.dev.yml up -d --wait teste"
+    "test:banco": "docker compose -f docker-compose.dev.yml up -d --wait teste busca-teste"
   },
   "engines": {
     "node": ">=22"

@@ -15,6 +15,8 @@ export async function register() {
   }
   const { migrarOuEncerrar } = await import("./db/migrar");
   await migrarOuEncerrar(process.env.DATABASE_URL);
+  // índice da busca (Passo 15): em segundo plano, sem atrasar a subida; sem Meilisearch, a loja busca no Postgres
+  if (process.env.MEILISEARCH_URL) void import("./modules/busca/repositorio").then((m) => m.garantirIndice());
 }
 
 /*

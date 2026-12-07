@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { exigirUsuarioAcao } from "@/modules/auth";
+import { aoMudarCatalogo, aoMudarProdutos } from "@/modules/busca/repositorio";
 import { carregarCatalogoExemplo } from "./exemplo";
 import * as fotos from "./fotos";
 import * as repo from "./repositorio";
@@ -20,6 +21,7 @@ export async function salvarProduto(entrada: unknown) {
   const u = await quem();
   const r = await repo.salvarProduto(entrada, u, await contexto());
   if (r.ok) {
+    await aoMudarProdutos([r.id]); // busca da loja (Passo 15)
     revalidatePath("/admin/catalogo");
     revalidatePath(`/admin/catalogo/${r.id}`);
   }
@@ -35,7 +37,9 @@ export async function duplicarProduto(id: string) {
 
 export async function mudarStatusEmLote(ids: string[], status: "ativo" | "inativo") {
   const u = await quem();
-  const r = await repo.mudarStatusEmLote(z.array(Id).max(500).parse(ids), z.enum(["ativo", "inativo"]).parse(status), u, await contexto());
+  const lista = z.array(Id).max(500).parse(ids);
+  const r = await repo.mudarStatusEmLote(lista, z.enum(["ativo", "inativo"]).parse(status), u, await contexto());
+  await aoMudarProdutos(lista);
   revalidatePath("/admin/catalogo");
   return r;
 }
@@ -57,6 +61,7 @@ export async function salvarCategoria(c: repo.CategoriaEntrada) {
     u,
     await contexto(),
   );
+  if (r.ok) aoMudarCatalogo(); // nome e árvore entram na busca
   revalidatePath("/admin/categorias");
   return r;
 }
@@ -64,6 +69,7 @@ export async function salvarCategoria(c: repo.CategoriaEntrada) {
 export async function excluirCategoria(id: string) {
   const u = await quem();
   const r = await repo.excluirCategoria(Id.parse(id), u, await contexto());
+  if (r.ok) aoMudarCatalogo();
   revalidatePath("/admin/categorias");
   return r;
 }
@@ -77,6 +83,7 @@ export async function moverCategoria(id: string, direcao: -1 | 1) {
 export async function salvarMarca(m: { id?: string; nome: string; ativo: boolean }) {
   const u = await quem();
   const r = await repo.salvarMarca({ id: m.id ? Id.parse(m.id) : undefined, nome: String(m.nome ?? ""), ativo: Boolean(m.ativo) }, u, await contexto());
+  if (r.ok) aoMudarCatalogo();
   revalidatePath("/admin/categorias");
   return r;
 }
@@ -91,6 +98,7 @@ export async function excluirMarca(id: string) {
 export async function carregarExemplo() {
   const u = await quem();
   const r = await carregarCatalogoExemplo(u, await contexto());
+  if (r.ok) aoMudarCatalogo();
   revalidatePath("/admin/catalogo");
   revalidatePath("/admin/categorias");
   return r;

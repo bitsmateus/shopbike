@@ -440,3 +440,37 @@ export const promocaoItem = pgTable(
   },
   (t) => [primaryKey({ columns: [t.promocaoId, t.produtoId] }), index("promocao_item_produto").on(t.produtoId), check("promocao_item_preco", sql`${t.precoPromocionalCentavos} > 0`)],
 );
+
+/* ===================================================================== busca (Etapa 3, Passo 15) */
+
+/**
+ * Sinônimos da busca: o termo e as palavras que valem o mesmo, nos dois sentidos
+ * ("bike" = "bicicleta"). Vão para o Meilisearch a cada mudança.
+ */
+export const buscaSinonimo = pgTable("busca_sinonimo", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** minúsculo, sem espaço sobrando */
+  termo: text("termo").notNull().unique(),
+  equivalentes: jsonb("equivalentes").$type<string[]>().notNull().default([]),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Produtos fixados no topo para um termo (curadoria), na ordem. O termo é comparado já normalizado. */
+export const buscaFixado = pgTable("busca_fixado", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  termo: text("termo").notNull().unique(),
+  produtoIds: jsonb("produto_ids").$type<string[]>().notNull().default([]),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Log de pesquisas da loja (só o termo e quantos resultados; nada do cliente, LGPD). */
+export const buscaLog = pgTable(
+  "busca_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    termo: text("termo").notNull(),
+    resultados: integer("resultados").notNull(),
+    quando: timestamp("quando", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("busca_log_quando").on(t.quando), index("busca_log_termo").on(t.termo)],
+);

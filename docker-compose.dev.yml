@@ -2,8 +2,10 @@
 #
 #   Banco do dia a dia:   docker compose -f docker-compose.dev.yml up -d banco
 #                         .env: DATABASE_URL=postgres://shopbike:shopbike@localhost:5432/shopbike
-#   Banco dos testes:     docker compose -f docker-compose.dev.yml up -d teste
+#   Banco dos testes:     npm run test:banco (sobe "teste" e "busca-teste")
 #                         npm run test:integracao (apaga e recria as tabelas a cada execução)
+#   Busca do dia a dia:   docker compose -f docker-compose.dev.yml up -d busca
+#                         .env: MEILISEARCH_URL=http://localhost:7700 e MEILISEARCH_CHAVE=chave-dev-da-busca
 # projeto separado do docker-compose.yml: limpar um não derruba o outro
 name: shopbike-dev
 
@@ -36,5 +38,33 @@ services:
       timeout: 3s
       retries: 30
 
+  # busca dos testes de integração (índices na memória)
+  busca-teste:
+    image: getmeili/meilisearch:v1.60
+    environment:
+      MEILI_ENV: development
+      MEILI_NO_ANALYTICS: "true"
+    ports:
+      - "57700:7700"
+    tmpfs:
+      - /meili_data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:7700/health || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  busca:
+    image: getmeili/meilisearch:v1.60
+    environment:
+      MEILI_ENV: development
+      MEILI_MASTER_KEY: chave-dev-da-busca
+      MEILI_NO_ANALYTICS: "true"
+    ports:
+      - "7700:7700"
+    volumes:
+      - busca-dev:/meili_data
+
 volumes:
   banco-dev:
+  busca-dev:

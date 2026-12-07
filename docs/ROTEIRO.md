@@ -39,13 +39,13 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 |---|---|---|
 | 13 | Vitrine (editor visual) no Postgres e imagens no R2, no lugar do arquivo JSON | |
 | 14 | Categoria e produto lendo o catálogo real; SEO (sitemap, dados estruturados) | ✅ |
-| 15 | Meilisearch: busca instantânea, sinônimos, termos fixados, log de pesquisas | 🔜 |
+| 15 | Meilisearch: busca instantânea, sinônimos, termos fixados, log de pesquisas | ✅ |
 
 ## Etapa 4 · Carrinho, checkout e pagamentos (§5.6, §5.7)
 
 | # | Passo | Status |
 |---|---|---|
-| 16 | Carrinho persistente, frete por CEP, cupom; pedido e reserva de estoque | |
+| 16 | Carrinho persistente, frete por CEP, cupom; pedido e reserva de estoque | 🔜 |
 | 17 | Cartão pela e.Rede com 3DS (porta do `rede.js` do `sbplace`), no sandbox | ⏳ PV e token de sandbox da Rede |
 | 18 | Pix com QR dinâmico e baixa automática | ⏳ provedor do Pix |
 | 19 | 2 cartões e Pix + cartão, com estorno automático se uma parte falhar | |

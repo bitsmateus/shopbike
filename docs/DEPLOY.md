@@ -31,8 +31,14 @@ Como colocar a ShopBike no ar. **Ainda não há servidor:** a ShopBike vai contr
    DATABASE_URL=<Internal Connection URL do serviço banco>
    ```
    As migrações rodam sozinhas quando o app sobe. Sem `DATABASE_URL`, o app funciona e `/api/saude` mostra `"banco": "não configurado"`.
-9. **Deploy:** clique em Deploy e acompanhe o log. O build leva de 2 a 4 minutos.
-10. **Deploy automático:** ligue Auto Deploy, para cada envio ao GitHub publicar sozinho.
+9. **Busca (Passo 15):** no mesmo projeto, `+ Service` → **App** → nome `busca`, imagem `getmeili/meilisearch:v1.60`, volume `busca` em **`/meili_data`**, variáveis `MEILI_ENV=production` e `MEILI_MASTER_KEY=<chave forte>`. Sem domínio público. No app `homolog`:
+   ```
+   MEILISEARCH_URL=http://<nome interno do serviço busca>:7700
+   MEILISEARCH_CHAVE=<a mesma chave>
+   ```
+   O índice se monta sozinho quando o app sobe. Sem `MEILISEARCH_URL` (ou com a busca fora do ar) a loja busca no Postgres.
+10. **Deploy:** clique em Deploy e acompanhe o log. O build leva de 2 a 4 minutos.
+11. **Deploy automático:** ligue Auto Deploy, para cada envio ao GitHub publicar sozinho.
 
 ## Como saber se está no ar
 

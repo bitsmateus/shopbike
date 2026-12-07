@@ -200,6 +200,15 @@ describe("busca, vitrines e mapa do site", () => {
     expect(await buscarNaLoja("%")).toEqual([]);
   });
 
+  it("busca reserva acha pela categoria de cima (\"bicicleta\" acha a MTB)", async () => {
+    const u = await editor();
+    const k = unico();
+    const pai = await novaCategoria(u, `Ciclomotorzinhos ${k}`);
+    const filha = await novaCategoria(u, `Trilheiras ${k}`, pai.id);
+    const p = await novoProduto(u, { categoriaId: filha.id });
+    expect((await buscarNaLoja(`ciclomotorzinhos ${k}`)).map((x) => x.id)).toEqual([p.id]);
+  });
+
   it("vitrine de promoção traz o produto com preço de/por e estoque", async () => {
     const u = await editor();
     const p = await novoProduto(u, { preco: 90_000, precoDe: 120_000 });

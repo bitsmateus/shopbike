@@ -33,6 +33,23 @@ services:
       timeout: 3s
       retries: 20
 
+  # busca da loja (Passo 15). O índice é refeito a partir do banco: não precisa de backup.
+  busca:
+    image: getmeili/meilisearch:v1.60
+    restart: unless-stopped
+    <<: *logs
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${MEILI_CHAVE:-shopbike-local-chave-da-busca}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - busca:/meili_data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:7700/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   app:
     build: .
     image: shopbike:local
@@ -41,6 +58,8 @@ services:
     depends_on:
       banco:
         condition: service_healthy
+      busca:
+        condition: service_started   # sem a busca, a loja usa a busca reserva no banco
     environment:
       APP_AMBIENTE: ${APP_AMBIENTE:-local}
       DATABASE_URL: postgres://shopbike:${BANCO_SENHA:-shopbike-local}@banco:5432/shopbike
@@ -60,6 +79,9 @@ services:
       # 13x a 21x só depois de a Rede confirmar no PV da ShopBike ("sim")
       REDE_PARCELAS_ACIMA_12X: ${REDE_PARCELAS_ACIMA_12X:-}
       LOJA_INDEXAVEL: ${LOJA_INDEXAVEL:-}
+      # busca (rede interna do Docker; a porta 7700 não fica aberta para fora)
+      MEILISEARCH_URL: http://busca:7700
+      MEILISEARCH_CHAVE: ${MEILI_CHAVE:-shopbike-local-chave-da-busca}
       # o app só lê: mostra o último backup na saúde e na tela Sistema
       BACKUP_PASTA: /app/backups
     ports:
@@ -98,3 +120,4 @@ services:
 volumes:
   banco:
   dados:
+  busca:
