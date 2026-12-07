@@ -1,15 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import type { StatusPedido as RotuloStatus } from "@/mock/operacao";
 import { cn, reais } from "@/lib/format";
+import type { Faixa } from "@/modules/antifraude";
 import { podeCancelar, ROTULO_FORMA, ROTULO_STATUS, STATUS_PEDIDO, type StatusPedido } from "@/modules/pedidos";
 import * as acoes from "@/modules/pedidos/acoes-painel";
 import type { PedidoDetalhe, PedidoLista } from "@/modules/pedidos/repositorio";
 import { Icon } from "@/ui/icons";
 import { Gaveta, useAviso } from "@/ui/painel/controles";
-import { Botao, Card, StatusChip, Vazio } from "@/ui/painel/ui";
+import { Botao, Card, NotaRisco, RiscoNumero, StatusChip, Vazio } from "@/ui/painel/ui";
 
 const dataHora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const chip = (s: StatusPedido) => <StatusChip status={ROTULO_STATUS[s] as RotuloStatus} />;
@@ -63,6 +65,7 @@ export function ListaPedidos({ lista, status, q, abrir, podeAlterar }: { lista: 
                   <th>Pagamento</th>
                   <th className="text-right">Itens</th>
                   <th className="text-right">Total</th>
+                  <th className="text-right">Risco</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -82,6 +85,7 @@ export function ListaPedidos({ lista, status, q, abrir, podeAlterar }: { lista: 
                     </td>
                     <td className="text-right tabular">{p.itens}</td>
                     <td className="text-right font-semibold tabular">{reais(p.totalCentavos)}</td>
+                    <td className="text-right">{p.notaRisco !== null ? <RiscoNumero nota={p.notaRisco} faixa={(p.faixaRisco ?? undefined) as Faixa | undefined} /> : <span className="text-faint">–</span>}</td>
                     <td>
                       {chip(p.status)}
                       {p.expiraEm && <span className="mt-1 block text-xs text-muted">expira {dataHora(p.expiraEm).split(" ")[1]}</span>}
@@ -223,6 +227,32 @@ function DetalhePedido({ id, fechar, podeAlterar }: { id: string; fechar: () => 
               {p.cobranca ? endereco(p.cobranca) : <p className="text-sm text-muted">—</p>}
             </div>
           </section>
+          {p.risco && (
+            <section className="tile p-4">
+              <div className="mb-2 flex items-center gap-2">
+                <h3 className="text-sm font-bold">Antifraude</h3>
+                <NotaRisco nota={p.risco.nota} faixa={p.risco.faixa} />
+                <Link href={`/admin/antifraude?pedido=${p.numero}`} className="ml-auto text-sm font-semibold underline-offset-2 hover:underline">
+                  Dados ligados
+                </Link>
+              </div>
+              {p.risco.motivos.length ? (
+                <ul className="space-y-1 text-sm">
+                  {p.risco.motivos.map((m) => (
+                    <li key={m.codigo} className="flex gap-3">
+                      <span className="flex-1">
+                        {m.descricao}
+                        {m.detalhe && <span className="block text-xs text-muted">{m.detalhe}</span>}
+                      </span>
+                      <span className="font-semibold tabular">{m.peso > 0 ? `+${m.peso}` : m.peso}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">Nenhuma regra pontuou.</p>
+              )}
+            </section>
+          )}
           <section className="tile p-4">
             <h3 className="mb-2 text-sm font-bold">Histórico</h3>
             <ol className="space-y-2 text-sm">
@@ -240,7 +270,7 @@ function DetalhePedido({ id, fechar, podeAlterar }: { id: string; fechar: () => 
           <a href={`/pedido/${p.token}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold underline-offset-2 hover:underline">
             <Icon name="eye" className="size-4" /> Ver como o cliente vê
           </a>
-          {/* TODO(passo 20): aba Antifraude; TODO(passo 22): separação, NF, etiqueta e rastreio */}
+          {/* TODO(passo 22): separação, NF, etiqueta e rastreio; a expedição não despacha pedido com nota de bloqueio */}
         </div>
       )}
       {aviso}

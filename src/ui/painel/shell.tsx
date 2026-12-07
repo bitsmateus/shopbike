@@ -32,7 +32,8 @@ const dock: { icon: IconName; rotulo: string; href?: string }[] = [
   { icon: "gear", rotulo: "Configurações", href: "/admin/configuracoes" },
 ];
 
-export function PainelShell({ children, usuario }: { children: React.ReactNode; usuario: { nome: string; perfil: string; permissoes: string[] } }) {
+/** `contagens`: número no menu por área (href → quantidade), lido do banco no layout. */
+export function PainelShell({ children, usuario, contagens = {} }: { children: React.ReactNode; usuario: { nome: string; perfil: string; permissoes: string[] }; contagens?: Record<string, number> }) {
   const iniciais = usuario.nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";
   const path = usePathname();
   const [busca, setBusca] = useState(false);
@@ -82,7 +83,7 @@ export function PainelShell({ children, usuario }: { children: React.ReactNode; 
                     )}
                   >
                     {a.rotulo}
-                    {a.badge ? <span className="grid min-w-5 place-items-center rounded-full bg-red px-1 text-xs font-bold text-white">{a.badge}</span> : null}
+                    {contagens[a.href] ? <span className="grid min-w-5 place-items-center rounded-full bg-red px-1 text-xs font-bold text-white">{contagens[a.href]}</span> : null}
                   </Link>
                 );
               })}

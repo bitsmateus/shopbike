@@ -16,10 +16,14 @@ export default async function PedidoConcluido({ params }: Props) {
   const p = await pedidoPorToken(token);
   if (!p) notFound();
 
-  const aguardando = p.status === "aguardando_pagamento" || p.status === "em_analise";
-  const cancelado = p.status === "cancelado";
+  const aguardando = p.status === "aguardando_pagamento";
+  /** pago, mas retido para conferência do antifraude (o cliente não vê nota nem motivo) */
+  const conferindo = p.status === "em_analise";
+  /** barrado pelo antifraude: a página não conta o motivo */
+  const barrado = p.status === "bloqueado";
+  const cancelado = p.status === "cancelado" || barrado;
   const pix = p.formaPagamento === "pix";
-  const pago = !aguardando && !cancelado && p.status !== "bloqueado";
+  const pago = !aguardando && !cancelado;
   const etapas: [string, boolean][] = [
     ["Pedido recebido", true],
     [pix ? "Pix pago" : "Pagamento aprovado", pago],
@@ -35,9 +39,12 @@ export default async function PedidoConcluido({ params }: Props) {
         <div className={`mx-auto grid size-16 place-items-center rounded-full ${cancelado ? "bg-snow" : aguardando ? "bg-warn-50" : "bg-ok-50"}`}>
           <Icon name={cancelado ? "close" : aguardando ? (pix ? "pix" : "card") : "check"} className={`size-8 ${cancelado ? "text-faint" : aguardando ? "text-warn" : "text-ok"}`} />
         </div>
-        <h1 className="mt-5 text-3xl font-bold tracking-tight md:text-4xl">{cancelado ? "Pedido cancelado" : aguardando ? `Pedido recebido, ${p.nome}!` : "Pedido confirmado!"}</h1>
+        <h1 className="mt-5 text-3xl font-bold tracking-tight md:text-4xl">
+          {barrado ? "Não conseguimos concluir este pedido" : cancelado ? "Pedido cancelado" : aguardando ? `Pedido recebido, ${p.nome}!` : conferindo ? "Pagamento recebido!" : "Pedido confirmado!"}
+        </h1>
         <p className="mt-2 text-muted">
-          Pedido <strong className="text-ink">#{p.numero}</strong> · {ROTULO_STATUS[p.status]}
+          Pedido <strong className="text-ink">#{p.numero}</strong>
+          {!barrado && ` · ${conferindo ? "Em conferência" : ROTULO_STATUS[p.status]}`}
         </p>
       </div>
 
@@ -54,7 +61,17 @@ export default async function PedidoConcluido({ params }: Props) {
           <p className="mt-4 text-sm text-muted">Homologação: o pagamento online (Pix e cartão) entra nas próximas etapas da implantação.</p>
         </div>
       )}
-      {cancelado && <p className="mt-6 text-center text-sm text-muted">Os produtos voltaram para o estoque. Se ainda quiser, é só fazer um novo pedido.</p>}
+      {conferindo && (
+        <p className="mt-6 rounded-[28px] bg-snow p-6 text-center text-sm text-muted" role="status">
+          Estamos conferindo o pedido antes de separar, como fazemos com parte das compras para a sua segurança. Avisamos assim que ele seguir.
+        </p>
+      )}
+      {barrado && (
+        <p className="mt-6 text-center text-sm text-muted" role="status">
+          Fale com a gente no WhatsApp ou no telefone da loja que finalizamos por lá.
+        </p>
+      )}
+      {cancelado && !barrado && <p className="mt-6 text-center text-sm text-muted">Os produtos voltaram para o estoque. Se ainda quiser, é só fazer um novo pedido.</p>}
 
       {!cancelado && (
         <div className="mt-8 rounded-[28px] bg-snow p-6">

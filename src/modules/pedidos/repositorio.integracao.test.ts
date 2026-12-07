@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { schema } from "@/db";
-import type { UsuarioSessao } from "@/modules/auth/sessao";
 import { entradaDoProduto, obterProduto, salvarCategoria, salvarProduto } from "@/modules/catalogo/repositorio";
 import { vitrinesDaLoja } from "@/modules/loja/repositorio";
-import { criarUsuario, db } from "@/test/apoio";
+import { db } from "@/test/apoio";
+import { admin, cpf, ctx, entrada, estoqueDe, formaTabela, novoProduto, unico } from "@/test/loja";
 import { salvarCupom } from "./cupons";
-import { salvarForma, salvarGratis } from "./frete";
+import { salvarGratis } from "./frete";
 import {
   adicionarItem,
   alterarItem,
@@ -21,80 +21,7 @@ import {
   listarPedidos,
   pedidoPorToken,
   visaoDoCarrinho,
-  type EntradaPedido,
-  type Escolha,
 } from "./repositorio";
-
-const ctx = { ip: "10.0.0.16" };
-let n = 0;
-const unico = () => `${Date.now().toString(36)}p${++n}`;
-
-async function admin(): Promise<UsuarioSessao> {
-  const u = await criarUsuario();
-  return { id: u.id, nome: u.nome, email: u.email, perfil: u.perfil, permissoes: ["catalogo", "marketing", "usuarios", "pedidos.ver", "pedidos.alterar"], deveTrocarSenha: false, sessaoId: "00000000-0000-0000-0000-000000000000" };
-}
-
-/** CPF válido diferente a cada chamada. */
-let semente = 100_000_000 + (Date.now() % 800_000_000);
-function cpf() {
-  const b = String(++semente).padStart(9, "0").slice(-9).split("").map(Number);
-  const dv = (d: number[]) => {
-    const r = (d.reduce((s, x, i) => s + x * (d.length + 1 - i), 0) * 10) % 11;
-    return r === 10 ? 0 : r;
-  };
-  const d1 = dv(b);
-  return [...b, d1, dv([...b, d1])].join("");
-}
-
-async function novoProduto(u: UsuarioSessao, o: { preco?: number; estoque?: number; categoriaId?: string; peso?: number | null } = {}) {
-  const k = unico();
-  const r = await salvarProduto(
-    {
-      nome: `Produto Pedido ${k}`, slug: "", codigo: `P${k}`.toUpperCase(), ean: "", marcaId: null, status: "rascunho", descricaoCurta: "Resumo", descricao: "Descrição", ficha: [],
-      garantia: "", disponibilidade: "Pronta entrega", tabelaTamanhos: null, precoCentavos: o.preco ?? 100_000, precoDeCentavos: null, sobConsulta: false, limiteParcelas: null,
-      pesoGramas: o.peso ?? 2_000, alturaCm: null, larguraCm: null, comprimentoCm: null, manuseioDias: 1, seoTitulo: "", seoDescricao: "", videoUrl: "", selos: [], tags: [], seminova: null,
-      categorias: o.categoriaId ? [{ id: o.categoriaId, principal: true }] : [],
-      variacoes: [{ sku: `sku-${k}`, ean: "", tamanho: "M", cor: "Preto", corHex: "", aro: "", estoque: o.estoque ?? 3, ativo: true }],
-    },
-    u,
-    ctx,
-  );
-  if (!r.ok) throw new Error(JSON.stringify(r.erros));
-  await db().update(schema.produto).set({ status: "ativo" }).where(eq(schema.produto.id, r.id));
-  const [v] = await db().select().from(schema.variacao).where(eq(schema.variacao.produtoId, r.id));
-  return { produtoId: r.id, variacaoId: v.id };
-}
-
-const estoqueDe = async (variacaoId: string) => {
-  const [v] = await db().select({ estoque: schema.variacao.estoque, reservado: schema.variacao.reservado }).from(schema.variacao).where(eq(schema.variacao.id, variacaoId));
-  return v;
-};
-
-/** Forma de entrega própria do teste (as formas são da loja toda). */
-async function formaTabela(u: UsuarioSessao, valor = 2_000) {
-  const r = await salvarForma({ nome: `Transportadora ${unico()}`, tipo: "tabela", prazoTexto: "", ativo: true, ordem: 5, faixas: [{ nome: "SC", cepInicio: "88000-000", cepFim: "89999-999", valorCentavos: valor, pesoIncluidoGramas: 5_000, adicionalPorKgCentavos: 300, prazoDias: 2 }] }, u, ctx);
-  if (!r.ok) throw new Error(r.erro);
-  return r.id;
-}
-
-const endereco = { destinatario: "Ana Souza", cep: "88701000", logradouro: "Rua Lauro Müller", numero: "100", complemento: "", bairro: "Centro", cidade: "Tubarão", uf: "SC" };
-
-/** Monta a entrada como o checkout: o total esperado é o que a tela mostrou. */
-async function entrada(carrinhoId: string, formaId: string, o: Partial<EntradaPedido> & { documento?: string } = {}): Promise<EntradaPedido> {
-  const escolha: Escolha = { freteFormaId: formaId, forma: o.forma ?? "pix", parcelas: o.parcelas ?? 1 };
-  const v = await visaoDoCarrinho(carrinhoId, escolha, endereco.cep);
-  return {
-    contato: { nome: "Ana Souza", documento: o.documento ?? cpf(), email: "ana@exemplo.com", whatsapp: "48999990000" },
-    aceitaWhatsapp: true,
-    endereco,
-    entrega: null,
-    freteFormaId: formaId,
-    forma: escolha.forma!,
-    parcelas: escolha.parcelas!,
-    totalEsperado: v.totais.total,
-    ...o,
-  };
-}
 
 describe("carrinho", () => {
   it("soma itens sem passar do disponível e recalcula preço e frete no servidor", async () => {
@@ -143,7 +70,7 @@ describe("carrinho", () => {
     const capacete = await novoProduto(u, { preco: 20_000, categoriaId: cat.id });
     const outro = await novoProduto(u, { preco: 30_000 });
     const formaId = await formaTabela(u);
-    const codigo = `ACESS${n}${Date.now() % 1000}`;
+    const codigo = `ACESS${unico().toUpperCase()}`;
     expect(await salvarCupom({ codigo, descricao: "", tipo: "percentual", valor: 10, abrangencia: "categoria", alvoIds: [cat.id], minimoCentavos: 30_000, limiteUsos: null, usosPorDocumento: null, primeiraCompra: false, acumulaPix: true, inicio: null, fim: null, ativo: true }, u, ctx)).toMatchObject({ ok: true });
     expect(await salvarGratis({ nome: "SC acima de 450", formaId, cepInicio: "88000-000", cepFim: "89999-999", minimoCentavos: 45_000, somenteBicicletas: false, ativo: true }, u, ctx)).toMatchObject({ ok: true });
     const car = await criarCarrinho();
@@ -201,7 +128,7 @@ describe("pedido e estoque", () => {
     const r2 = await criarPedido(car2, await entrada(car2, formaId), ctx);
     if (!r2.ok) throw new Error(r2.erro);
     const [p2] = await db().select().from(schema.pedido).where(eq(schema.pedido.token, r2.token));
-    expect(await confirmarPagamento(p2.id, "Pix recebido", { tipo: "sistema" })).toEqual({ ok: true });
+    expect(await confirmarPagamento(p2.id, "Pix recebido", { tipo: "sistema" })).toEqual({ ok: true, status: "pago" });
     expect(await estoqueDe(variacaoId)).toEqual({ estoque: 1, reservado: 0 });
     expect(await cancelarPedido(p2.id, "tarde demais", { tipo: "sistema" })).toMatchObject({ ok: false });
     expect(await confirmarPagamento(p2.id, "de novo", { tipo: "sistema" })).toMatchObject({ ok: false });
@@ -276,7 +203,7 @@ describe("pedido e estoque", () => {
     const u = await admin();
     const { variacaoId } = await novoProduto(u, { estoque: 10, preco: 10_000 });
     const formaId = await formaTabela(u);
-    const codigo = `USO${n}${Date.now() % 1000}`;
+    const codigo = `USO${unico().toUpperCase()}`;
     expect(await salvarCupom({ codigo, descricao: "", tipo: "valor", valor: 1_000, abrangencia: "todos", alvoIds: [], minimoCentavos: 0, limiteUsos: 2, usosPorDocumento: 1, primeiraCompra: true, acumulaPix: true, inicio: null, fim: null, ativo: true }, u, ctx)).toMatchObject({ ok: true });
     const comprar = async (documento: string) => {
       const car = await criarCarrinho();

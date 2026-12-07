@@ -14,6 +14,8 @@ import { banco, schema } from "@/db";
 import type { ContatoPedido, EnderecoPedido } from "@/db/schema";
 import { registrar } from "@/modules/auditoria";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
+import type { Faixa } from "@/modules/antifraude";
+import { analisar, carregarRegras, entradaDoPedido, gravarAnalise, registrarVinculos } from "@/modules/antifraude/repositorio";
 import { variacoesParaPedido, type VariacaoParaPedido } from "@/modules/loja/repositorio";
 import { obterConfig } from "@/modules/precos/repositorio";
 import { parcelasPermitidas, valorParcela } from "@/modules/precos/parcelamento";
@@ -44,7 +46,7 @@ import {
   type Totais,
 } from "./regras";
 
-const { carrinho, carrinhoItem, pedido, pedidoItem, pedidoHistorico, cliente, variacao, cupom } = schema;
+const { carrinho, carrinhoItem, pedido, pedidoItem, pedidoHistorico, cliente, variacao, cupom, analiseRisco } = schema;
 
 function db() {
   const b = banco();
@@ -355,9 +357,15 @@ export type EntradaPedido = {
 
 export type ResultadoPedido = { ok: true; token: string; numero: number } | { ok: false; erro: string; mudou?: boolean };
 
+/** Pedido barrado pelo antifraude: a mensagem não conta o motivo (não ensina quem está testando). */
+export const MENSAGEM_BLOQUEIO = "Não conseguimos concluir este pedido pelo site. Fale com a gente no WhatsApp que finalizamos por lá.";
+
+/** Dados de quem compra que não estão no formulário (cookie do aparelho). */
+export type ContextoPedido = Contexto & { aparelho?: string | null };
+
 const novoToken = () => randomBytes(24).toString("base64url");
 
-export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Contexto): Promise<ResultadoPedido> {
+export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: ContextoPedido): Promise<ResultadoPedido> {
   const documento = soDigitos(e.contato.documento);
   const tipo = tipoDocumento(documento);
   if (!tipo) return { ok: false, erro: "CPF ou CNPJ inválido." };
@@ -377,7 +385,8 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
     if (porIp.n >= MAX_PEDIDOS_POR_IP_HORA) return { ok: false, erro: "Muitos pedidos em sequência. Tente de novo mais tarde ou fale com a gente no WhatsApp." };
   }
 
-  const r = await db().transaction(async (tx): Promise<ResultadoPedido> => {
+  type Interno = ResultadoPedido | { ok: false; erro: string; barrado: { numero: number; nota: number } };
+  const r = await db().transaction(async (tx): Promise<Interno> => {
     // trava o carrinho: dois cliques em "Finalizar" não viram dois pedidos
     const [car] = await tx.select().from(carrinho).where(eq(carrinho.id, carrinhoId)).for("update");
     if (!car) return { ok: false, erro: "Seu carrinho está vazio." };
@@ -394,6 +403,12 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
     if (visao.parcelas !== e.parcelas && e.forma === "cartao") return { ok: false, erro: "O número de parcelas mudou. Confira.", mudou: true };
     if (visao.totais.total !== e.totalEsperado) return { ok: false, erro: "Os valores mudaram desde que você abriu a página. Confira o novo total.", mudou: true };
 
+    // antifraude antes de reservar e de qualquer cobrança (nota parcial: sem cartão ainda)
+    const entrega = f.tipo === "retirada" ? null : (e.entrega ?? e.endereco);
+    const contato = { nome: e.contato.nome, documento, email: e.contato.email.toLowerCase(), whatsapp: soDigitos(e.contato.whatsapp) };
+    const risco = await analisar(tx, { documento, nome: contato.nome, email: contato.email, whatsapp: contato.whatsapp, entrega, cobranca: e.endereco, aparelho: ctx.aparelho, totalCentavos: visao.totais.total }, await carregarRegras(tx));
+    const barrado = risco.faixa === "bloqueia";
+
     // trava as variações sempre na mesma ordem (sem impasse entre dois pedidos) e reserva
     const ids = [...new Set(linhas.map((l) => l.variacaoId))].sort();
     const travadas = await tx
@@ -407,8 +422,10 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
       const d = disp.get(l.variacaoId) ?? 0;
       if (d < l.qtd) return { ok: false, erro: d <= 0 ? `${v.nome} acabou de esgotar.` : `Só temos ${unidades(d)} de ${v.nome}.`, mudou: true };
     }
-    for (const { l } of [...itens].sort((a, b) => (a.l.variacaoId < b.l.variacaoId ? -1 : 1)))
-      await tx
+    // pedido barrado fica registrado (para a fila e para os vínculos), mas não segura estoque
+    if (!barrado)
+      for (const { l } of [...itens].sort((a, b) => (a.l.variacaoId < b.l.variacaoId ? -1 : 1)))
+        await tx
         .update(variacao)
         .set({ reservado: sql`${variacao.reservado} + ${l.qtd}` })
         .where(eq(variacao.id, l.variacaoId));
@@ -424,8 +441,8 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
         token,
         canal: "site",
         clienteId: cli.id,
-        contato: { nome: e.contato.nome, documento, email: e.contato.email.toLowerCase(), whatsapp: soDigitos(e.contato.whatsapp) },
-        entrega: f.tipo === "retirada" ? null : (e.entrega ?? e.endereco),
+        contato,
+        entrega,
         cobranca: e.endereco,
         aceitaWhatsapp: e.aceitaWhatsapp,
         freteFormaId: f.formaId,
@@ -441,8 +458,8 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
         cupomCodigo: cupomRow && visao.totais.cupomAplicado ? cupomRow.codigo : null,
         formaPagamento: e.forma,
         parcelas: visao.parcelas,
-        status: "aguardando_pagamento",
-        expiraEm: new Date(Date.now() + EXPIRA_MINUTOS * 60_000),
+        status: barrado ? "bloqueado" : "aguardando_pagamento",
+        expiraEm: barrado ? null : new Date(Date.now() + EXPIRA_MINUTOS * 60_000),
         ip: ctx.ip ?? null,
         navegador: ctx.navegador?.slice(0, 300) ?? null,
       })
@@ -462,13 +479,20 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
         pesoGramas: v.pesoGramas,
       })),
     );
-    await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de: null, para: "aguardando_pagamento", motivo: "Pedido feito na loja", quem: "cliente" });
-    // TODO(passo 20): nota de risco do antifraude aqui, antes de qualquer cobrança
+    await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de: null, para: barrado ? "bloqueado" : "aguardando_pagamento", motivo: barrado ? `Barrado pelo antifraude no checkout (nota ${risco.nota})` : "Pedido feito na loja", quem: barrado ? "antifraude" : "cliente" });
+    await gravarAnalise(tx, p.id, "checkout", risco, risco.ms);
+    await registrarVinculos(tx, p.id, documento, risco.dados);
+    // o carrinho fica como está: o cliente pode falar com a loja e finalizar por lá
+    if (barrado) return { ok: false, erro: MENSAGEM_BLOQUEIO, barrado: { numero: p.numero, nota: risco.nota } };
     await tx.delete(carrinhoItem).where(eq(carrinhoItem.carrinhoId, car.id));
     await tx.update(carrinho).set({ cupomCodigo: null, atualizadoEm: new Date() }).where(eq(carrinho.id, car.id));
     return { ok: true, token, numero: p.numero };
   });
   if (r.ok) console.log(JSON.stringify({ nivel: "info", evento: "pedido.criado", numero: r.numero }));
+  if (!r.ok && "barrado" in r) {
+    console.log(JSON.stringify({ nivel: "aviso", evento: "pedido.barrado", numero: r.barrado.numero, nota: r.barrado.nota }));
+    return { ok: false, erro: MENSAGEM_BLOQUEIO };
+  }
   return r;
 }
 
@@ -501,23 +525,65 @@ export async function cancelarPedido(id: string, motivo: string, autor: Autor): 
   return r.ok ? { ok: true } : r;
 }
 
-/** Pagamento confirmado (Rede ou Pix, Passos 17 e 18): baixa o estoque e solta a reserva. */
-export async function confirmarPagamento(id: string, motivo: string, autor: Autor): Promise<{ ok: true } | { ok: false; erro: string }> {
+/**
+ * Pagamento confirmado (Rede ou Pix, Passos 17 e 18). O antifraude refaz a nota (agora com o que o
+ * pagamento trouxer): aprovado baixa o estoque e solta a reserva; revisão ou bloqueio deixa o pedido
+ * "Em análise", ainda segurando o estoque, até alguém decidir na fila (Passo 21). Nada sai antes disso.
+ */
+export async function confirmarPagamento(id: string, motivo: string, autor: Autor): Promise<{ ok: true; status: StatusPedido } | { ok: false; erro: string }> {
   return db().transaction(async (tx) => {
     const [p] = await tx.select({ id: pedido.id, status: pedido.status }).from(pedido).where(eq(pedido.id, id)).for("update");
     if (!p) return { ok: false, erro: "Pedido não encontrado." };
     const de = p.status as StatusPedido;
-    if (!STATUS_COM_RESERVA.includes(de)) return { ok: false, erro: `Pedido ${ROTULO_STATUS[de].toLowerCase()} não aguarda pagamento.` };
-    const its = await tx.select({ variacaoId: pedidoItem.variacaoId, qtd: pedidoItem.qtd }).from(pedidoItem).where(and(eq(pedidoItem.pedidoId, p.id), isNotNull(pedidoItem.variacaoId))).orderBy(asc(pedidoItem.variacaoId));
-    for (const i of its)
-      await tx
-        .update(variacao)
-        .set({ estoque: sql`${variacao.estoque} - ${i.qtd}`, reservado: sql`${variacao.reservado} - ${i.qtd}` })
-        .where(eq(variacao.id, i.variacaoId!));
+    if (de !== "aguardando_pagamento") return { ok: false, erro: `Pedido ${ROTULO_STATUS[de].toLowerCase()} não aguarda pagamento.` };
+    const entrada = await entradaDoPedido(tx, p.id);
+    const risco = await analisar(tx, entrada!);
+    await gravarAnalise(tx, p.id, "pagamento", risco, risco.ms);
+    if (risco.faixa !== "aprova") {
+      await tx.update(pedido).set({ status: "em_analise", pagoEm: new Date(), expiraEm: null, atualizadoEm: new Date() }).where(eq(pedido.id, p.id));
+      await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de, para: "em_analise", motivo: `${motivo}. Retido para análise do antifraude (nota ${risco.nota})`, quem: nomeAutor(autor), usuarioId: autor.tipo === "usuario" ? autor.u.id : null });
+      return { ok: true, status: "em_analise" };
+    }
+    await baixarEstoque(tx, p.id);
     await tx.update(pedido).set({ status: "pago", pagoEm: new Date(), expiraEm: null, atualizadoEm: new Date() }).where(eq(pedido.id, p.id));
     await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de, para: "pago", motivo, quem: nomeAutor(autor), usuarioId: autor.tipo === "usuario" ? autor.u.id : null });
-    return { ok: true };
+    return { ok: true, status: "pago" };
   });
+}
+
+/** Reserva vira venda: baixa o estoque e solta a reserva, na mesma ordem de trava do pedido. */
+async function baixarEstoque(tx: Tx, pedidoId: string) {
+  const its = await tx.select({ variacaoId: pedidoItem.variacaoId, qtd: pedidoItem.qtd }).from(pedidoItem).where(and(eq(pedidoItem.pedidoId, pedidoId), isNotNull(pedidoItem.variacaoId))).orderBy(asc(pedidoItem.variacaoId));
+  for (const i of its)
+    await tx
+      .update(variacao)
+      .set({ estoque: sql`${variacao.estoque} - ${i.qtd}`, reservado: sql`${variacao.reservado} - ${i.qtd}` })
+      .where(eq(variacao.id, i.variacaoId!));
+}
+
+/**
+ * Um dado entrou ou saiu da lista de bloqueio: refaz a nota dos pedidos ligados que ainda não saíram.
+ * Quem ainda não pagou e caiu em bloqueio é barrado na hora (devolve a reserva). Pedido já pago fica
+ * com a nota nova e é decidido na fila (Passo 21); a expedição não despacha nota de bloqueio (Passo 22).
+ */
+export async function reavaliarPedidos(ids: string[], quem: string): Promise<{ reavaliados: number; barrados: number }> {
+  let barrados = 0;
+  for (const id of ids) {
+    const b = await db().transaction(async (tx) => {
+      const [p] = await tx.select({ id: pedido.id, status: pedido.status }).from(pedido).where(eq(pedido.id, id)).for("update");
+      if (!p) return false;
+      const entrada = await entradaDoPedido(tx, p.id);
+      const risco = await analisar(tx, entrada!);
+      await gravarAnalise(tx, p.id, "bloqueio", risco, risco.ms, quem);
+      if (p.status !== "aguardando_pagamento" || risco.faixa !== "bloqueia") return false;
+      await devolverReserva(tx, p.id);
+      await tx.update(pedido).set({ status: "bloqueado", expiraEm: null, atualizadoEm: new Date() }).where(eq(pedido.id, p.id));
+      await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de: "aguardando_pagamento", para: "bloqueado", motivo: `Barrado pelo antifraude: dado ligado na lista de bloqueio (nota ${risco.nota})`, quem: "antifraude" });
+      return true;
+    });
+    if (b) barrados++;
+  }
+  return { reavaliados: ids.length, barrados };
 }
 
 /** Pedidos sem pagamento no prazo voltam o estoque. Roda a cada minuto (src/instrumentation.ts). */
@@ -604,6 +670,8 @@ export async function listarPedidos(f: FiltroPedidos = {}) {
       totalCentavos: pedido.totalCentavos,
       status: pedido.status,
       expiraEm: pedido.expiraEm,
+      notaRisco: pedido.notaRisco,
+      faixaRisco: pedido.faixaRisco,
       // colunas qualificadas à mão: dentro do sql``, o Drizzle escreve só "id", que aqui seria o do pedido_item
       itens: sql<number>`(select coalesce(sum(pi.qtd), 0)::int from pedido_item pi where pi.pedido_id = "pedido"."id")`,
     })
@@ -630,9 +698,10 @@ export async function detalhePedido(id: string) {
   if (!ehUuid(id)) return null;
   const [p] = await db().select().from(pedido).where(eq(pedido.id, id)).limit(1);
   if (!p) return null;
-  const [itens, historico] = await Promise.all([
+  const [itens, historico, [analise]] = await Promise.all([
     itensDe(p.id),
     db().select({ de: pedidoHistorico.de, para: pedidoHistorico.para, motivo: pedidoHistorico.motivo, quem: pedidoHistorico.quem, quando: pedidoHistorico.quando }).from(pedidoHistorico).where(eq(pedidoHistorico.pedidoId, p.id)).orderBy(asc(pedidoHistorico.quando)),
+    db().select({ motivos: analiseRisco.motivos }).from(analiseRisco).where(eq(analiseRisco.pedidoId, p.id)).orderBy(desc(analiseRisco.criadoEm)).limit(1),
   ]);
   return {
     id: p.id,
@@ -656,6 +725,7 @@ export async function detalhePedido(id: string) {
     totalCentavos: p.totalCentavos,
     itens,
     historico: historico.map((h) => ({ ...h, quando: h.quando.toISOString() })),
+    risco: p.notaRisco === null ? null : { nota: p.notaRisco, faixa: p.faixaRisco as Faixa, motivos: analise?.motivos ?? [] },
   };
 }
 export type PedidoDetalhe = NonNullable<Awaited<ReturnType<typeof detalhePedido>>>;

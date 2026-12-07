@@ -5,6 +5,7 @@
  * O carrinho é achado pelo cookie httpOnly `sb_carrinho`; tudo que volta já vem calculado no servidor.
  * Entrada validada com Zod (CLAUDE.md: validação nas bordas). Nada de dado de cartão passa por aqui.
  */
+import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { variacaoIdsPorSku } from "@/modules/loja/repositorio";
@@ -30,6 +31,21 @@ async function idOuNovo() {
   if (id) return id;
   const novo = await repo.criarCarrinho();
   (await cookies()).set(COOKIE, novo, { httpOnly: true, secure: await https(), sameSite: "lax", path: "/", maxAge: DIAS * 86_400 });
+  await aparelho();
+  return novo;
+}
+
+/**
+ * Identificação do aparelho para a rede de vínculos do antifraude: um código aleatório num cookie
+ * de 2 anos, sem nenhum dado pessoal. Sinal fraco (some ao limpar os cookies), nunca decide sozinho.
+ */
+const COOKIE_APARELHO = "sb_aparelho";
+async function aparelho() {
+  const jar = await cookies();
+  const atual = jar.get(COOKIE_APARELHO)?.value;
+  if (atual && /^[A-Za-z0-9_-]{22}$/.test(atual)) return atual;
+  const novo = randomBytes(16).toString("base64url");
+  jar.set(COOKIE_APARELHO, novo, { httpOnly: true, secure: await https(), sameSite: "lax", path: "/", maxAge: 730 * 86_400 });
   return novo;
 }
 
@@ -190,7 +206,7 @@ export async function finalizarPedido(entrada: unknown): Promise<RespostaFinaliz
   if (!id) return { ok: false, erro: "Seu carrinho está vazio." };
   const e = r.data;
   const comNome = (x: z.infer<typeof Endereco>) => ({ ...x, cep: soDigitos(x.cep), destinatario: x.destinatario || e.contato.nome });
-  const res = await repo.criarPedido(id, { ...e, endereco: comNome(e.endereco), entrega: e.entrega ? comNome(e.entrega) : null }, await contexto());
+  const res = await repo.criarPedido(id, { ...e, endereco: comNome(e.endereco), entrega: e.entrega ? comNome(e.entrega) : null }, { ...(await contexto()), aparelho: await aparelho() });
   if (res.ok) return { ok: true, token: res.token };
   return { ok: false, erro: res.erro, visao: res.mudou ? await repo.visaoDoCarrinho(id, { freteFormaId: e.freteFormaId, forma: e.forma, parcelas: e.parcelas }, e.entrega?.cep ?? e.endereco.cep) : undefined };
 }

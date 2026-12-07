@@ -54,8 +54,8 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 | # | Passo | Status |
 |---|---|---|
-| 20 | Nota de risco no checkout (regras em tabela), vínculos, lista de bloqueio | 🔜 (17 e 18 esperam a Rede e o Pix) |
-| 21 | Fila de revisão real, captura/cancelamento na Rede, documento com selfie | ⏳ relato do último golpe para a regra específica |
+| 20 | Nota de risco no checkout (regras em tabela), vínculos, lista de bloqueio | ✅ |
+| 21 | Fila de revisão real, captura/cancelamento na Rede, documento com selfie | 🔜 decisões, bloqueio do pedido e documento já dá; captura na Rede espera o 17; ⏳ relato do último golpe para a regra específica |
 
 ## Etapas 6 a 9 · Operação, marketing, API e virada
 

@@ -3,7 +3,7 @@
  * Uso conta quando o pedido nasce e deixa de contar se ele for cancelado ou expirar.
  */
 import "server-only";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { banco, schema } from "@/db";
 import { registrar } from "@/modules/auditoria";
@@ -20,8 +20,8 @@ function db() {
 type Executor = Pick<ReturnType<typeof db>, "select">;
 type Quem = Pick<UsuarioSessao, "id" | "nome">;
 
-/** Pedidos que contam como uso: todos menos os cancelados (expirado também é cancelado). */
-const contaComoUso = ne(pedido.status, "cancelado");
+/** Pedidos que contam como uso: todos menos os cancelados (expirado também é cancelado) e os barrados pelo antifraude. */
+const contaComoUso = notInArray(pedido.status, ["cancelado", "bloqueado"]);
 
 export async function usosDosCupons(ids: string[], ex: Executor = db()) {
   if (!ids.length) return new Map<string, number>();

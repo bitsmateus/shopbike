@@ -1,7 +1,5 @@
-import { filaRevisao } from "@/mock/operacao";
-
 export type Sub = { href: string; rotulo: string; fase?: 2 };
-export type Area = { rotulo: string; href: string; subs?: Sub[]; badge?: number; noMenu?: boolean };
+export type Area = { rotulo: string; href: string; subs?: Sub[]; noMenu?: boolean };
 
 /** Mapa de navegação do painel. Cada área tem submenu próprio. fase 2 = evolução (depois da virada). */
 export const areas: Area[] = [
@@ -16,7 +14,8 @@ export const areas: Area[] = [
       { href: "/admin/links", rotulo: "Links de pagamento" },
     ],
   },
-  { rotulo: "Antifraude", href: "/admin/antifraude", badge: filaRevisao.length },
+  // o número no menu (pedidos em revisão) vem do banco, pelo layout do painel
+  { rotulo: "Antifraude", href: "/admin/antifraude" },
   {
     rotulo: "Clientes",
     href: "/admin/clientes",

@@ -660,11 +660,17 @@ export const pedido = pgTable(
     /** para o antifraude (Passo 20); não vai para log */
     ip: text("ip"),
     navegador: text("navegador"),
+    /** última nota do antifraude (0–100) e a faixa que ela deu; o histórico fica em analise_risco */
+    notaRisco: integer("nota_risco"),
+    /** aprova | revisao | bloqueia */
+    faixaRisco: text("faixa_risco"),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index("pedido_status").on(t.status),
+    index("pedido_faixa_risco").on(t.faixaRisco),
+    check("pedido_nota_risco", sql`${t.notaRisco} is null or ${t.notaRisco} between 0 and 100`),
     index("pedido_cliente").on(t.clienteId),
     index("pedido_criado").on(t.criadoEm),
     index("pedido_expira").on(t.expiraEm),
@@ -717,4 +723,85 @@ export const pedidoHistorico = pgTable(
     quando: timestamp("quando", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("pedido_historico_pedido").on(t.pedidoId)],
+);
+
+/* ================================================================ antifraude (Passo 20) */
+
+/** Regras da nota de risco: o código liga a regra à detecção (src/modules/antifraude); peso e liga/desliga são do painel. */
+export const regraRisco = pgTable(
+  "regra_risco",
+  {
+    codigo: text("codigo").primaryKey(),
+    descricao: text("descricao").notNull(),
+    peso: integer("peso").notNull(),
+    ativa: boolean("ativa").notNull().default(true),
+    /** valor da regra, quando tem (ex.: limite da primeira compra, em centavos) */
+    parametro: integer("parametro"),
+    ordem: integer("ordem").notNull().default(0),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoPor: text("atualizado_por"),
+  },
+  (t) => [check("regra_risco_peso", sql`${t.peso} between -100 and 100`), check("regra_risco_parametro", sql`${t.parametro} is null or ${t.parametro} >= 0`)],
+);
+
+/** Lista de bloqueio: dado normalizado (src/modules/antifraude/vinculos.ts), com origem e quem incluiu. */
+export const bloqueio = pgTable(
+  "bloqueio",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** documento | email | telefone | endereco | aparelho | cartao */
+    tipo: text("tipo").notNull(),
+    valor: text("valor").notNull(),
+    motivo: text("motivo").notNull().default(""),
+    /** manual | pedido | chargeback */
+    origem: text("origem").notNull().default("manual"),
+    pedidoId: uuid("pedido_id").references(() => pedido.id, { onDelete: "set null" }),
+    usuarioId: uuid("usuario_id").references(() => usuario.id, { onDelete: "set null" }),
+    usuarioNome: text("usuario_nome"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("bloqueio_dado").on(t.tipo, t.valor),
+    check("bloqueio_tipo", sql`${t.tipo} in ('documento', 'email', 'telefone', 'endereco', 'aparelho', 'cartao')`),
+    check("bloqueio_origem", sql`${t.origem} in ('manual', 'pedido', 'chargeback')`),
+  ],
+);
+
+/** Rede de vínculos: cada dado normalizado de cada pedido. Mesmo dado em pedidos diferentes = pedidos ligados. */
+export const vinculo = pgTable(
+  "vinculo",
+  {
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    tipo: text("tipo").notNull(),
+    valor: text("valor").notNull(),
+    /** documento do comprador, para contar "outros CPFs" sem juntar com pedido */
+    documento: text("documento").notNull(),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.pedidoId, t.tipo, t.valor] }), index("vinculo_dado").on(t.tipo, t.valor)],
+);
+
+/** Cada cálculo da nota de um pedido: no checkout, no pagamento, ao mudar regra ou lista de bloqueio. */
+export const analiseRisco = pgTable(
+  "analise_risco",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    /** checkout | pagamento | regras | bloqueio */
+    momento: text("momento").notNull(),
+    nota: integer("nota").notNull(),
+    faixa: text("faixa").notNull(),
+    /** tudo o que foi detectado (inclusive regra desligada), para recalcular sem detectar de novo */
+    sinais: jsonb("sinais").$type<{ codigo: string; detalhe?: string }[]>().notNull(),
+    /** o que pontuou, com peso e motivo */
+    motivos: jsonb("motivos").$type<{ codigo: string; descricao: string; peso: number; detalhe?: string }[]>().notNull(),
+    ms: integer("ms"),
+    quem: text("quem").notNull().default("sistema"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("analise_risco_pedido").on(t.pedidoId, t.criadoEm), check("analise_risco_nota", sql`${t.nota} between 0 and 100`)],
 );

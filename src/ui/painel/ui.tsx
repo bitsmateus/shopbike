@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cn, numero, pct, reais, reaisCurto } from "@/lib/format";
-import { FAIXAS, faixaDaNota, type Faixa } from "@/modules/antifraude/nota";
+import { FAIXAS, faixaDaNota, ROTULO_FAIXA, type Faixa } from "@/modules/antifraude/nota";
 import type { StatusPedido } from "@/mock/operacao";
 import { Icon, type IconName } from "@/ui/icons";
 
@@ -144,10 +144,11 @@ const faixaTexto: Record<Faixa, string> = { aprova: "aprovação automática (0 
 const corFaixaLista: Record<Faixa, string> = { aprova: "text-faint", revisao: "bg-warn-50 text-warn", bloqueia: "bg-danger-50 text-danger" };
 
 /** Risco em tabela: só o número, pintado pela faixa de decisão. */
-export function RiscoNumero({ nota }: { nota: number }) {
-  const faixa = faixaDaNota(nota);
+/** `faixa`: a que o antifraude gravou (as faixas são editáveis); sem ela, usa as faixas padrão. */
+export function RiscoNumero({ nota, faixa: gravada }: { nota: number; faixa?: Faixa }) {
+  const faixa = gravada ?? faixaDaNota(nota);
   return (
-    <span title={`Nota de risco ${nota} de 100: ${faixaTexto[faixa]}`} className={cn("inline-flex rounded-full text-sm font-semibold tabular", faixa !== "aprova" && "px-2 py-0.5", corFaixaLista[faixa])}>
+    <span title={`Nota de risco ${nota} de 100: ${gravada ? ROTULO_FAIXA[faixa].toLowerCase() : faixaTexto[faixa]}`} className={cn("inline-flex rounded-full text-sm font-semibold tabular", faixa !== "aprova" && "px-2 py-0.5", corFaixaLista[faixa])}>
       {nota}
     </span>
   );

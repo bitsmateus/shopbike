@@ -71,6 +71,13 @@
       "when": 1796669554306,
       "tag": "0009_pedido",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796673541268,
+      "tag": "0010_antifraude",
+      "breakpoints": true
     }
   ]
 }
