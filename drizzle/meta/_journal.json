@@ -15,6 +15,13 @@
       "when": 1796649220667,
       "tag": "0001_usuarios_e_sessoes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796649806197,
+      "tag": "0002_dois_fatores_e_redefinicao",
+      "breakpoints": true
     }
   ]
 }

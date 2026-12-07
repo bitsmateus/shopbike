@@ -1,6 +1,8 @@
 import { access, constants } from "node:fs/promises";
 import path from "node:path";
 import { banco } from "@/db";
+import { chaveConfigurada } from "@/modules/auth/cripto";
+import { smtpConfigurado } from "@/modules/email";
 
 /*
  * Verificação de saúde para o Easypanel e o monitor de uptime.
@@ -34,6 +36,11 @@ export async function GET() {
       verificacoes.banco = "sem conexão com o banco";
     }
   }
+
+  // chave do autenticador: sem ela ninguém passa da 2ª etapa do login
+  verificacoes.autenticador = chaveConfigurada() ? "ok" : "TOTP_CHAVE ausente ou inválida";
+  // e-mail não derruba a saúde (o painel funciona sem), mas aparece aqui
+  detalhes.email = smtpConfigurado() ? "configurado" : "não configurado (esqueci a senha não envia)";
 
   const ok = Object.values(verificacoes).every((v) => v === "ok");
   return Response.json(

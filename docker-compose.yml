@@ -36,6 +36,15 @@ services:
       HOMOLOG_SENHA: ${HOMOLOG_SENHA:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_SENHA_INICIAL: ${ADMIN_SENHA_INICIAL:-}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      TOTP_CHAVE: ${TOTP_CHAVE:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORTA: ${SMTP_PORTA:-587}
+      SMTP_SEGURO: ${SMTP_SEGURO:-false}
+      SMTP_USUARIO: ${SMTP_USUARIO:-}
+      SMTP_SENHA: ${SMTP_SENHA:-}
+      SMTP_REMETENTE: ${SMTP_REMETENTE:-}
+      SMTP_REMETENTE_NOME: ${SMTP_REMETENTE_NOME:-ShopBike}
     ports:
       - "${PORTA:-3000}:3000"
     volumes:

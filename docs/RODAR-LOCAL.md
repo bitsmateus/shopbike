@@ -37,7 +37,15 @@ ADMIN_EMAIL=seu-email@exemplo.com
 ADMIN_SENHA_INICIAL=uma-senha-provisoria
 ```
 
-No primeiro login o painel pede para trocar essa senha por uma sua (mínimo de 12 caracteres). O `.env` não vai para o Git.
+No primeiro login o painel pede, nesta ordem:
+
+1. **Configurar o Google Authenticator:** instale o app no celular, toque em "+" e leia o QR Code. Digite o código de 6 dígitos que aparecer.
+2. **Guardar os 10 códigos de recuperação:** servem se você perder o celular. Copie, baixe ou imprima.
+3. **Trocar a senha inicial** por uma sua, com no mínimo 12 caracteres.
+
+Marque "Lembrar este computador por 30 dias" para não digitar o código toda vez neste computador.
+
+O `.env` também guarda a chave do autenticador (`TOTP_CHAVE`) e o SMTP do "esqueci a senha". Ele não vai para o Git.
 
 Depois abra:
 
@@ -66,6 +74,7 @@ O banco e os dados da vitrine continuam: só o sistema é atualizado. As mudanç
 | Ver os logs | `docker compose logs -f app` |
 | Parar (os dados ficam) | `docker compose down` |
 | Apagar tudo e começar do zero | `docker compose down -v` |
+| Perdi o celular e os códigos (local) | `docker compose exec banco psql -U shopbike -d shopbike -c "update usuario set totp_ativo=false, totp_segredo=null"`: o próximo login mostra o QR Code de novo |
 | Esqueci a senha do painel (local) | `docker compose exec banco psql -U shopbike -d shopbike -c "truncate usuario cascade"` e depois `docker compose restart app`: o administrador do `.env` é criado de novo |
 | Usar outra porta | crie um arquivo `.env` com `PORTA=3001` |
 

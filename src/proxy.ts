@@ -8,7 +8,8 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 
 const COOKIE_SESSAO = "sb_sessao"; // mesmo nome de src/modules/auth/sessao.ts
-const ABERTAS_NO_PAINEL = ["/admin/login"];
+// telas de antes do login (a 2ª etapa confere o próprio cookie de desafio no servidor)
+const ABERTAS_NO_PAINEL = ["/admin/login", "/admin/verificacao", "/admin/configurar-autenticador", "/admin/esqueci-senha", "/admin/redefinir-senha"];
 
 function iguais(a: string, b: string) {
   // comparação em tempo constante para não vazar o tamanho do acerto

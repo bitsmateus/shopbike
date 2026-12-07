@@ -32,6 +32,11 @@ export const usuario = pgTable(
     tentativasFalhas: integer("tentativas_falhas").notNull().default(0),
     bloqueadoAte: timestamp("bloqueado_ate", { withTimezone: true }),
     ultimoAcesso: timestamp("ultimo_acesso", { withTimezone: true }),
+    /** segredo do app autenticador, criptografado com AES-256-GCM (TOTP_CHAVE) */
+    totpSegredo: text("totp_segredo"),
+    totpAtivo: boolean("totp_ativo").notNull().default(false),
+    /** último passo de 30 s aceito: o mesmo código não serve duas vezes */
+    totpUltimoPasso: integer("totp_ultimo_passo").notNull().default(0),
     senhaAlteradaEm: timestamp("senha_alterada_em", { withTimezone: true }).notNull().defaultNow(),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -54,4 +59,65 @@ export const sessao = pgTable(
     navegador: text("navegador"),
   },
   (t) => [uniqueIndex("sessao_token_unico").on(t.tokenHash), index("sessao_usuario").on(t.usuarioId)],
+);
+
+/** Login no meio do caminho: senha certa, falta o código do autenticador. Vale 10 minutos. */
+export const desafioLogin = pgTable("desafio_login", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tokenHash: text("token_hash").notNull().unique(),
+  usuarioId: uuid("usuario_id")
+    .notNull()
+    .references(() => usuario.id, { onDelete: "cascade" }),
+  expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
+  tentativas: integer("tentativas").notNull().default(0),
+});
+
+/** Códigos de recuperação (uso único), para quando o celular some. Só o hash fica no banco. */
+export const codigoRecuperacao = pgTable(
+  "codigo_recuperacao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    usuarioId: uuid("usuario_id")
+      .notNull()
+      .references(() => usuario.id, { onDelete: "cascade" }),
+    codigoHash: text("codigo_hash").notNull(),
+    usadoEm: timestamp("usado_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("codigo_recuperacao_usuario").on(t.usuarioId)],
+);
+
+/** "Lembrar este computador por 30 dias": dispensa o código do autenticador nesse navegador. */
+export const dispositivoConfiavel = pgTable(
+  "dispositivo_confiavel",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull().unique(),
+    usuarioId: uuid("usuario_id")
+      .notNull()
+      .references(() => usuario.id, { onDelete: "cascade" }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
+    ultimoUso: timestamp("ultimo_uso", { withTimezone: true }).notNull().defaultNow(),
+    ip: text("ip"),
+    navegador: text("navegador"),
+  },
+  (t) => [index("dispositivo_usuario").on(t.usuarioId)],
+);
+
+/** Pedidos de "esqueci a senha". Link de uso único, vale 30 minutos. */
+export const redefinicaoSenha = pgTable(
+  "redefinicao_senha",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull().unique(),
+    usuarioId: uuid("usuario_id")
+      .notNull()
+      .references(() => usuario.id, { onDelete: "cascade" }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
+    usadoEm: timestamp("usado_em", { withTimezone: true }),
+    ip: text("ip"),
+  },
+  (t) => [index("redefinicao_usuario").on(t.usuarioId)],
 );
