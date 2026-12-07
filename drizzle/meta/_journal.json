@@ -29,6 +29,13 @@
       "when": 1796653250200,
       "tag": "0003_perfis_e_auditoria",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796656506865,
+      "tag": "0004_erros_do_sistema",
+      "breakpoints": true
     }
   ]
 }

@@ -69,6 +69,7 @@ export const areas: Area[] = [
       { href: "/admin/usuarios", rotulo: "Usuários e perfis" },
       { href: "/admin/auditoria", rotulo: "Auditoria" },
       { href: "/admin/integracoes", rotulo: "Integrações e API" },
+      { href: "/admin/sistema", rotulo: "Sistema" },
       { href: "/admin/conta", rotulo: "Minha conta" },
     ],
   },

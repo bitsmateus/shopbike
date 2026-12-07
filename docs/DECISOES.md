@@ -233,3 +233,14 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **GitHub Actions** (`.github/workflows/ci.yml`) a cada envio: lint, tipos, unidade, integração com PostgreSQL, build e montagem da imagem Docker com conferência de `/api/saude`. A imagem não é publicada em lugar nenhum (o servidor monta a própria a partir do Git).
 - **Achado pelo teste:** `parcelasPermitidas(0)` oferecia 21x de R$ 0,00; valor zero ou negativo agora é só à vista.
 - **Regra:** mudança em regra de negócio ou acesso vem com o teste no mesmo commit (CLAUDE.md).
+
+## 07/12/2026 · Etapa 1, Passo 7: backup, restauração, erros e monitoramento
+
+- **Backup diário** pelo serviço `backup` do `docker-compose.yml` (imagem do próprio PostgreSQL, script `scripts/backup/backup.sh`): banco + arquivos da vitrine às 03:00, 14 dias guardados, impressão digital sha256. **Cada backup é restaurado num banco temporário e conferido** (tabelas e migrações iguais às do momento do backup); o resultado vai para `ultimo.json`, `/api/saude` e a tela Sistema. Comandos e restauração em `docs/OPERACAO.md`.
+- **Achado no teste:** o primeiro backup rodou enquanto o app aplicava uma migração e a cópia ficou com uma tabela a menos; a conferência marcou "não conferido" (funcionou como deveria). Correções: o backup espera o app saudável e compara com o banco no instante do pg_dump; ao subir, refaz o backup se o último não foi conferido.
+- **Restauração testada como mudança de servidor:** um segundo sistema vazio, restaurado do backup, ficou idêntico ao original. Restaurar exige `CONFIRMAR=sim` e recusa arquivo com sha256 diferente.
+- **Erros do sistema:** `onRequestError` (Next) grava na tabela `erro_sistema` (migração `0004`), agrupado por lugar + mensagem, sem dados pessoais (e-mail, números com 8+ dígitos, tokens). Tela **Configurações › Sistema** (permissão "Usuários e configurações"): saúde, backup e erros, com "marcar como resolvido" na auditoria. **Muda a decisão 12:** em vez do Sentry, registro próprio por enquanto (sem serviço externo nem conta; dados ficam na loja). Sentry/GlitchTip pode voltar se o volume pedir.
+- **`/api/saude`** ganha `alertas` (backup atrasado ou não conferido, erros na última hora) sem derrubar o status 200, para o monitor externo vigiar com palavra-chave.
+- **Achado no teste:** endereço com "%" malformado (ex.: `/p/%E0%A4%A`) derrubava produto, categoria e imagens com erro 500 sem passar pelo código da loja; o proxy agora responde 400.
+- **Logs do Docker com limite** (5 × 10 MB por serviço), para não encher o disco.
+- **Pendente para o servidor novo:** cópia diária dos backups para fora da máquina (**[A CONFIRMAR]** destino), monitor externo (Uptime Kuma noutra máquina ou serviço) e alerta no WhatsApp da NX (**[A CONFIRMAR]** número e API).

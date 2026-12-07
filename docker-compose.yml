@@ -1,15 +1,26 @@
-# ShopBike completa (aplicação + banco), com a mesma imagem que vai para o servidor.
+# ShopBike completa (aplicação + banco + backup), com a mesma imagem que vai para o servidor.
 #
 #   Subir (primeira vez e a cada atualização):  docker compose up -d --build
 #   Ver se está de pé:                           http://localhost:3000/api/saude
 #   Ver os logs:                                 docker compose logs -f app
 #   Parar (os dados ficam guardados):            docker compose down
+#   Backup agora / listar / restaurar:           ver docs/OPERACAO.md
 #
 # As variáveis podem ir num arquivo .env ao lado deste (ver .env.example).
+
+# logs do Docker com limite (sem isso, crescem até encher o disco do servidor)
+x-logs: &logs
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
 services:
   banco:
     image: postgres:16-alpine
     restart: unless-stopped
+    <<: *logs
     environment:
       POSTGRES_USER: shopbike
       POSTGRES_PASSWORD: ${BANCO_SENHA:-shopbike-local}
@@ -26,6 +37,7 @@ services:
     build: .
     image: shopbike:local
     restart: unless-stopped
+    <<: *logs
     depends_on:
       banco:
         condition: service_healthy
@@ -45,10 +57,40 @@ services:
       SMTP_SENHA: ${SMTP_SENHA:-}
       SMTP_REMETENTE: ${SMTP_REMETENTE:-}
       SMTP_REMETENTE_NOME: ${SMTP_REMETENTE_NOME:-ShopBike}
+      # o app só lê: mostra o último backup na saúde e na tela Sistema
+      BACKUP_PASTA: /app/backups
     ports:
       - "${PORTA:-3000}:3000"
     volumes:
       - dados:/app/data
+      - ${BACKUP_PASTA:-./backups}:/app/backups:ro
+
+  # backup diário do banco e dos arquivos, conferido por restauração (scripts/backup/backup.sh)
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    <<: *logs
+    depends_on:
+      banco:
+        condition: service_healthy
+    # espera o app subir: as migrações já foram aplicadas quando o backup começa
+      app:
+        condition: service_healthy
+    entrypoint: ["sh", "/scripts/backup.sh"]
+    command: ["rodar"]
+    environment:
+      PGHOST: banco
+      PGUSER: shopbike
+      PGPASSWORD: ${BANCO_SENHA:-shopbike-local}
+      PGDATABASE: shopbike
+      BACKUP_HORA: ${BACKUP_HORA:-03:00}
+      BACKUP_DIAS: ${BACKUP_DIAS:-14}
+      TZ: America/Sao_Paulo
+    volumes:
+      - ./scripts/backup:/scripts:ro
+      - dados:/dados
+      # no servidor, aponte BACKUP_PASTA para uma pasta copiada para fora da máquina
+      - ${BACKUP_PASTA:-./backups}:/backups
 
 volumes:
   banco:

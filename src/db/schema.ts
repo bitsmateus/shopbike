@@ -161,3 +161,26 @@ export const auditoria = pgTable(
   },
   (t) => [index("auditoria_quando").on(t.quando), index("auditoria_usuario").on(t.usuarioId)],
 );
+
+/**
+ * Erros do sistema, agrupados pela "assinatura" (onde + mensagem). Sem dados pessoais:
+ * e-mails, números longos (CPF, cartão) e tokens são apagados antes de gravar.
+ */
+export const erroSistema = pgTable(
+  "erro_sistema",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    assinatura: text("assinatura").notNull().unique(),
+    rota: text("rota").notNull(),
+    tipo: text("tipo").notNull(),
+    metodo: text("metodo"),
+    mensagem: text("mensagem").notNull(),
+    pilha: text("pilha"),
+    digest: text("digest"),
+    ocorrencias: integer("ocorrencias").notNull().default(1),
+    primeiraVez: timestamp("primeira_vez", { withTimezone: true }).notNull().defaultNow(),
+    ultimaVez: timestamp("ultima_vez", { withTimezone: true }).notNull().defaultNow(),
+    resolvido: boolean("resolvido").notNull().default(false),
+  },
+  (t) => [index("erro_sistema_ultima_vez").on(t.ultimaVez)],
+);

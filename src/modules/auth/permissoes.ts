@@ -65,6 +65,7 @@ const ROTAS: [string, Permissao][] = [
   ["/admin/usuarios", "usuarios"],
   ["/admin/auditoria", "usuarios"],
   ["/admin/integracoes", "usuarios"],
+  ["/admin/sistema", "usuarios"],
 ];
 
 /** Permissão exigida pelo caminho, ou null (Visão geral, Minha conta, Mapa: todos podem). */

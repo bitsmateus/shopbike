@@ -37,6 +37,7 @@ const sobre: Record<string, [string, string]> = {
   "/admin/usuarios": ["Usuários, convites, 2FA e matriz de permissões por perfil", "4 · 5.22"],
   "/admin/auditoria": ["Quem alterou o quê, antes e depois, e log de acessos", "5.22"],
   "/admin/integracoes": ["Bruning, Rede, Pix, Correios, NX e tokens da API", "5.3 · 5.17"],
+  "/admin/sistema": ["Saúde, último backup conferido e erros do sistema", "9 · 12"],
   "/admin/conta": ["Perfil, senha, 2FA, sessões e alertas pessoais", "5.22"],
 };
 

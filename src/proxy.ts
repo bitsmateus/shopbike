@@ -35,7 +35,23 @@ function senhaHomologacaoOk(request: NextRequest) {
   return iguais(u, usuario) && iguais(resto.join(":"), senha);
 }
 
+/** Endereço com "%" malformado (ex.: /p/%E0%A4%A): o Next responderia 500 sem passar pelo código da loja. */
+function enderecoMalformado(pathname: string) {
+  try {
+    decodeURIComponent(pathname);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 export async function proxy(request: NextRequest) {
+  if (enderecoMalformado(request.nextUrl.pathname)) {
+    return new NextResponse("Endereço inválido.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
+  // imagens da vitrine: abertas (o otimizador de imagem busca sem senha); só a conferência acima
+  if (request.nextUrl.pathname.startsWith("/api/vitrine/midia/")) return NextResponse.next();
+
   if (!senhaHomologacaoOk(request)) {
     return new NextResponse("Acesso restrito à homologação da ShopBike.", {
       status: 401,
@@ -74,8 +90,9 @@ export async function proxy(request: NextRequest) {
 /*
  * Ficam fora: a saúde, os arquivos do build, e imagens/fontes estáticas.
  * O otimizador de imagem (/_next/image) busca o arquivo no próprio servidor sem repassar
- * a senha; se a imagem pedisse senha, a logo quebraria. Imagens da vitrine idem.
+ * a senha; se a imagem pedisse senha, a logo quebraria. As imagens da vitrine passam pelo proxy
+ * só para a conferência de endereço malformado e continuam sem senha.
  */
 export const config = {
-  matcher: ["/((?!api/saude|api/vitrine/midia|_next/static|_next/image|.*\\.(?:png|jpe?g|webp|avif|svg|ico|woff2?)$).*)"],
+  matcher: ["/((?!api/saude|_next/static|_next/image|.*\\.(?:png|jpe?g|webp|avif|svg|ico|woff2?)$).*)"],
 };

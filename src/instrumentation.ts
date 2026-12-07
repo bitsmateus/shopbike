@@ -1,3 +1,5 @@
+import type { Instrumentation } from "next";
+
 /*
  * Roda uma vez quando o servidor sobe, antes de atender.
  * Com DATABASE_URL, aplica as migrações do banco (esperando o banco por até ~1 minuto).
@@ -14,3 +16,13 @@ export async function register() {
   const { migrarOuEncerrar } = await import("./db/migrar");
   await migrarOuEncerrar(process.env.DATABASE_URL);
 }
+
+/*
+ * Todo erro do servidor (tela, rota, ação ou proxy) vai para o log e para a tabela erro_sistema,
+ * que aparece em Configurações › Sistema. Sem dados pessoais (ver src/modules/sistema/erros.ts).
+ */
+export const onRequestError: Instrumentation.onRequestError = async (erro, requisicao, contexto) => {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { registrarErro } = await import("./modules/sistema/erros");
+  await registrarErro({ erro, rota: contexto.routePath, caminho: requisicao.path, tipo: contexto.routeType, metodo: requisicao.method });
+};

@@ -4,6 +4,9 @@
 #                         .env: DATABASE_URL=postgres://shopbike:shopbike@localhost:5432/shopbike
 #   Banco dos testes:     docker compose -f docker-compose.dev.yml up -d teste
 #                         npm run test:integracao (apaga e recria as tabelas a cada execução)
+# projeto separado do docker-compose.yml: limpar um não derruba o outro
+name: shopbike-dev
+
 services:
   banco:
     image: postgres:16-alpine

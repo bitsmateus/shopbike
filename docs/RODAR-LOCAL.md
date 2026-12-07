@@ -72,6 +72,7 @@ O banco e os dados da vitrine continuam: só o sistema é atualizado. As mudanç
 | Para | Comando |
 |---|---|
 | Ver os logs | `docker compose logs -f app` |
+| Backup agora / restaurar | ver `docs/OPERACAO.md` (os backups ficam na pasta `backups`) |
 | Parar (os dados ficam) | `docker compose down` |
 | Apagar tudo e começar do zero | `docker compose down -v` |
 | Perdi o celular e os códigos (local) | `docker compose exec banco psql -U shopbike -d shopbike -c "update usuario set totp_ativo=false, totp_segredo=null"`: o próximo login mostra o QR Code de novo |

@@ -3,14 +3,19 @@ import path from "node:path";
 import { banco } from "@/db";
 import { chaveConfigurada } from "@/modules/auth/cripto";
 import { smtpConfigurado } from "@/modules/email";
+import { backupConfigurado, HORAS_ATRASO, lerUltimoBackup, situacaoDoBackup } from "@/modules/sistema/backup";
 
 /*
  * Verificação de saúde para o Easypanel e o monitor de uptime.
  * 200 = tudo certo; 503 = alguma dependência falhou (o corpo diz qual).
  * Não expõe dados pessoais nem segredos.
+ *
+ * "alertas" lista o que precisa de atenção sem derrubar o site (backup atrasado, erros recentes).
+ * O monitor externo confere duas coisas: status 200 (site no ar) e "alertas":[] (nada pendente).
  */
 export async function GET() {
   const verificacoes: Record<string, string> = {};
+  const alertas: string[] = [];
   const detalhes: Record<string, unknown> = {};
 
   // pasta de dados da vitrine (volume persistente no Easypanel)
@@ -32,6 +37,9 @@ export async function GET() {
       const [{ total }] = await b.sql<{ total: number }[]>`select count(*)::int as total from drizzle.__drizzle_migrations`;
       verificacoes.banco = "ok";
       detalhes.banco = { migracoes: total, ms: Date.now() - inicio };
+      const [{ erros }] = await b.sql<{ erros: number }[]>`select count(*)::int as erros from erro_sistema where not resolvido and ultima_vez > now() - interval '1 hour'`;
+      detalhes.errosUltimaHora = erros;
+      if (erros > 0) alertas.push(`${erros} ${erros === 1 ? "erro" : "erros"} do sistema na última hora`);
     } catch {
       verificacoes.banco = "sem conexão com o banco";
     }
@@ -41,6 +49,16 @@ export async function GET() {
   verificacoes.autenticador = chaveConfigurada() ? "ok" : "TOTP_CHAVE ausente ou inválida";
   // e-mail não derruba a saúde (o painel funciona sem), mas aparece aqui
   detalhes.email = smtpConfigurado() ? "configurado" : "não configurado (esqueci a senha não envia)";
+
+  // backup diário (serviço "backup" do docker-compose)
+  if (backupConfigurado()) {
+    const ultimo = await lerUltimoBackup();
+    const sit = situacaoDoBackup(ultimo);
+    detalhes.backup = { estado: sit.estado, horas: sit.horas, conferido: ultimo?.conferido ?? false, backup: ultimo?.backup ?? null };
+    if (sit.estado === "sem_backup") alertas.push("nenhum backup feito ainda");
+    if (sit.estado === "nao_conferido") alertas.push("o último backup não passou na conferência");
+    if (sit.estado === "atrasado") alertas.push(`último backup há ${sit.horas} h (máximo ${HORAS_ATRASO} h)`);
+  }
 
   const ok = Object.values(verificacoes).every((v) => v === "ok");
   return Response.json(
@@ -52,6 +70,7 @@ export async function GET() {
       hora: new Date().toISOString(),
       verificacoes,
       ...detalhes,
+      alertas,
     },
     { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
