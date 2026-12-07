@@ -7,5 +7,5 @@ import { gerarCodigosRecuperacao } from "./sessao";
 /** Gera códigos de recuperação novos e devolve para mostrar uma única vez. */
 export async function gerarMeusCodigos() {
   const u = await exigirUsuario({ permitirTrocaPendente: true });
-  return gerarCodigosRecuperacao(u.id);
+  return gerarCodigosRecuperacao(u);
 }

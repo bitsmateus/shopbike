@@ -16,6 +16,17 @@ export const configuracao = pgTable("configuracao", {
   atualizadoPor: text("atualizado_por"),
 });
 
+/** Perfis de acesso do painel. "Administrador" é fixo e sempre tem todas as permissões. */
+export const perfil = pgTable("perfil", {
+  nome: text("nome").primaryKey(),
+  /** chaves de src/modules/auth/permissoes.ts */
+  permissoes: jsonb("permissoes").$type<string[]>().notNull().default([]),
+  /** desconto máximo no link de pagamento, em %; null = livre */
+  descontoMax: integer("desconto_max"),
+  sistema: boolean("sistema").notNull().default(false),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Usuários do painel (equipe da loja e NX). Clientes da loja ficam em outra tabela. */
 export const usuario = pgTable(
   "usuario",
@@ -26,7 +37,10 @@ export const usuario = pgTable(
     email: text("email").notNull(),
     /** Argon2id no formato PHC ($argon2id$v=19$m=…) */
     senhaHash: text("senha_hash").notNull(),
-    perfil: text("perfil").notNull().default("Administrador"),
+    perfil: text("perfil")
+      .notNull()
+      .default("Administrador")
+      .references(() => perfil.nome, { onUpdate: "cascade" }),
     ativo: boolean("ativo").notNull().default(true),
     deveTrocarSenha: boolean("deve_trocar_senha").notNull().default(false),
     tentativasFalhas: integer("tentativas_falhas").notNull().default(0),
@@ -118,6 +132,32 @@ export const redefinicaoSenha = pgTable(
     expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
     usadoEm: timestamp("usado_em", { withTimezone: true }),
     ip: text("ip"),
+    /** "redefinicao" (esqueci a senha, 30 min) ou "convite" (usuário novo cria a senha, 7 dias) */
+    tipo: text("tipo").notNull().default("redefinicao"),
   },
   (t) => [index("redefinicao_usuario").on(t.usuarioId)],
+);
+
+/**
+ * Auditoria: quem fez o quê, quando e de onde (CLAUDE.md: toda ação sensível do painel).
+ * Guarda o nome de quem fez no momento, para o registro continuar legível se o usuário sair.
+ * Nunca guarda senha, token ou dado de cartão.
+ */
+export const auditoria = pgTable(
+  "auditoria",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    quando: timestamp("quando", { withTimezone: true }).notNull().defaultNow(),
+    /** "acesso" (login, sair, senha, autenticador) ou "acao" (o resto) */
+    categoria: text("categoria").notNull(),
+    acao: text("acao").notNull(),
+    descricao: text("descricao").notNull(),
+    usuarioId: uuid("usuario_id").references(() => usuario.id, { onDelete: "set null" }),
+    usuarioNome: text("usuario_nome"),
+    alvo: text("alvo"),
+    detalhe: jsonb("detalhe"),
+    ip: text("ip"),
+    sucesso: boolean("sucesso").notNull().default(true),
+  },
+  (t) => [index("auditoria_quando").on(t.quando), index("auditoria_usuario").on(t.usuarioId)],
 );

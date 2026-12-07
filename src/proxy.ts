@@ -1,15 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { permissoesDaSessao } from "./modules/auth/permissao-proxy";
+import { permissaoDaRota } from "./modules/auth/permissoes";
 
 /*
  * Porta de entrada de todas as requisições.
  * 1. Senha da homologação (ESPECIFICACAO §9): liga quando HOMOLOG_SENHA está definida.
- * 2. Painel: sem o cookie de sessão, /admin vai direto para o login.
- *    A sessão é conferida de verdade no servidor (exigirUsuario); aqui é só o atalho.
+ * 2. Painel sem o cookie de sessão: vai direto para o login.
+ * 3. Permissão do perfil (Passo 5): telas que exigem permissão são conferidas aqui, porque o
+ *    proxy roda também na navegação por link (layouts e templates não são recalculados nela).
+ *    Sem permissão, mostra /admin/sem-permissao no lugar da tela.
+ * O login em si é conferido de novo no servidor (exigirUsuario).
  */
 
 const COOKIE_SESSAO = "sb_sessao"; // mesmo nome de src/modules/auth/sessao.ts
 // telas de antes do login (a 2ª etapa confere o próprio cookie de desafio no servidor)
 const ABERTAS_NO_PAINEL = ["/admin/login", "/admin/verificacao", "/admin/configurar-autenticador", "/admin/esqueci-senha", "/admin/redefinir-senha"];
+// rotas que devolvem arquivo conferem a permissão sozinhas e respondem 403 (não uma tela)
+const ROTAS_DE_ARQUIVO = /\/(exportar|etiquetas)$/;
 
 function iguais(a: string, b: string) {
   // comparação em tempo constante para não vazar o tamanho do acerto
@@ -28,7 +35,7 @@ function senhaHomologacaoOk(request: NextRequest) {
   return iguais(u, usuario) && iguais(resto.join(":"), senha);
 }
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   if (!senhaHomologacaoOk(request)) {
     return new NextResponse("Acesso restrito à homologação da ShopBike.", {
       status: 401,
@@ -37,18 +44,31 @@ export function proxy(request: NextRequest) {
   }
 
   const { pathname, search } = request.nextUrl;
-  if (pathname.startsWith("/admin") && !ABERTAS_NO_PAINEL.some((p) => pathname === p)) {
-    if (!request.cookies.get(COOKIE_SESSAO)?.value) {
-      const login = new URL("/admin/login", request.url);
-      login.searchParams.set("proximo", pathname + search);
-      return NextResponse.redirect(login);
-    }
-    // o servidor usa para voltar à mesma tela depois do login
-    const headers = new Headers(request.headers);
-    headers.set("x-sb-caminho", pathname + search);
-    return NextResponse.next({ request: { headers } });
+  if (!pathname.startsWith("/admin") || ABERTAS_NO_PAINEL.includes(pathname)) return NextResponse.next();
+
+  const token = request.cookies.get(COOKIE_SESSAO)?.value;
+  if (!token) {
+    const login = new URL("/admin/login", request.url);
+    login.searchParams.set("proximo", pathname + search);
+    return NextResponse.redirect(login);
   }
-  return NextResponse.next();
+
+  // o servidor usa para voltar à mesma tela depois do login e para saber qual tela foi pedida
+  const headers = new Headers(request.headers);
+  headers.set("x-sb-caminho", pathname + search);
+
+  const exigida = permissaoDaRota(pathname);
+  if (exigida && !ROTAS_DE_ARQUIVO.test(pathname)) {
+    const permissoes = await permissoesDaSessao(token).catch(() => null);
+    // sessão inválida: segue, e o layout manda para o login
+    if (permissoes && !permissoes.includes(exigida)) {
+      const destino = new URL("/admin/sem-permissao", request.url);
+      destino.searchParams.set("permissao", exigida);
+      headers.set("x-sb-caminho", "/admin/sem-permissao");
+      return NextResponse.rewrite(destino, { request: { headers } });
+    }
+  }
+  return NextResponse.next({ request: { headers } });
 }
 
 /*

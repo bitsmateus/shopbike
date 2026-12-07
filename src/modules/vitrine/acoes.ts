@@ -2,13 +2,14 @@
 
 /*
  * Server functions do editor visual: salvar rascunho, publicar e enviar imagem.
- * Toda ação exige login no painel (Passo 3). TODO(etapa1): permissão "vitrine" e auditoria (Passo 5).
+ * Toda ação exige login e a permissão "marketing"; publicar e descartar ficam na auditoria.
  */
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { exigirUsuarioAcao } from "@/modules/auth";
+import { registrar } from "@/modules/auditoria";
 import { gravarArquivo, lerArquivo, PASTA_MIDIA } from "./armazenamento";
 import type { Site } from "./tipos";
 import { siteSchema } from "./validacao";
@@ -25,7 +26,7 @@ function validar(site: unknown): { ok: true; site: Site } | { ok: false; erro: s
 }
 
 export async function salvarRascunho(site: Site): Promise<Resultado> {
-  await exigirUsuarioAcao();
+  await exigirUsuarioAcao("marketing");
   const v = validar(site);
   if (!v.ok) return v;
   const a = await lerArquivo();
@@ -35,7 +36,7 @@ export async function salvarRascunho(site: Site): Promise<Resultado> {
 }
 
 export async function publicarSite(site: Site): Promise<Resultado> {
-  await exigirUsuarioAcao();
+  const u = await exigirUsuarioAcao("marketing");
   const v = validar(site);
   if (!v.ok) return v;
   const a = await lerArquivo();
@@ -46,14 +47,16 @@ export async function publicarSite(site: Site): Promise<Resultado> {
   a.publicadoEm = em;
   await gravarArquivo(a);
   revalidatePath("/", "layout");
+  await registrar({ categoria: "acao", acao: "vitrine.publicada", descricao: "Publicou a vitrine da loja", usuario: u, alvo: "Vitrine da loja" });
   return { ok: true, em };
 }
 
 export async function descartarRascunho(): Promise<Site> {
-  await exigirUsuarioAcao();
+  const u = await exigirUsuarioAcao("marketing");
   const a = await lerArquivo();
   a.rascunho = a.publicado;
   await gravarArquivo(a);
+  await registrar({ categoria: "acao", acao: "vitrine.rascunho_descartado", descricao: "Descartou o rascunho da vitrine", usuario: u, alvo: "Vitrine da loja" });
   return a.publicado;
 }
 
@@ -61,7 +64,7 @@ const TIPOS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png",
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export async function enviarImagem(dados: FormData): Promise<{ ok: true; url: string } | { ok: false; erro: string }> {
-  await exigirUsuarioAcao();
+  await exigirUsuarioAcao("marketing");
   const arquivo = dados.get("arquivo");
   if (!(arquivo instanceof File)) return { ok: false, erro: "Nenhum arquivo enviado." };
   const ext = TIPOS[arquivo.type];

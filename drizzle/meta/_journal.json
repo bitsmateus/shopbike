@@ -22,6 +22,13 @@
       "when": 1796649806197,
       "tag": "0002_dois_fatores_e_redefinicao",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796653250200,
+      "tag": "0003_perfis_e_auditoria",
+      "breakpoints": true
     }
   ]
 }

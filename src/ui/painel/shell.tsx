@@ -2,15 +2,26 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { cn } from "@/lib/format";
 import { LogoSistema } from "@/ui/brand";
 import { Icon, type IconName } from "@/ui/icons";
 import { notificacoesInternas } from "@/mock/painel";
-import { areas } from "./navegacao";
+import { permissaoDaRota, pode } from "@/modules/auth/permissoes";
+import { areas, type Area } from "./navegacao";
 
 const casa = (path: string, href: string) => (href === "/admin" ? path === "/admin" : path === href || path.startsWith(href + "/"));
-const areaDe = (path: string) => areas.find((a) => casa(path, a.href) || a.subs?.some((s) => casa(path, s.href)));
+const areaDe = (lista: Area[], path: string) => lista.find((a) => casa(path, a.href) || a.subs?.some((s) => casa(path, s.href)));
+const liberado = (permissoes: readonly string[], href: string) => href === "/" || pode(permissoes, permissaoDaRota(href));
+
+/** Menu do perfil: tira as telas sem permissão; a área aponta para a primeira sub-aba liberada. */
+function areasDoPerfil(permissoes: readonly string[]): Area[] {
+  return areas.flatMap((a) => {
+    if (!a.subs) return liberado(permissoes, a.href) ? [a] : [];
+    const subs = a.subs.filter((s) => liberado(permissoes, s.href));
+    return subs.length ? [{ ...a, href: subs[0].href, subs }] : [];
+  });
+}
 
 /* Barra lateral = ações rápidas. Buscar e Relatórios já estão no menu de cima, então não se repetem aqui. */
 const dock: { icon: IconName; rotulo: string; href?: string }[] = [
@@ -21,12 +32,14 @@ const dock: { icon: IconName; rotulo: string; href?: string }[] = [
   { icon: "gear", rotulo: "Configurações", href: "/admin/configuracoes" },
 ];
 
-export function PainelShell({ children, usuario }: { children: React.ReactNode; usuario: { nome: string; perfil: string } }) {
+export function PainelShell({ children, usuario }: { children: React.ReactNode; usuario: { nome: string; perfil: string; permissoes: string[] } }) {
   const iniciais = usuario.nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";
   const path = usePathname();
   const [busca, setBusca] = useState(false);
   const [avisos, setAvisos] = useState(false);
-  const area = areaDe(path);
+  const minhasAreas = useMemo(() => areasDoPerfil(usuario.permissoes), [usuario.permissoes]);
+  const meuDock = useMemo(() => dock.filter((d) => !d.href || liberado(usuario.permissoes, d.href)), [usuario.permissoes]);
+  const area = areaDe(minhasAreas, path);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -54,7 +67,7 @@ export function PainelShell({ children, usuario }: { children: React.ReactNode; 
             <LogoSistema compact />
           </Link>
           <nav aria-label="Áreas do painel" className="glass scrollbar-none order-3 flex h-12 w-full min-w-0 items-center gap-0.5 overflow-x-auto rounded-full p-1 xl:order-none xl:mx-auto xl:w-auto">
-            {areas
+            {minhasAreas
               .filter((a) => !a.noMenu)
               .map((a) => {
                 const ativa = area === a;
@@ -104,7 +117,7 @@ export function PainelShell({ children, usuario }: { children: React.ReactNode; 
         aria-label="Atalhos"
         className="glass fixed inset-x-3 bottom-3 z-40 flex justify-around rounded-full p-1.5 md:inset-x-auto md:top-1/2 md:bottom-auto md:left-5 md:-translate-y-1/2 md:flex-col md:gap-1"
       >
-        {dock.map((d) => {
+        {meuDock.map((d) => {
           // A barra lateral não marca item ativo: aba (seção) e subaba (página) já dizem onde se está.
           const cls = "group relative grid size-11 place-items-center rounded-full text-ink-2 transition hover:bg-snow";
           const tip = (

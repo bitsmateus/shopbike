@@ -17,8 +17,8 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 | 2 | **Banco de dados** | Postgres, Drizzle com migrações rodando ao subir, `/api/saude` checa o banco | ✅ testado · rodar local |
 | 3 | **Login real do painel** | Usuários no banco, senha Argon2id, sessão em cookie seguro, sair, trocar senha; primeiro administrador criado por variável de ambiente | ✅ testado · rodar local |
 | 4 | **2FA obrigatório e esqueci a senha** | Google Authenticator para todo usuário do painel, códigos de recuperação, "lembrar este computador por 30 dias"; redefinição de senha por e-mail (SMTP) | ✅ testado · rodar local |
-| 5 | **Perfis, permissões e auditoria** 🔜 | As telas respeitam o perfil; ações sensíveis gravam quem, quando e o quê; `/admin/usuarios` e `/admin/auditoria` com dados reais | |
-| 6 | **CI e testes** | GitHub Actions roda lint, tipos, testes (Vitest) e build a cada envio; regras de parcelamento e nota de risco com testes | |
+| 5 | **Perfis, permissões e auditoria** | As telas respeitam o perfil; ações sensíveis gravam quem, quando e o quê; `/admin/usuarios` e `/admin/auditoria` com dados reais | ✅ testado · rodar local |
+| 6 | **CI e testes** 🔜 | GitHub Actions roda lint, tipos, testes (Vitest) e build a cada envio; regras de parcelamento e nota de risco com testes | |
 | 7 | **Monitoramento e backup** | Logs estruturados, erros no Sentry, Uptime Kuma fora da VPS com alerta no WhatsApp da NX, backup diário do banco com restauração testada | |
 
 **Ao fim da Etapa 1:** o painel tem login de verdade e pode ir para um domínio público com segurança.

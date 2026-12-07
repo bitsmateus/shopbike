@@ -1,4 +1,5 @@
 import { exigirUsuarioApi } from "@/modules/auth";
+import { registrar } from "@/modules/auditoria";
 import { expedicao } from "@/mock/painel";
 import { gerarEtiquetasPdf, type DadosEtiqueta } from "@/modules/expedicao/etiqueta-pdf";
 import { fichaDoPedido } from "../detalhe";
@@ -16,10 +17,10 @@ function rastreioDe(pedido: string, servico: string, atual?: string) {
 /**
  * GET /admin/expedicao/etiquetas?pedidos=48209,48201[&baixar=1]
  * PDF 10 × 15 cm, uma página por pedido. Sem `baixar`, abre no navegador (para imprimir).
- * Login exigido (Passo 3). TODO(etapa1): permissão "expedicao" e registro na auditoria (Passo 5).
+ * Permissão "expedicao" (Passo 5); a impressão fica na auditoria.
  */
 export async function GET(req: Request) {
-  const u = await exigirUsuarioApi();
+  const u = await exigirUsuarioApi("expedicao");
   if (u instanceof Response) return u;
   const sp = new URL(req.url).searchParams;
   const numeros = (sp.get("pedidos") ?? "").split(",").map((x) => x.trim()).filter((x) => /^\d{4,8}$/.test(x));
@@ -43,6 +44,7 @@ export async function GET(req: Request) {
     };
   });
   const pdf = await gerarEtiquetasPdf(dados);
+  await registrar({ categoria: "acao", acao: "expedicao.etiquetas", descricao: `${sp.get("baixar") ? "Baixou" : "Imprimiu"} ${cards.length === 1 ? "a etiqueta do pedido" : `etiquetas de ${cards.length} pedidos`}`, usuario: u, alvo: cards.map((c) => `#${c.pedido}`).join(", "), ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined });
   const nome = cards.length === 1 ? `etiqueta-pedido-${cards[0].pedido}.pdf` : `etiquetas-${cards.length}-pedidos.pdf`;
   return new Response(new Uint8Array(pdf), {
     headers: {

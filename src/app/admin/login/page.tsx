@@ -15,15 +15,15 @@ const mensagens: Record<string, string> = {
   verificacao: "A verificação expirou ou teve códigos errados demais. Entre com a senha de novo.",
 };
 
-type Props = { searchParams: Promise<{ erro?: string; minutos?: string; proximo?: string; saiu?: string; redefinida?: string }> };
+type Props = { searchParams: Promise<{ erro?: string; minutos?: string; proximo?: string; saiu?: string; redefinida?: string; convite?: string }> };
 
 export default async function LoginPage({ searchParams }: Props) {
-  const { erro, minutos, proximo, saiu, redefinida } = await searchParams;
+  const { erro, minutos, proximo, saiu, redefinida, convite } = await searchParams;
   const destino = destinoSeguro(proximo);
   if (await usuarioAtual()) redirect(destino);
 
   const texto = erro === "bloqueado" ? `Muitas tentativas erradas. Acesso bloqueado por ${Number(minutos) || 15} minutos.` : erro ? (mensagens[erro] ?? mensagens.credenciais) : null;
-  const aviso = redefinida ? "Senha nova criada. Entre com ela." : saiu ? "Você saiu do painel." : null;
+  const aviso = convite ? "Senha criada. Entre com ela: em seguida o painel pede para configurar o Google Authenticator." : redefinida ? "Senha nova criada. Entre com ela." : saiu ? "Você saiu do painel." : null;
 
   return (
     <TelaAcesso titulo="Entrar no painel" sub="Use o seu acesso da equipe ShopBike." erro={texto} aviso={aviso}>
