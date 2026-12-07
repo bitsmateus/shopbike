@@ -1,6 +1,6 @@
 # Roteiro de desenvolvimento
 
-Do protótipo aprovado até desligar a Climba, em passos pequenos. Cada passo segue o mesmo ciclo:
+Do protótipo aprovado até desligar a Climba, em passos pequenos. A homologação roda primeiro num Easypanel provisório; tudo é feito para mudar sem retrabalho para o servidor da ShopBike (Passo 27). Cada passo segue o mesmo ciclo:
 
 1. **Faz:** código + testes automáticos.
 2. **Testa na prática:** a imagem Docker de produção roda localmente e o fluxo é exercitado de ponta a ponta (navegador de verdade).
@@ -66,14 +66,16 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 | 24 | Notificações WhatsApp (NX) e e-mail, recuperação de carrinho e Pix | ⏳ templates aprovados na Meta |
 | 25 | Link de pagamento do vendedor, cupons, promoções, leads, avaliações | |
 | 26 | API para a IA (n8n) e para o CRM NX; relatórios lendo o banco; GA4, Meta Pixel e CAPI | |
-| 27 | Migração da Climba, redirecionamentos 301, testes com a equipe, treinamento e virada | ⏳ exportações da Climba, DNS |
+| 27 | **Mudança para o servidor da ShopBike:** Easypanel (ou Docker) no servidor deles, restauração do banco e dos arquivos a partir do backup, variáveis, domínio e HTTPS; a homologação provisória é desligada | ⏳ servidor da ShopBike |
+| 28 | Migração da Climba, redirecionamentos 301, testes com a equipe, treinamento e virada | ⏳ exportações da Climba, DNS |
 
 ## Pendências que travam passos (pedir já, em paralelo)
 
-- **Easypanel:** VPS da ShopBike com Easypanel instalado e acesso para a NX (trava o deploy do Passo 1).
+- **Easypanel provisório:** criado pelo Mateus para a homologação (trava o deploy do Passo 1).
+- **Servidor da ShopBike:** especificação da máquina e acesso, para a mudança (Passo 27).
 - **DNS** de `shopbike.com.br`: quem administra (para `homolog.` e, na virada, o domínio principal).
 - **Bruning:** documentação da API V1 da Climba, endpoints usados, se aceitam trocar URL e token (Passo 11).
 - **Rede:** PV e token de sandbox e produção, 3DS habilitado, teste de 13x a 21x (Passo 17).
 - **Pix:** provedor que devolve o CPF de quem pagou (Passo 18).
 - **Correios:** contrato, cartão de postagem e credenciais da API (Passo 22).
-- **Climba:** exportação completa (produtos, clientes, pedidos, URLs) e prazo de aviso do contrato (Passos 12 e 27).
+- **Climba:** exportação completa (produtos, clientes, pedidos, URLs) e prazo de aviso do contrato (Passos 12 e 28).

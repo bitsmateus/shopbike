@@ -1,6 +1,6 @@
 # Deploy no Easypanel
 
-Como colocar a ShopBike no ar. Cada passo do roteiro (`docs/ROTEIRO.md`) termina com um deploy na **homologação**; a **produção** só existe depois do login real do painel (Passo 3) e da aprovação da loja.
+Como colocar a ShopBike no ar. **O Easypanel atual é provisório:** o destino final é o servidor próprio da ShopBike (ver "Mudança de servidor" no fim). Cada passo do roteiro (`docs/ROTEIRO.md`) termina com um deploy na **homologação**; a **produção** só existe depois do login real do painel (Passo 3) e da aprovação da loja.
 
 ## Ambientes
 
@@ -61,3 +61,13 @@ Abra http://localhost:3000 (usuário `shopbike`, senha `teste`).
 | `/api/saude` com `"dados": "pasta de dados sem permissão de escrita"` | Volume não montado em `/app/data` |
 | Logo quebrada | Algum arquivo estático ficou atrás da senha: ver o `matcher` em `src/proxy.ts` |
 | 401 em tudo | É a senha da homologação: confira `HOMOLOG_USUARIO` e `HOMOLOG_SENHA` |
+
+## Mudança de servidor (provisório → servidor da ShopBike)
+
+O mesmo repositório e o mesmo Dockerfile rodam em qualquer servidor com Docker (com ou sem Easypanel). Na mudança:
+
+1. No servidor novo, criar o app como na "primeira vez", com as mesmas variáveis do `.env.example`.
+2. Restaurar o banco: `pg_dump` no provisório → `pg_restore` no novo (procedimento do backup, Passo 7).
+3. Copiar o volume `/app/data` (enquanto a vitrine ainda usar arquivo) ou apontar para o mesmo bucket.
+4. Trocar o DNS para o IP novo e conferir `/api/saude`.
+5. Desligar a homologação provisória só depois de conferir tudo no servidor novo.

@@ -151,3 +151,14 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Imagem:** `Dockerfile` na raiz com Next.js `output: "standalone"`, Node 22 (Debian slim), usuário sem privilégio, `HEALTHCHECK` em `/api/saude` e volume em `/app/data` para a vitrine (até ela ir para o Postgres). Passo a passo do Easypanel em `docs/DEPLOY.md`.
 - **Homologação protegida (§9):** `src/proxy.ts` pede usuário e senha em todo o site quando `HOMOLOG_SENHA` está definida. Ficam fora da senha só `/api/saude`, os arquivos do build e imagens/fontes estáticas (o otimizador de imagem busca o arquivo sem repassar a senha; com senha, a logo quebrava).
 - **Regra:** sem `HOMOLOG_SENHA` o painel fica aberto, porque o login ainda é simulado. **Nada vai para domínio público sem senha antes do Passo 3 (login real).**
+
+## 07/12/2026 · Hospedagem provisória, destino no servidor da ShopBike
+
+- **Decisão (Mateus):** a homologação roda primeiro num Easypanel provisório. Antes da virada, tudo vai para um **servidor próprio da ShopBike** (ESPECIFICACAO §1 e §9: servidor dedicado, dados da loja).
+- **Regra para todo passo:** nada pode depender do servidor provisório.
+  - Configuração só por variáveis de ambiente listadas no `.env.example`; nenhum endereço, IP ou caminho do servidor no código.
+  - Banco: só PostgreSQL padrão, com migrações versionadas no repositório; a mudança é `pg_dump` aqui → `pg_restore` lá.
+  - Arquivos: volume `/app/data` (vitrine, Etapa 0) e, depois, bucket S3-compatível; ambos copiáveis.
+  - Backup e restauração (Passo 7) usam o mesmo procedimento da mudança: o backup testado é o plano de migração.
+  - Tarefas agendadas e filas dentro da própria aplicação (pg-boss), sem recurso exclusivo do Easypanel.
+- **Roteiro:** entra o passo "Mudança para o servidor da ShopBike", antes da migração da Climba.
