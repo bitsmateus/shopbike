@@ -10,7 +10,10 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "db:gerar": "drizzle-kit generate",
-    "db:local": "docker compose -f docker-compose.dev.yml up -d"
+    "db:local": "docker compose -f docker-compose.dev.yml up -d banco",
+    "test": "vitest run --project unidade",
+    "test:integracao": "node scripts/testar-integracao.mjs",
+    "test:banco": "docker compose -f docker-compose.dev.yml up -d --wait teste"
   },
   "engines": {
     "node": ">=22"
@@ -44,6 +47,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.3.6",
     "tailwindcss": "^4.3.5",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   }
 }

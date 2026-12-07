@@ -225,3 +225,11 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Equipe pelo painel:** convite por e-mail (link de 7 dias para criar a senha; depois, o Google Authenticator no primeiro login), editar nome e perfil, desativar (derruba sessões e computadores lembrados na hora), reativar, reenviar convite, enviar link de senha nova, desbloquear, redefinir o autenticador de quem perdeu o celular. **Travas:** ninguém se desativa nem tira o próprio perfil de Administrador; sempre sobra pelo menos um Administrador ativo.
 - **Auditoria** (tabela `auditoria`): acessos (login, falhas, bloqueio, código errado, autenticador, troca e redefinição de senha, convite aceito, sair) e ações (convite, perfil, nome, desativação, reativação, autenticador redefinido, link de senha, desbloqueio, permissões do perfil com o que ganhou e perdeu, exportação de relatório, etiquetas, publicação da vitrine). Guarda quem, quando, IP e o nome da pessoa no momento; nunca senha, código ou cartão. Não pode ser apagada pelo painel. Tela com abas, período e busca.
 - **Administrador de teste removido** a pedido do Mateus; fica só o acesso dele. `ADMIN_EMAIL`/`ADMIN_SENHA_INICIAL` só criam alguém se o banco estiver sem nenhum usuário.
+
+## 07/12/2026 · Etapa 1, Passo 6: testes automáticos e CI
+
+- **Vitest 5**, dois grupos: `unidade` (regras puras, sem banco) e `integracao` (PostgreSQL de verdade, arquivos `*.integracao.test.ts`). Guia em `docs/TESTES.md`.
+- **Banco de teste separado:** serviço `teste` no `docker-compose.dev.yml` (porta 55432, dados na memória). Os testes de integração apagam tudo e aplicam as migrações do zero; recusam qualquer banco sem "teste" no nome, para nunca rodar no banco do dia a dia.
+- **GitHub Actions** (`.github/workflows/ci.yml`) a cada envio: lint, tipos, unidade, integração com PostgreSQL, build e montagem da imagem Docker com conferência de `/api/saude`. A imagem não é publicada em lugar nenhum (o servidor monta a própria a partir do Git).
+- **Achado pelo teste:** `parcelasPermitidas(0)` oferecia 21x de R$ 0,00; valor zero ou negativo agora é só à vista.
+- **Regra:** mudança em regra de negócio ou acesso vem com o teste no mesmo commit (CLAUDE.md).

@@ -45,7 +45,7 @@ src/mock/              dados fictícios do protótipo (Etapa 0)
 - Validação de entrada com Zod nas bordas (rotas, server actions, webhooks).
 - Regra de negócio em funções puras dentro do módulo, com teste. Componentes não calculam preço, parcela, frete ou nota de risco.
 - Testes obrigatórios para checkout, pagamentos, antifraude, parcelamento e estoque.
-- Antes de concluir: `npm run lint`, `npm run typecheck` e `npm run build` sem erro.
+- Antes de concluir: `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:integracao` (banco: `npm run test:banco`) e `npm run build` sem erro. O GitHub Actions roda tudo isso a cada envio (`docs/TESTES.md`).
 
 ## Visual
 

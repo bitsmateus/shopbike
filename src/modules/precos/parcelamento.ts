@@ -13,6 +13,8 @@ export const PARCELA_MINIMA_CENTAVOS = 5_000; // R$ 50,00 — protótipo
 export const DESCONTO_A_VISTA = 0.1; // 10% no Pix ou cartão 1x
 
 export function parcelasPermitidas(totalCentavos: number, limiteRegra = LIMITE_GLOBAL_PARCELAS): number {
+  // valor zero ou negativo: só à vista (antes oferecia 21x de R$ 0,00)
+  if (!(totalCentavos > 0)) return 1;
   let max = Math.min(LIMITE_GLOBAL_PARCELAS, Math.max(1, Math.round(limiteRegra)));
   if (PARCELA_MINIMA_CENTAVOS > 0 && totalCentavos > 0) {
     max = Math.min(max, Math.floor(totalCentavos / PARCELA_MINIMA_CENTAVOS));

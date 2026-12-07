@@ -1,6 +1,9 @@
-# Postgres para desenvolvimento local (mesma versão do servidor).
-# Subir:  docker compose -f docker-compose.dev.yml up -d
-# .env:   DATABASE_URL=postgres://shopbike:shopbike@localhost:5432/shopbike
+# Bancos para desenvolvimento local (mesma versão do servidor).
+#
+#   Banco do dia a dia:   docker compose -f docker-compose.dev.yml up -d banco
+#                         .env: DATABASE_URL=postgres://shopbike:shopbike@localhost:5432/shopbike
+#   Banco dos testes:     docker compose -f docker-compose.dev.yml up -d teste
+#                         npm run test:integracao (apaga e recria as tabelas a cada execução)
 services:
   banco:
     image: postgres:16-alpine
@@ -12,5 +15,23 @@ services:
       - "5432:5432"
     volumes:
       - banco-dev:/var/lib/postgresql/data
+
+  # só para os testes de integração: dados na memória, somem ao desligar
+  teste:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shopbike
+      POSTGRES_PASSWORD: shopbike
+      POSTGRES_DB: shopbike_teste
+    ports:
+      - "55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shopbike -d shopbike_teste"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   banco-dev:

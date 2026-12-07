@@ -1,0 +1,76 @@
+# Verificação automática a cada envio ao GitHub (Etapa 1, Passo 6).
+# Se algum passo falhar, o envio aparece com um X vermelho e o motivo fica no log.
+name: Verificação
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    name: Lint, tipos, testes e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      # banco só para os testes de integração (apagado a cada execução)
+      banco:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: shopbike
+          POSTGRES_PASSWORD: shopbike
+          POSTGRES_DB: shopbike_teste
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shopbike -d shopbike_teste"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      TEST_DATABASE_URL: postgres://shopbike:shopbike@localhost:5432/shopbike_teste
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+      - name: Lint
+        run: npm run lint
+      - name: Tipos
+        run: npm run typecheck
+      - name: Testes de unidade
+        run: npm test
+      - name: Testes de integração (PostgreSQL)
+        run: npm run test:integracao
+      - name: Build
+        run: npm run build
+
+  imagem:
+    name: Imagem Docker de produção
+    needs: verificar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Montar a imagem (sem publicar)
+        run: docker build -t shopbike:ci .
+      - name: Subir a imagem com um banco e conferir /api/saude
+        run: |
+          docker network create sbci
+          docker run -d --name banco --network sbci -e POSTGRES_USER=shopbike -e POSTGRES_PASSWORD=shopbike -e POSTGRES_DB=shopbike postgres:16-alpine
+          docker run -d --name app --network sbci -p 3000:3000 \
+            -e DATABASE_URL=postgres://shopbike:shopbike@banco:5432/shopbike \
+            -e TOTP_CHAVE="$(openssl rand -base64 32)" \
+            shopbike:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/saude; then echo; exit 0; fi
+            sleep 2
+          done
+          echo "A imagem não ficou saudável:"; docker logs app; exit 1
