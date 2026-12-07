@@ -1,0 +1,79 @@
+# Roteiro de desenvolvimento
+
+Do protótipo aprovado até desligar a Climba, em passos pequenos. Cada passo segue o mesmo ciclo:
+
+1. **Faz:** código + testes automáticos.
+2. **Testa na prática:** a imagem Docker de produção roda localmente e o fluxo é exercitado de ponta a ponta (navegador de verdade).
+3. **Coloca no ar:** envio ao GitHub → deploy automático na homologação → conferência em `/api/saude` e nas telas.
+4. **Aprovação:** o Mateus confere na homologação e libera o próximo passo.
+
+Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendências que travam").
+
+## Etapa 1 · Base (ESPECIFICACAO §11, item 1)
+
+| # | Passo | Pronto quando | Status |
+|---|---|---|---|
+| 1 | **Container e homologação no ar** | Imagem de produção (`Dockerfile`), `/api/saude`, senha na homologação, volume da vitrine, deploy no Easypanel | ✅ testado localmente · aguardando deploy |
+| 2 | **Banco de dados** | Postgres no Easypanel, Drizzle com migrações rodando no deploy, `/api/saude` checa o banco | 🔜 |
+| 3 | **Login real do painel** | Usuários no banco, senha Argon2id, sessão em cookie seguro, sair, trocar senha; primeiro administrador criado por variável de ambiente | |
+| 4 | **2FA obrigatório** | TOTP (app autenticador) para todo usuário do painel, com códigos de recuperação | |
+| 5 | **Perfis, permissões e auditoria** | As telas respeitam o perfil; ações sensíveis gravam quem, quando e o quê; `/admin/usuarios` e `/admin/auditoria` com dados reais | |
+| 6 | **CI e testes** | GitHub Actions roda lint, tipos, testes (Vitest) e build a cada envio; regras de parcelamento e nota de risco com testes | |
+| 7 | **Monitoramento e backup** | Logs estruturados, erros no Sentry, Uptime Kuma fora da VPS com alerta no WhatsApp da NX, backup diário do banco com restauração testada | |
+
+**Ao fim da Etapa 1:** o painel tem login de verdade e pode ir para um domínio público com segurança.
+
+## Etapa 2 · Catálogo, preços e ERP (§5.1, §5.2, §5.3)
+
+| # | Passo | Status |
+|---|---|---|
+| 8 | Tabelas de produto, variação, categoria, marca, etiqueta; telas do Catálogo lendo e gravando no banco | |
+| 9 | Fotos: envio para o R2, variantes WebP/AVIF, ordem e texto alternativo | |
+| 10 | Preços, promoção em massa e regras de parcelamento no banco | |
+| 11 | API compatível com a Climba V1 para a Bruning + log de integração e reprocessamento | ⏳ documentação da API V1 e log real da Climba |
+| 12 | Importação da planilha de produtos da Climba (7.395 itens) | ⏳ exportação da Climba |
+
+## Etapa 3 · Loja e busca (§5.4, §5.5, §5.21)
+
+| # | Passo | Status |
+|---|---|---|
+| 13 | Vitrine (editor visual) no Postgres e imagens no R2, no lugar do arquivo JSON | |
+| 14 | Categoria e produto lendo o catálogo real; SEO (sitemap, dados estruturados) | |
+| 15 | Meilisearch: busca instantânea, sinônimos, termos fixados, log de pesquisas | |
+
+## Etapa 4 · Carrinho, checkout e pagamentos (§5.6, §5.7)
+
+| # | Passo | Status |
+|---|---|---|
+| 16 | Carrinho persistente, frete por CEP, cupom; pedido e reserva de estoque | |
+| 17 | Cartão pela e.Rede com 3DS (porta do `rede.js` do `sbplace`), no sandbox | ⏳ PV e token de sandbox da Rede |
+| 18 | Pix com QR dinâmico e baixa automática | ⏳ provedor do Pix |
+| 19 | 2 cartões e Pix + cartão, com estorno automático se uma parte falhar | |
+
+## Etapa 5 · Antifraude (§5.8)
+
+| # | Passo | Status |
+|---|---|---|
+| 20 | Nota de risco no checkout (regras em tabela), vínculos, lista de bloqueio | |
+| 21 | Fila de revisão real, captura/cancelamento na Rede, documento com selfie | ⏳ relato do último golpe para a regra específica |
+
+## Etapas 6 a 9 · Operação, marketing, API e virada
+
+| # | Passo | Status |
+|---|---|---|
+| 22 | Pedidos, expedição, NF da Bruning, etiquetas e rastreio (Correios) | ⏳ credenciais dos Correios |
+| 23 | Trocas e devoluções, clientes e área do cliente | |
+| 24 | Notificações WhatsApp (NX) e e-mail, recuperação de carrinho e Pix | ⏳ templates aprovados na Meta |
+| 25 | Link de pagamento do vendedor, cupons, promoções, leads, avaliações | |
+| 26 | API para a IA (n8n) e para o CRM NX; relatórios lendo o banco; GA4, Meta Pixel e CAPI | |
+| 27 | Migração da Climba, redirecionamentos 301, testes com a equipe, treinamento e virada | ⏳ exportações da Climba, DNS |
+
+## Pendências que travam passos (pedir já, em paralelo)
+
+- **Easypanel:** VPS da ShopBike com Easypanel instalado e acesso para a NX (trava o deploy do Passo 1).
+- **DNS** de `shopbike.com.br`: quem administra (para `homolog.` e, na virada, o domínio principal).
+- **Bruning:** documentação da API V1 da Climba, endpoints usados, se aceitam trocar URL e token (Passo 11).
+- **Rede:** PV e token de sandbox e produção, 3DS habilitado, teste de 13x a 21x (Passo 17).
+- **Pix:** provedor que devolve o CPF de quem pagou (Passo 18).
+- **Correios:** contrato, cartão de postagem e credenciais da API (Passo 22).
+- **Climba:** exportação completa (produtos, clientes, pedidos, URLs) e prazo de aviso do contrato (Passos 12 e 27).

@@ -144,3 +144,10 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Decisão:** a expedição imprime e baixa etiquetas em PDF de 10 × 15 cm (padrão de impressora térmica), uma página por pedido, em `/admin/expedicao/etiquetas?pedidos=…`. Gerado no servidor com `pdf-lib` (MIT, JavaScript puro, sem binário nativo).
 - **Imprimir direto:** o PDF é carregado num quadro escondido e a janela de impressão do navegador abre na hora, sem abrir aba. O navegador sempre mostra essa janela; imprimir sem nenhuma janela exige um programa instalado no computador da expedição (ex.: QZ Tray) ou o Chrome em modo quiosque com `--kiosk-printing`. **[A CONFIRMAR]** com a loja qual impressora usam.
 - **Etapa 1:** para Correios e transportadoras, usar o PDF oficial da pré-postagem (com código de barras); a etiqueta própria fica para a Entrega ShopBike. Retirada na loja não tem etiqueta.
+
+## 07/12/2026 · Etapa 1, Passo 1: container e homologação
+
+- **Decisão:** protótipo aprovado pela loja (cores, logos e telas). O desenvolvimento segue em passos curtos (`docs/ROTEIRO.md`): faz, testa na prática com a imagem de produção e coloca na homologação.
+- **Imagem:** `Dockerfile` na raiz com Next.js `output: "standalone"`, Node 22 (Debian slim), usuário sem privilégio, `HEALTHCHECK` em `/api/saude` e volume em `/app/data` para a vitrine (até ela ir para o Postgres). Passo a passo do Easypanel em `docs/DEPLOY.md`.
+- **Homologação protegida (§9):** `src/proxy.ts` pede usuário e senha em todo o site quando `HOMOLOG_SENHA` está definida. Ficam fora da senha só `/api/saude`, os arquivos do build e imagens/fontes estáticas (o otimizador de imagem busca o arquivo sem repassar a senha; com senha, a logo quebrava).
+- **Regra:** sem `HOMOLOG_SENHA` o painel fica aberto, porque o login ainda é simulado. **Nada vai para domínio público sem senha antes do Passo 3 (login real).**
