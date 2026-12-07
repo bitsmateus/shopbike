@@ -71,10 +71,11 @@ describe.skipIf(!comMeili)("busca com o Meilisearch", () => {
     const r = await buscar(`quasimdo ${k}`);
     expect(r.motor).toBe("meilisearch");
     expect(r.cards.map((c) => c.id)).toEqual([p.id]);
-    expect(await ids(`eletrica quasimodo ${k}`)).toEqual([p.id]);
+    // o Meilisearch tira palavras do fim quando faltam resultados: outros produtos podem vir, mas abaixo
+    expect((await ids(`eletrica quasimodo ${k}`))[0]).toBe(p.id);
     expect(await ids(`gravelzona ${k}`)).toContain(p.id);
     expect(await ids(p.codigo)).toEqual([p.id]);
-    expect(await ids(`aro 29 quasimodo ${k}`)).toEqual([p.id]);
+    expect((await ids(`aro 29 quasimodo ${k}`))[0]).toBe(p.id);
   });
 
   it("produto inativado sai do índice; com estoque vem antes de esgotado", async () => {
