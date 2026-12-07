@@ -84,6 +84,8 @@ async function criar(u: UsuarioSessao, extra: Partial<ProdutoEntrada> = {}) {
 // primeiro do arquivo: a carga de exemplo só roda com o catálogo vazio
 describe("catálogo de exemplo", () => {
   it("carrega os 18 produtos do protótipo uma vez só, com códigos e SKUs únicos", async () => {
+    // o exemplo só carrega com o catálogo vazio (outros arquivos de teste rodam antes e criam produtos)
+    await db().delete(schema.produto);
     const u = await editor();
     const r = await carregarCatalogoExemplo(u, ctx);
     expect(r).toMatchObject({ ok: true, produtos: 18 });

@@ -210,6 +210,8 @@ export const categoria = pgTable(
     descricao: text("descricao"),
     seoTitulo: text("seo_titulo"),
     seoDescricao: text("seo_descricao"),
+    /** imagem da categoria (vitrine "categorias com imagem") */
+    imagemId: uuid("imagem_id").references((): AnyPgColumn => midia.id, { onDelete: "set null" }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("categoria_pai").on(t.paiId)],
@@ -327,3 +329,44 @@ export const slugAntigoCategoria = pgTable("slug_antigo_categoria", {
     .references(() => categoria.id, { onDelete: "cascade" }),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ===================================================================== mídia (Etapa 2, Passo 9) */
+
+/**
+ * Imagem enviada pelo painel. Os arquivos ficam no armazenamento (src/modules/midia): a pasta do
+ * servidor por enquanto, o R2 depois. A pasta tem o id da mídia e uma versão por largura e formato
+ * (480.webp, 480.avif…), mais o original sem metadados (para gerar tamanhos novos no futuro).
+ */
+export const midia = pgTable("midia", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** larguras geradas, em ordem crescente */
+  larguras: jsonb("larguras").$type<number[]>().notNull(),
+  largura: integer("largura").notNull(),
+  altura: integer("altura").notNull(),
+  /** formato do original (jpeg, png, webp, avif) */
+  formato: text("formato").notNull(),
+  bytesOriginal: integer("bytes_original").notNull(),
+  nomeOriginal: text("nome_original").notNull().default(""),
+  criadoPor: uuid("criado_por").references(() => usuario.id, { onDelete: "set null" }),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Fotos do produto, em ordem (a primeira é a capa). Cor vazia = vale para todas as cores. */
+export const produtoFoto = pgTable(
+  "produto_foto",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    produtoId: uuid("produto_id")
+      .notNull()
+      .references(() => produto.id, { onDelete: "cascade" }),
+    midiaId: uuid("midia_id")
+      .notNull()
+      .references(() => midia.id, { onDelete: "restrict" }),
+    ordem: integer("ordem").notNull().default(0),
+    /** texto alternativo (acessibilidade e SEO) */
+    alt: text("alt").notNull().default(""),
+    cor: text("cor").notNull().default(""),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("produto_foto_produto").on(t.produtoId, t.ordem), index("produto_foto_midia").on(t.midiaId)],
+);

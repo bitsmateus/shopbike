@@ -24,8 +24,10 @@ import { parcelasPermitidas, precoAVista } from "@/modules/precos/parcelamento";
 import { Icon, type IconName } from "@/ui/icons";
 import { Interruptor, useAviso } from "@/ui/painel/controles";
 import { Botao, CampoPainel, Card, Chip, SelectPainel } from "@/ui/painel/ui";
+import type { FotoProduto } from "@/modules/catalogo/repositorio";
+import { FotosProduto } from "./fotos";
 
-type Meta = { codigoErp: string | null; reservado: Record<string, number>; statusSalvo: string; slugSalvo: string } | null;
+type Meta = { id: string; codigoErp: string | null; reservado: Record<string, number>; statusSalvo: string; slugSalvo: string; fotos: FotoProduto[] } | null;
 type Props = {
   inicial: ProdutoEntrada;
   meta: Meta;
@@ -80,6 +82,7 @@ export function EditorProduto({ inicial, meta, categorias, marcas, historico }: 
   const [erros, setErros] = useState<Record<string, string>>({});
   const [slugManual, setSlugManual] = useState(!novo);
   const [secaoAtiva, setSecaoAtiva] = useState("dados");
+  const [qtdFotos, setQtdFotos] = useState(meta?.fotos.length ?? 0);
 
   // depois de salvar, o servidor manda o produto gravado: o formulário passa a refletir o banco
   const [base, setBase] = useState(inicial);
@@ -123,7 +126,7 @@ export function EditorProduto({ inicial, meta, categorias, marcas, historico }: 
   const preco = centavosDeTexto(t.preco);
   const precoDe = centavosDeTexto(t.precoDe);
   const limite = inteiro(t.parcelas);
-  const qualidade = dadosDoCadastro({ fotos: 0, videoUrl: f.videoUrl || null, descricao: f.descricao, ficha: f.ficha, seoDescricao: f.seoDescricao });
+  const qualidade = dadosDoCadastro({ fotos: qtdFotos, videoUrl: f.videoUrl || null, descricao: f.descricao, ficha: f.ficha, seoDescricao: f.seoDescricao });
   const checklist = checklistCadastro(qualidade);
   const nota = notaCadastro(qualidade);
   const falta = problemasParaPublicar({ ...f, precoCentavos: preco ?? 0 });
@@ -295,12 +298,14 @@ export function EditorProduto({ inicial, meta, categorias, marcas, historico }: 
 
           <Card titulo="Fotos e vídeo">
             <div id="midia" className="scroll-mt-28">
-              <div className="grid place-items-center rounded-2xl border-2 border-dashed border-black/15 px-4 py-8 text-center text-sm text-muted">
-                <Icon name="imagem" className="size-6" />
-                <p className="mt-2 font-semibold text-ink">O envio de fotos chega no próximo passo</p>
-                <p>Fotos vão para o armazenamento de mídia e viram WebP/AVIF em vários tamanhos.</p>
-              </div>
-              <div className="mt-3">
+              <FotosProduto
+                produtoId={meta?.id ?? null}
+                inicial={meta?.fotos ?? []}
+                cores={[...new Set(f.variacoes.map((v) => v.cor.trim()).filter(Boolean))]}
+                avisar={avisar}
+                onQuantidade={setQtdFotos}
+              />
+              <div className="mt-4">
                 <CampoPainel label="Link do vídeo (YouTube ou Vimeo)" value={f.videoUrl} onChange={(e) => muda("videoUrl", e.target.value)} placeholder="https://youtube.com/watch?v=…" erro={erro("videoUrl")} />
               </div>
             </div>

@@ -257,3 +257,19 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Catálogo de exemplo:** botão no catálogo vazio carrega os 18 produtos do protótipo para testar o painel. Recusado com `APP_AMBIENTE=producao` e quando já existe produto.
 - **Fora deste passo** (as telas não mostram mais dados falsos): perguntas frequentes, relacionados e desempenho do produto; imagem da categoria (Passo 9); edição das tabelas de tamanho (fixas no código por enquanto).
 - **Achados no teste:** a carga de exemplo falhava porque duas seminovas tinham o mesmo código ("SN"); "ativos sem estoque" e as contagens de produtos por categoria e por marca saíam erradas porque o Drizzle escreve `"id"` sem a tabela dentro de subconsulta e o Postgres ligava o nome à tabela de dentro. As duas coisas têm teste agora.
+
+## 07/12/2026 · Etapa 2, Passo 9: fotos
+
+- **Decisão (Mateus):** por enquanto as imagens ficam **no próprio servidor**, não no R2 (ainda não há conta da Cloudflare). Pasta `MIDIA_DIR` (padrão `<pasta de dados>/midia`, no volume que o backup diário já copia). Trocar para o R2 muda só `src/modules/midia/armazenamento.ts` (gravar/ler/apagar) e a base do endereço em `regras.ts` (`TODO(r2)`); as telas e o banco não mudam. A decisão 6 (R2 + Cloudflare) continua valendo para o servidor novo.
+- **Versões geradas no envio** com `sharp` (agora dependência direta): larguras 160, 480, 960 e 1600 px (nunca amplia; a maior é a da própria foto), cada uma em WebP (qualidade 80) e AVIF (55). Leva ~0,3 s por foto. Guarda também o original sem metadados, para gerar tamanhos novos no futuro; o original não é servido.
+- **Metadados retirados** (EXIF com GPS da câmera, LGPD) e a foto de celular "deitada" é endireitada pela orientação do EXIF.
+- **Conferência pelo conteúdo, não pela extensão:** aceita JPG, PNG, WebP e AVIF até 10 MB e 50 megapixels; recusa lado menor abaixo de 300 px; avisa (e aceita) lado maior abaixo de 1000 px. HEIC do iPhone não (a câmera exporta JPG ao compartilhar).
+- **Entrega:** `/api/midia/<id>/<largura>.<webp|avif>`, com cache de 1 ano (`immutable`): imagem nova sempre ganha id novo. Fica fora da senha da homologação, como as demais imagens.
+- **Tabelas** (migração `0006`): `midia` (uma linha por imagem enviada), `produto_foto` (ordem, texto alternativo, cor) e `categoria.imagem_id`. A cópia de um produto usa as mesmas imagens; a imagem só é apagada (banco e arquivos) quando nada mais aponta para ela.
+- **Foto por cor, não por variação:** a ESPECIFICACAO §5.1 fala em "fotos próprias por variação"; na prática a foto muda com a cor, não com o tamanho do quadro. Cada foto vale para "todas as cores" ou para uma cor das variações; a página do produto (Passo 14) troca as fotos ao escolher a cor.
+- **Gravam na hora**, sem esperar o "Salvar" do formulário: enviar (várias de uma vez, arrastando), ordenar (setas ou arrastar; a primeira é a capa), texto alternativo (obrigatório; começa com nome + cor) e remover. Limite de 20 fotos por produto. Tudo na auditoria e no histórico do produto. Produto novo precisa ser salvo antes de receber fotos.
+- **Qualidade do cadastro** passa a contar as fotos (mínimo 5); a lista do catálogo mostra a capa.
+- **Imagem da categoria** (bloco "categorias com imagem" da home) em Categorias e marcas.
+- **Limite de envio:** o Next aceitava só 1 MB por server action e o proxy guardava até 10 MB; agora 11 MB (`next.config.ts`). Isso também corrige o envio de imagens acima de 1 MB no editor da vitrine.
+- **Fora deste passo:** fotos em lote por ZIP casando com o código (fica com a importação, Passo 12) e vídeo por upload (segue por link do YouTube/Vimeo).
+- **Atenção no servidor novo:** com 7.400 produtos × 5 fotos, as imagens passam de dezenas de GB e o backup diário completo da pasta fica pesado. Ao mudar de servidor, as imagens vão para o R2 (fora da máquina, como já previa a decisão 6) e saem do backup diário.

@@ -72,6 +72,8 @@ export default async function ProdutoPage({ params }: Props) {
       meta={
         p
           ? {
+              id: p.id,
+              fotos: p.fotos,
               codigoErp: p.codigoErp,
               reservado: Object.fromEntries(p.variacoes.map((v) => [v.id, v.reservado])),
               statusSalvo: p.status,

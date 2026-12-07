@@ -1,15 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { cn, numero } from "@/lib/format";
 import * as acoes from "@/modules/catalogo/acoes";
 import { gerarSlug, SELOS } from "@/modules/catalogo/regras";
+import { MAX_BYTES, TIPOS_ACEITOS, urlMidia } from "@/modules/midia";
 import { Icon } from "@/ui/icons";
 import { Abas, Interruptor, useAviso } from "@/ui/painel/controles";
 import { Botao, CampoPainel, Card, Chip, SelectPainel } from "@/ui/painel/ui";
 
-type Cat = { id: string; nome: string; slug: string; paiId: string | null; ordem: number; ativo: boolean; noMenu: boolean; descricao: string | null; seoTitulo: string | null; seoDescricao: string | null; produtos: number };
+type Cat = { id: string; nome: string; slug: string; paiId: string | null; ordem: number; ativo: boolean; noMenu: boolean; descricao: string | null; seoTitulo: string | null; seoDescricao: string | null; imagemId: string | null; produtos: number };
 type Marca = { id: string; nome: string; slug: string; ativo: boolean; produtos: number };
 type Contagem = { nome: string; produtos: number }[];
 
@@ -35,6 +36,66 @@ export function Categorias({ categorias, marcas, selos, tags }: { categorias: Ca
 type Form = { id?: string; nome: string; slug: string; paiId: string | null; ativo: boolean; noMenu: boolean; descricao: string; seoTitulo: string; seoDescricao: string };
 const formDe = (c: Cat): Form => ({ id: c.id, nome: c.nome, slug: c.slug, paiId: c.paiId, ativo: c.ativo, noMenu: c.noMenu, descricao: c.descricao ?? "", seoTitulo: c.seoTitulo ?? "", seoDescricao: c.seoDescricao ?? "" });
 const formNovo = (paiId: string | null): Form => ({ nome: "", slug: "", paiId, ativo: true, noMenu: true, descricao: "", seoTitulo: "", seoDescricao: "" });
+
+/** Imagem da categoria (bloco "categorias com imagem" da home). Grava na hora. */
+function ImagemCategoria({ categoria, avisar, aoMudar }: { categoria: Cat; avisar: (t: string) => void; aoMudar: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState("");
+  const enviar = async (a: File | undefined) => {
+    if (!a) return;
+    if (a.size > MAX_BYTES) return setErro(`Imagem acima de ${MAX_BYTES / 1024 / 1024} MB.`);
+    setOcupado(true);
+    setErro("");
+    const dados = new FormData();
+    dados.set("arquivo", a);
+    try {
+      const r = await acoes.enviarImagemCategoria(categoria.id, dados);
+      if (r.ok) {
+        avisar(r.avisos[0] ?? "Imagem da categoria salva");
+        aoMudar();
+      } else setErro(r.erro);
+    } catch {
+      setErro("Falha no envio (conexão ou arquivo grande demais).");
+    }
+    setOcupado(false);
+  };
+  const remover = async () => {
+    if (!window.confirm("Tirar a imagem desta categoria?")) return;
+    setOcupado(true);
+    const r = await acoes.removerImagemCategoria(categoria.id);
+    setOcupado(false);
+    if (r.ok) {
+      avisar("Imagem removida");
+      aoMudar();
+    } else setErro(r.erro);
+  };
+  return (
+    <div>
+      <span className="mb-1.5 block text-sm font-medium text-ink-2">Imagem (vitrine da home)</span>
+      <div className="flex items-center gap-3">
+        <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-snow ring-1 ring-black/5">
+          {categoria.imagemId ? (
+            // eslint-disable-next-line @next/next/no-img-element -- versão já gerada no envio
+            <img src={urlMidia(categoria.imagemId, 160)} alt={`Imagem da categoria ${categoria.nome}`} className="size-full object-cover" />
+          ) : (
+            <Icon name="imagem" className="size-5 text-faint" />
+          )}
+        </span>
+        <Botao tom="ghost" tamanho="card" onClick={() => input.current?.click()} disabled={ocupado}>
+          {ocupado ? "Enviando…" : categoria.imagemId ? "Trocar" : "Enviar imagem"}
+        </Botao>
+        {categoria.imagemId && (
+          <Botao tom="ghost" tamanho="card" className="text-danger" onClick={remover} disabled={ocupado}>
+            Remover
+          </Botao>
+        )}
+        <input ref={input} type="file" accept={TIPOS_ACEITOS} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { enviar(e.target.files?.[0]); e.target.value = ""; }} />
+      </div>
+      {erro && <p role="alert" className="mt-1 text-xs font-medium text-danger">{erro}</p>}
+    </div>
+  );
+}
 
 function Arvore({ categorias }: { categorias: Cat[] }) {
   const router = useRouter();
@@ -238,7 +299,7 @@ function Arvore({ categorias }: { categorias: Cat[] }) {
             <div className="flex items-center justify-between text-sm">
               Mostrar no menu da loja <Interruptor ligado={form.noMenu} onChange={(noMenu) => muda({ noMenu })} rotulo="Mostrar no menu" />
             </div>
-            {/* TODO(passo-9): imagem da categoria (usada na home) chega com o envio de fotos */}
+            {form.id && atual && <ImagemCategoria categoria={atual} avisar={avisar} aoMudar={() => router.refresh()} />}
             {erro && (
               <p role="alert" className="rounded-xl bg-danger-50 px-3 py-2 text-sm font-medium text-danger">
                 {erro}

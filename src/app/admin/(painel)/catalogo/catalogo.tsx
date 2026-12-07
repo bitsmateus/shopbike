@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { cn, numero, reais } from "@/lib/format";
 import * as acoes from "@/modules/catalogo/acoes";
 import { ROTULO_STATUS, type Status } from "@/modules/catalogo/regras";
+import { urlMidia } from "@/modules/midia";
 import { Icon } from "@/ui/icons";
 import { useAviso } from "@/ui/painel/controles";
 import { BarraLote, Botao, Card, Chip, plural } from "@/ui/painel/ui";
@@ -22,6 +23,8 @@ export type ItemLista = {
   variacoes: number;
   estoque: number;
   cor: string | null;
+  /** mídia da primeira foto (capa) */
+  capa: string | null;
   nota: number;
   problemas: string[];
   atualizadoEm: string;
@@ -238,8 +241,13 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
                       </td>
                       <td>
                         <Link href={`/admin/catalogo/${p.id}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-3">
-                          <span className="relative grid size-10 shrink-0 place-items-center rounded-lg bg-snow" aria-hidden>
-                            <Icon name="imagem" className="size-5 text-faint" />
+                          <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-snow" aria-hidden>
+                            {p.capa ? (
+                              // eslint-disable-next-line @next/next/no-img-element -- miniatura já gerada no envio (160 px)
+                              <img src={urlMidia(p.capa, 160)} alt="" className="size-full object-contain" loading="lazy" />
+                            ) : (
+                              <Icon name="imagem" className="size-5 text-faint" />
+                            )}
                             {p.cor && <span className="absolute right-1 bottom-1 size-2.5 rounded-full ring-2 ring-white" style={{ background: p.cor }} />}
                           </span>
                           <span>

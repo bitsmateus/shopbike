@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { exigirUsuarioAcao } from "@/modules/auth";
 import { carregarCatalogoExemplo } from "./exemplo";
+import * as fotos from "./fotos";
 import * as repo from "./repositorio";
 
 async function contexto() {
@@ -91,6 +92,54 @@ export async function carregarExemplo() {
   const u = await quem();
   const r = await carregarCatalogoExemplo(u, await contexto());
   revalidatePath("/admin/catalogo");
+  revalidatePath("/admin/categorias");
+  return r;
+}
+
+/* ---------------------------------------------------------------- fotos (Passo 9) */
+
+/** Arquivo do formulário → bytes. O tamanho e o formato reais são conferidos depois, ao ler a imagem. */
+async function arquivoDo(dados: FormData) {
+  const a = dados.get("arquivo");
+  if (!(a instanceof File) || !a.size) return null;
+  return { dados: Buffer.from(await a.arrayBuffer()), nome: a.name || "imagem" };
+}
+
+export async function enviarFotoProduto(produtoId: string, dados: FormData) {
+  const u = await quem();
+  const arquivo = await arquivoDo(dados);
+  if (!arquivo) return { ok: false as const, erro: "Nenhum arquivo enviado." };
+  const r = await fotos.adicionarFoto(Id.parse(produtoId), arquivo, String(dados.get("cor") ?? ""), u, await contexto());
+  revalidatePath("/admin/catalogo");
+  return r;
+}
+
+export async function salvarFotos(produtoId: string, lista: unknown) {
+  const u = await quem();
+  const r = await fotos.salvarFotos(Id.parse(produtoId), lista, u, await contexto());
+  revalidatePath("/admin/catalogo");
+  return r;
+}
+
+export async function removerFoto(produtoId: string, fotoId: string) {
+  const u = await quem();
+  const r = await fotos.removerFoto(Id.parse(produtoId), Id.parse(fotoId), u, await contexto());
+  revalidatePath("/admin/catalogo");
+  return r;
+}
+
+export async function enviarImagemCategoria(categoriaId: string, dados: FormData) {
+  const u = await quem();
+  const arquivo = await arquivoDo(dados);
+  if (!arquivo) return { ok: false as const, erro: "Nenhum arquivo enviado." };
+  const r = await fotos.definirImagemCategoria(Id.parse(categoriaId), arquivo, u, await contexto());
+  revalidatePath("/admin/categorias");
+  return r;
+}
+
+export async function removerImagemCategoria(categoriaId: string) {
+  const u = await quem();
+  const r = await fotos.definirImagemCategoria(Id.parse(categoriaId), null, u, await contexto());
   revalidatePath("/admin/categorias");
   return r;
 }

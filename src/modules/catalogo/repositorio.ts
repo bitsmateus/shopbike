@@ -7,11 +7,12 @@ import "server-only";
 import { and, asc, count, desc, eq, ilike, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { banco, schema } from "@/db";
 import { registrar } from "@/modules/auditoria";
+import { apagarSoltas } from "@/modules/midia/servidor";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import { dadosDoCadastro, notaCadastro, LIMITE_CADASTRO_FRACO } from "./qualidade";
 import { errosPorCampo, gerarSlug, normalizarEntrada, ProdutoEntrada, problemasParaPublicar, ROTULO_STATUS } from "./regras";
 
-const { produto, variacao, marca, categoria, produtoCategoria, slugAntigoProduto, slugAntigoCategoria } = schema;
+const { produto, variacao, marca, categoria, produtoCategoria, slugAntigoProduto, slugAntigoCategoria, produtoFoto, midia } = schema;
 
 /*
  * Coluna da consulta de fora citada dentro de subconsulta. Com uma tabela só no FROM, o Drizzle escreve "id"
@@ -78,6 +79,8 @@ export async function listarProdutos(f: FiltroProdutos = {}) {
       variacoes: sql<number>`(select count(*)::int from ${variacao} v where v.produto_id = ${ID_PRODUTO})`,
       estoque: sql<number>`(select coalesce(sum(v.estoque - v.reservado), 0)::int from ${variacao} v where v.produto_id = ${ID_PRODUTO} and v.ativo)`,
       cor: sql<string | null>`(select v.cor_hex from ${variacao} v where v.produto_id = ${ID_PRODUTO} and v.cor_hex is not null order by v.ordem limit 1)`,
+      fotos: sql<number>`(select count(*)::int from ${produtoFoto} f where f.produto_id = ${ID_PRODUTO})`,
+      capa: sql<string | null>`(select f.midia_id from ${produtoFoto} f where f.produto_id = ${ID_PRODUTO} order by f.ordem limit 1)`,
     })
     .from(produto)
     .leftJoin(marca, eq(marca.id, produto.marcaId))
@@ -87,10 +90,10 @@ export async function listarProdutos(f: FiltroProdutos = {}) {
     .offset((pagina - 1) * porPagina);
 
   const itens = linhas.map((l) => {
-    const dados = dadosDoCadastro({ fotos: 0, videoUrl: l.videoUrl, descricao: l.descricao, ficha: l.ficha, seoDescricao: l.seoDescricao });
+    const dados = dadosDoCadastro({ fotos: l.fotos, videoUrl: l.videoUrl, descricao: l.descricao, ficha: l.ficha, seoDescricao: l.seoDescricao });
     return {
       id: l.id, nome: l.nome, slug: l.slug, codigo: l.codigo, status: l.status, precoCentavos: l.precoCentavos, precoDeCentavos: l.precoDeCentavos, marca: l.marca, atualizadoEm: l.atualizadoEm,
-      categoria: l.categoria, variacoes: l.variacoes, estoque: l.estoque, cor: l.cor, nota: l.notaCadastro, problemas: problemasDoCadastro(dados),
+      categoria: l.categoria, variacoes: l.variacoes, estoque: l.estoque, cor: l.cor, capa: l.capa, nota: l.notaCadastro, problemas: problemasDoCadastro(dados),
     };
   });
   const [{ total }] = await db().select({ total: count() }).from(produto).leftJoin(marca, eq(marca.id, produto.marcaId)).where(onde);
@@ -118,14 +121,36 @@ export async function resumoCatalogo() {
 export async function obterProduto(id: string) {
   const [p] = await db().select().from(produto).where(eq(produto.id, id)).limit(1);
   if (!p) return null;
-  const [cats, vars] = await Promise.all([
+  const [cats, vars, fotos] = await Promise.all([
     db().select({ id: produtoCategoria.categoriaId, principal: produtoCategoria.principal }).from(produtoCategoria).where(eq(produtoCategoria.produtoId, id)),
     db().select().from(variacao).where(eq(variacao.produtoId, id)).orderBy(asc(variacao.ordem), asc(variacao.sku)),
+    listarFotos(id),
   ]);
-  return { ...p, categorias: cats.sort((a, b) => Number(b.principal) - Number(a.principal)), variacoes: vars };
+  return { ...p, categorias: cats.sort((a, b) => Number(b.principal) - Number(a.principal)), variacoes: vars, fotos };
 }
 
 export type ProdutoCompleto = NonNullable<Awaited<ReturnType<typeof obterProduto>>>;
+
+/** Fotos do produto em ordem (a primeira é a capa), com os dados da imagem. */
+export async function listarFotos(produtoId: string) {
+  return db()
+    .select({ id: produtoFoto.id, midiaId: produtoFoto.midiaId, ordem: produtoFoto.ordem, alt: produtoFoto.alt, cor: produtoFoto.cor, larguras: midia.larguras, largura: midia.largura, altura: midia.altura })
+    .from(produtoFoto)
+    .innerJoin(midia, eq(midia.id, produtoFoto.midiaId))
+    .where(eq(produtoFoto.produtoId, produtoId))
+    .orderBy(asc(produtoFoto.ordem), asc(produtoFoto.criadoEm));
+}
+
+export type FotoProduto = Awaited<ReturnType<typeof listarFotos>>[number];
+
+/** Recalcula a nota do cadastro (depois de mexer nas fotos, que não passam pelo salvar do formulário). */
+export async function recalcularNota(produtoId: string) {
+  const [p] = await db().select().from(produto).where(eq(produto.id, produtoId)).limit(1);
+  if (!p) return;
+  const [{ fotos }] = await db().select({ fotos: count() }).from(produtoFoto).where(eq(produtoFoto.produtoId, produtoId));
+  const nota = notaCadastro(dadosDoCadastro({ fotos, videoUrl: p.videoUrl, descricao: p.descricao, ficha: p.ficha, seoDescricao: p.seoDescricao }));
+  await db().update(produto).set({ notaCadastro: nota }).where(eq(produto.id, produtoId));
+}
 
 export async function historicoDoProduto(id: string) {
   return db()
@@ -197,7 +222,7 @@ export async function salvarProduto(bruto: unknown, u: Quem, ctx: Contexto): Pro
     selos: e.selos,
     tags: e.tags,
     seminova: e.seminova,
-    notaCadastro: notaCadastro(dadosDoCadastro({ fotos: 0, videoUrl: e.videoUrl || null, descricao: e.descricao, ficha: e.ficha, seoDescricao: e.seoDescricao })), // TODO(passo-9): contar as fotos
+    notaCadastro: notaCadastro(dadosDoCadastro({ fotos: antes?.fotos.length ?? 0, videoUrl: e.videoUrl || null, descricao: e.descricao, ficha: e.ficha, seoDescricao: e.seoDescricao })),
     atualizadoEm: new Date(),
   };
 
@@ -302,7 +327,13 @@ export async function duplicarProduto(id: string, u: Quem, ctx: Contexto) {
     u,
     ctx,
   );
-  return r.ok ? { ok: true as const, id: r.id } : { ok: false as const, erro: Object.values(r.erros)[0] };
+  if (!r.ok) return { ok: false as const, erro: Object.values(r.erros)[0] };
+  // a cópia usa as mesmas imagens (a mídia só é apagada quando nenhum produto usa mais)
+  if (p.fotos.length) {
+    await db().insert(produtoFoto).values(p.fotos.map((f) => ({ produtoId: r.id, midiaId: f.midiaId, ordem: f.ordem, alt: f.alt, cor: f.cor })));
+    await recalcularNota(r.id);
+  }
+  return { ok: true as const, id: r.id };
 }
 
 /** Produto do banco no formato do formulário. */
@@ -373,6 +404,7 @@ export async function listarCategorias() {
       descricao: categoria.descricao,
       seoTitulo: categoria.seoTitulo,
       seoDescricao: categoria.seoDescricao,
+      imagemId: categoria.imagemId,
       produtos: sql<number>`(select count(*)::int from ${produtoCategoria} pc where pc.categoria_id = ${ID_CATEGORIA})`,
     })
     .from(categoria)
@@ -432,6 +464,7 @@ export async function excluirCategoria(id: string, u: Quem, ctx: Contexto): Prom
   const [{ produtos }] = await db().select({ produtos: count() }).from(produtoCategoria).where(eq(produtoCategoria.categoriaId, id));
   if (produtos) return { ok: false, erro: `Há ${produtos} produto(s) nesta categoria. Mova-os antes.` };
   await db().delete(categoria).where(eq(categoria.id, id));
+  if (c.imagemId) await apagarSoltas([c.imagemId]);
   await auditar(u, ctx, "categoria.excluida", `Excluiu a categoria ${c.nome}`, c.nome, { categoriaId: id });
   return { ok: true };
 }

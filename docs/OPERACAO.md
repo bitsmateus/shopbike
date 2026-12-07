@@ -7,7 +7,7 @@ Rotina da ShopBike no ar. Vale para o computador local e para o servidor (mesmo 
 O serviço `backup` do `docker-compose.yml` faz, todo dia às `BACKUP_HORA` (padrão **03:00**, horário de Brasília):
 
 1. Cópia do banco (`banco-AAAAMMDD-HHMMSS.dump`, formato do `pg_dump`).
-2. Cópia dos arquivos da vitrine (`dados-AAAAMMDD-HHMMSS.tar.gz`).
+2. Cópia dos arquivos da vitrine e das fotos do catálogo (`dados-AAAAMMDD-HHMMSS.tar.gz`; as fotos ficam em `midia/` dentro dela).
 3. Impressão digital dos dois (`backup-….sha256`), para detectar arquivo corrompido.
 4. **Conferência:** restaura o banco num banco temporário e compara tabelas e migrações com o banco no momento do backup. Backup que não restaura não vale.
 5. Guarda `BACKUP_DIAS` dias (padrão **14**) e apaga os mais antigos.
