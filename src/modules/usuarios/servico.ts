@@ -29,7 +29,7 @@ const acao = (admin: UsuarioSessao, ctx: Contexto, acao: string, descricao: stri
 /* ---------------------------------------------------------------- leitura */
 
 export async function listarUsuarios() {
-  const conviteAberto = sql<boolean>`exists (select 1 from ${schema.redefinicaoSenha} r where r.usuario_id = ${schema.usuario.id} and r.tipo = 'convite' and r.usado_em is null and r.expira_em > now())`;
+  const conviteAberto = sql<boolean>`exists (select 1 from ${schema.redefinicaoSenha} r where r.usuario_id = ${sql.raw('"usuario"."id"')} and r.tipo = 'convite' and r.usado_em is null and r.expira_em > now())`;
   return db()
     .select({
       id: schema.usuario.id,
@@ -55,7 +55,7 @@ export async function listarPerfis() {
       permissoes: schema.perfil.permissoes,
       descontoMax: schema.perfil.descontoMax,
       sistema: schema.perfil.sistema,
-      usuarios: sql<number>`(select count(*)::int from ${schema.usuario} u where u.perfil = ${schema.perfil.nome} and u.ativo)`,
+      usuarios: sql<number>`(select count(*)::int from ${schema.usuario} u where u.perfil = ${sql.raw('"perfil"."nome"')} and u.ativo)`,
     })
     .from(schema.perfil);
   return linhas.sort((a, b) => (a.nome === ordem ? -1 : b.nome === ordem ? 1 : a.nome.localeCompare(b.nome, "pt-BR")));

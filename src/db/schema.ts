@@ -7,7 +7,7 @@
  * datas com fuso (timestamptz).
  */
 import { sql } from "drizzle-orm";
-import { boolean, check, type AnyPgColumn, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, type AnyPgColumn, index, integer, jsonb, pgSequence, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** Parâmetros da loja (dados da loja, parcelas, faixas do antifraude…), chave → valor. */
 export const configuracao = pgTable("configuracao", {
@@ -473,4 +473,248 @@ export const buscaLog = pgTable(
     quando: timestamp("quando", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("busca_log_quando").on(t.quando), index("busca_log_termo").on(t.termo)],
+);
+
+/* ===================================================================== carrinho, frete, cupom e pedido (Etapa 4, Passo 16) */
+
+/**
+ * Carrinho no servidor (logado ou não): o navegador guarda só o id num cookie httpOnly.
+ * Não reserva estoque; a reserva nasce com o pedido. Sem dado pessoal.
+ */
+export const carrinho = pgTable(
+  "carrinho",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cupomCodigo: text("cupom_codigo"),
+    /** só os 8 dígitos, para recalcular o frete */
+    cep: text("cep"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("carrinho_atualizado").on(t.atualizadoEm)],
+);
+
+export const carrinhoItem = pgTable(
+  "carrinho_item",
+  {
+    carrinhoId: uuid("carrinho_id")
+      .notNull()
+      .references(() => carrinho.id, { onDelete: "cascade" }),
+    variacaoId: uuid("variacao_id")
+      .notNull()
+      .references(() => variacao.id, { onDelete: "cascade" }),
+    qtd: integer("qtd").notNull(),
+    adicionadoEm: timestamp("adicionado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.carrinhoId, t.variacaoId] }), check("carrinho_item_qtd", sql`${t.qtd} between 1 and 99`)],
+);
+
+/** Formas de entrega: retirada na loja ou tabela própria por faixa de CEP (Correios por API no Passo 22). */
+export const freteForma = pgTable(
+  "frete_forma",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nome: text("nome").notNull(),
+    /** retirada | tabela */
+    tipo: text("tipo").notNull(),
+    /** retirada: "Pronta para retirar em 1 dia útil" */
+    prazoTexto: text("prazo_texto").notNull().default(""),
+    ativo: boolean("ativo").notNull().default(true),
+    ordem: integer("ordem").notNull().default(0),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("frete_forma_tipo", sql`${t.tipo} in ('retirada', 'tabela')`)],
+);
+
+/** Preço e prazo de uma forma para uma faixa de CEP (8 dígitos como número). A faixa mais estreita vence. */
+export const freteFaixa = pgTable(
+  "frete_faixa",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    formaId: uuid("forma_id")
+      .notNull()
+      .references(() => freteForma.id, { onDelete: "cascade" }),
+    nome: text("nome").notNull().default(""),
+    cepInicio: integer("cep_inicio").notNull(),
+    cepFim: integer("cep_fim").notNull(),
+    valorCentavos: integer("valor_centavos").notNull(),
+    pesoIncluidoGramas: integer("peso_incluido_gramas").notNull().default(0),
+    adicionalPorKgCentavos: integer("adicional_por_kg_centavos").notNull().default(0),
+    prazoDias: integer("prazo_dias").notNull(),
+  },
+  (t) => [
+    index("frete_faixa_forma").on(t.formaId),
+    check("frete_faixa_cep", sql`${t.cepInicio} between 1000000 and 99999999 and ${t.cepFim} between ${t.cepInicio} and 99999999`),
+    check("frete_faixa_valores", sql`${t.valorCentavos} >= 0 and ${t.pesoIncluidoGramas} >= 0 and ${t.adicionalPorKgCentavos} >= 0 and ${t.prazoDias} between 0 and 90`),
+  ],
+);
+
+/** Frete grátis automático numa forma: por região (faixa de CEP), valor mínimo e/ou só com bicicleta. */
+export const freteGratis = pgTable(
+  "frete_gratis",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nome: text("nome").notNull(),
+    formaId: uuid("forma_id")
+      .notNull()
+      .references(() => freteForma.id, { onDelete: "cascade" }),
+    cepInicio: integer("cep_inicio"),
+    cepFim: integer("cep_fim"),
+    minimoCentavos: integer("minimo_centavos").notNull().default(0),
+    somenteBicicletas: boolean("somente_bicicletas").notNull().default(false),
+    ativo: boolean("ativo").notNull().default(true),
+  },
+  (t) => [check("frete_gratis_cep", sql`(${t.cepInicio} is null and ${t.cepFim} is null) or (${t.cepInicio} is not null and ${t.cepFim} >= ${t.cepInicio})`), check("frete_gratis_minimo", sql`${t.minimoCentavos} >= 0`)],
+);
+
+export const cupom = pgTable(
+  "cupom",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** maiúsculas, sem espaço */
+    codigo: text("codigo").notNull().unique(),
+    descricao: text("descricao").notNull().default(""),
+    /** percentual | valor | frete_gratis */
+    tipo: text("tipo").notNull(),
+    /** % inteiro ou centavos */
+    valor: integer("valor").notNull().default(0),
+    /** todos | categoria | marca | produtos */
+    abrangencia: text("abrangencia").notNull().default("todos"),
+    alvoIds: jsonb("alvo_ids").$type<string[]>().notNull().default([]),
+    minimoCentavos: integer("minimo_centavos").notNull().default(0),
+    limiteUsos: integer("limite_usos"),
+    usosPorDocumento: integer("usos_por_documento"),
+    primeiraCompra: boolean("primeira_compra").notNull().default(false),
+    acumulaPix: boolean("acumula_pix").notNull().default(false),
+    inicio: timestamp("inicio", { withTimezone: true }),
+    fim: timestamp("fim", { withTimezone: true }),
+    ativo: boolean("ativo").notNull().default(true),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("cupom_tipo", sql`${t.tipo} in ('percentual', 'valor', 'frete_gratis')`),
+    check("cupom_abrangencia", sql`${t.abrangencia} in ('todos', 'categoria', 'marca', 'produtos')`),
+    check("cupom_valor", sql`(${t.tipo} = 'percentual' and ${t.valor} between 1 and 90) or (${t.tipo} = 'valor' and ${t.valor} > 0) or ${t.tipo} = 'frete_gratis'`),
+    check("cupom_limites", sql`${t.minimoCentavos} >= 0 and coalesce(${t.limiteUsos}, 1) > 0 and coalesce(${t.usosPorDocumento}, 1) > 0`),
+  ],
+);
+
+/**
+ * Cliente criado por trás na compra sem cadastro (CPF/CNPJ só com dígitos).
+ * A compra seguinte com o mesmo documento não sobrescreve os dados: cada pedido guarda os seus.
+ * A área do cliente (login) vem no Passo 23.
+ */
+export const cliente = pgTable("cliente", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** pf | pj */
+  tipo: text("tipo").notNull(),
+  documento: text("documento").notNull().unique(),
+  nome: text("nome").notNull(),
+  email: text("email").notNull(),
+  whatsapp: text("whatsapp").notNull(),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Números dos pedidos novos. TODO(confirmar): começar depois do último número da Climba. */
+export const pedidoNumero = pgSequence("pedido_numero", { startWith: 100001 });
+
+export type EnderecoPedido = { destinatario: string; cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string };
+export type ContatoPedido = { nome: string; documento: string; email: string; whatsapp: string };
+
+export const pedido = pgTable(
+  "pedido",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    numero: integer("numero").notNull().unique().default(sql`nextval('pedido_numero')`),
+    /** link público da tela do pedido (não dá para adivinhar) */
+    token: text("token").notNull().unique(),
+    /** site | link | ia */
+    canal: text("canal").notNull().default("site"),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id, { onDelete: "restrict" }),
+    contato: jsonb("contato").$type<ContatoPedido>().notNull(),
+    entrega: jsonb("entrega").$type<EnderecoPedido | null>(),
+    cobranca: jsonb("cobranca").$type<EnderecoPedido | null>(),
+    aceitaWhatsapp: boolean("aceita_whatsapp").notNull().default(false),
+    freteFormaId: uuid("frete_forma_id").references(() => freteForma.id, { onDelete: "set null" }),
+    freteNome: text("frete_nome").notNull(),
+    /** retirada | tabela */
+    freteTipo: text("frete_tipo").notNull(),
+    fretePrazo: text("frete_prazo").notNull().default(""),
+    freteCentavos: integer("frete_centavos").notNull(),
+    subtotalCentavos: integer("subtotal_centavos").notNull(),
+    descontoCupomCentavos: integer("desconto_cupom_centavos").notNull().default(0),
+    descontoPagamentoCentavos: integer("desconto_pagamento_centavos").notNull().default(0),
+    totalCentavos: integer("total_centavos").notNull(),
+    cupomId: uuid("cupom_id").references(() => cupom.id, { onDelete: "set null" }),
+    cupomCodigo: text("cupom_codigo"),
+    /** pix | cartao */
+    formaPagamento: text("forma_pagamento").notNull(),
+    parcelas: integer("parcelas").notNull().default(1),
+    status: text("status").notNull().default("aguardando_pagamento"),
+    /** sem pagamento até aqui: cancela e devolve a reserva */
+    expiraEm: timestamp("expira_em", { withTimezone: true }),
+    pagoEm: timestamp("pago_em", { withTimezone: true }),
+    /** para o antifraude (Passo 20); não vai para log */
+    ip: text("ip"),
+    navegador: text("navegador"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("pedido_status").on(t.status),
+    index("pedido_cliente").on(t.clienteId),
+    index("pedido_criado").on(t.criadoEm),
+    index("pedido_expira").on(t.expiraEm),
+    index("pedido_cupom").on(t.cupomId),
+    check("pedido_status_valido", sql`${t.status} in ('aguardando_pagamento', 'em_analise', 'pago', 'em_separacao', 'faturado', 'autorizado', 'enviado', 'entregue', 'cancelado', 'bloqueado')`),
+    check("pedido_forma_valida", sql`${t.formaPagamento} in ('pix', 'cartao')`),
+    check("pedido_valores", sql`${t.subtotalCentavos} >= 0 and ${t.freteCentavos} >= 0 and ${t.descontoCupomCentavos} >= 0 and ${t.descontoPagamentoCentavos} >= 0 and ${t.totalCentavos} >= 0`),
+    check("pedido_total_confere", sql`${t.totalCentavos} = ${t.subtotalCentavos} - ${t.descontoCupomCentavos} - ${t.descontoPagamentoCentavos} + ${t.freteCentavos}`),
+    check("pedido_parcelas", sql`${t.parcelas} between 1 and 21`),
+  ],
+);
+
+/** Item do pedido: cópia do que foi vendido (nome, variação e preço do momento). */
+export const pedidoItem = pgTable(
+  "pedido_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    produtoId: uuid("produto_id").references(() => produto.id, { onDelete: "set null" }),
+    variacaoId: uuid("variacao_id").references(() => variacao.id, { onDelete: "restrict" }),
+    sku: text("sku").notNull(),
+    nome: text("nome").notNull(),
+    /** "Tamanho M · Preto" */
+    variacaoTexto: text("variacao_texto").notNull().default(""),
+    qtd: integer("qtd").notNull(),
+    precoUnitarioCentavos: integer("preco_unitario_centavos").notNull(),
+    precoDeCentavos: integer("preco_de_centavos"),
+    /** parte do cupom nesta linha */
+    descontoCentavos: integer("desconto_centavos").notNull().default(0),
+    pesoGramas: integer("peso_gramas"),
+  },
+  (t) => [index("pedido_item_pedido").on(t.pedidoId), index("pedido_item_produto").on(t.produtoId), check("pedido_item_valores", sql`${t.qtd} > 0 and ${t.precoUnitarioCentavos} >= 0 and ${t.descontoCentavos} >= 0`)],
+);
+
+/** Histórico de status: de, para, por quê e quem (usuário do painel, "cliente" ou "sistema"). */
+export const pedidoHistorico = pgTable(
+  "pedido_historico",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    de: text("de"),
+    para: text("para").notNull(),
+    motivo: text("motivo").notNull().default(""),
+    quem: text("quem").notNull(),
+    usuarioId: uuid("usuario_id").references(() => usuario.id, { onDelete: "set null" }),
+    quando: timestamp("quando", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("pedido_historico_pedido").on(t.pedidoId)],
 );

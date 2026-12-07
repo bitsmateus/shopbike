@@ -45,7 +45,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 | # | Passo | Status |
 |---|---|---|
-| 16 | Carrinho persistente, frete por CEP, cupom; pedido e reserva de estoque | 🔜 |
+| 16 | Carrinho persistente, frete por CEP, cupom; pedido e reserva de estoque | ✅ |
 | 17 | Cartão pela e.Rede com 3DS (porta do `rede.js` do `sbplace`), no sandbox | ⏳ PV e token de sandbox da Rede |
 | 18 | Pix com QR dinâmico e baixa automática | ⏳ provedor do Pix |
 | 19 | 2 cartões e Pix + cartão, com estorno automático se uma parte falhar | |
@@ -54,7 +54,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 | # | Passo | Status |
 |---|---|---|
-| 20 | Nota de risco no checkout (regras em tabela), vínculos, lista de bloqueio | |
+| 20 | Nota de risco no checkout (regras em tabela), vínculos, lista de bloqueio | 🔜 (17 e 18 esperam a Rede e o Pix) |
 | 21 | Fila de revisão real, captura/cancelamento na Rede, documento com selfie | ⏳ relato do último golpe para a regra específica |
 
 ## Etapas 6 a 9 · Operação, marketing, API e virada

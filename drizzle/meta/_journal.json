@@ -64,6 +64,13 @@
       "when": 1796667728463,
       "tag": "0008_busca",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796669554306,
+      "tag": "0009_pedido",
+      "breakpoints": true
     }
   ]
 }

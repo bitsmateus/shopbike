@@ -1,0 +1,663 @@
+/*
+ * Carrinho e pedido no banco (Passo 16).
+ *
+ * Carrinho: no servidor, identificado por um cookie httpOnly; não segura estoque.
+ * Pedido: nasce numa transação que trava as variações, confere o disponível (estoque − reservado),
+ * reserva, cria o cliente por trás (compra sem cadastro) e esvazia o carrinho. Cancelar ou expirar
+ * devolve a reserva; confirmar o pagamento baixa o estoque (CLAUDE.md: estoque nunca negativo,
+ * tudo em transação). Preço, cupom, frete e total são sempre recalculados aqui.
+ */
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { banco, schema } from "@/db";
+import type { ContatoPedido, EnderecoPedido } from "@/db/schema";
+import { registrar } from "@/modules/auditoria";
+import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
+import { variacoesParaPedido, type VariacaoParaPedido } from "@/modules/loja/repositorio";
+import { obterConfig } from "@/modules/precos/repositorio";
+import { parcelasPermitidas, valorParcela } from "@/modules/precos/parcelamento";
+import { cupomPorCodigo, historicoDoDocumento, paraRegra, usosDosCupons, type CupomBanco } from "./cupons";
+import { formasAtivas, regrasGratisAtivas } from "./frete";
+import {
+  avaliarCupom,
+  cepNumero,
+  cepValido,
+  EXPIRA_MINUTOS,
+  formatarCep,
+  MAX_LINHAS_CARRINHO,
+  MAX_PEDIDOS_POR_IP_HORA,
+  MAX_PENDENTES_POR_DOCUMENTO,
+  MAX_QTD_ITEM,
+  normalizarCodigo,
+  opcoesDeFrete,
+  podeCancelar,
+  ROTULO_STATUS,
+  soDigitos,
+  STATUS_COM_RESERVA,
+  tipoDocumento,
+  totaisDoPedido,
+  type FormaPagamento,
+  type ItemCalculo,
+  type OpcaoFrete,
+  type StatusPedido,
+  type Totais,
+} from "./regras";
+
+const { carrinho, carrinhoItem, pedido, pedidoItem, pedidoHistorico, cliente, variacao, cupom } = schema;
+
+function db() {
+  const b = banco();
+  if (!b) throw new Error("Banco não configurado (DATABASE_URL)");
+  return b.db;
+}
+type Banco = ReturnType<typeof db>;
+type Tx = Parameters<Parameters<Banco["transaction"]>[0]>[0];
+type Executor = Banco | Tx;
+type Quem = Pick<UsuarioSessao, "id" | "nome">;
+const ehUuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
+
+/* ================================================================ carrinho */
+
+export async function criarCarrinho() {
+  const [c] = await db().insert(carrinho).values({}).returning({ id: carrinho.id });
+  return c.id;
+}
+
+export async function carrinhoExiste(id: string | null | undefined) {
+  if (!ehUuid(id)) return false;
+  const [c] = await db().select({ id: carrinho.id }).from(carrinho).where(eq(carrinho.id, id)).limit(1);
+  return !!c;
+}
+
+const tocar = (ex: Executor, id: string) => ex.update(carrinho).set({ atualizadoEm: new Date() }).where(eq(carrinho.id, id));
+
+async function linhasDoCarrinho(id: string, ex: Executor = db()) {
+  return ex.select({ variacaoId: carrinhoItem.variacaoId, qtd: carrinhoItem.qtd }).from(carrinhoItem).where(eq(carrinhoItem.carrinhoId, id)).orderBy(asc(carrinhoItem.adicionadoEm));
+}
+
+type Mudanca = { ok: true; aviso: string | null } | { ok: false; erro: string };
+const unidades = (n: number) => (n === 1 ? "1 unidade" : `${n} unidades`);
+
+/** Soma ao que já está no carrinho, sem passar do disponível. */
+export async function adicionarItem(carrinhoId: string, variacaoId: string, qtd: number): Promise<Mudanca> {
+  const [v] = await variacoesParaPedido([variacaoId]);
+  if (!v) return { ok: false, erro: "Este produto não está mais à venda." };
+  if (v.sobConsulta) return { ok: false, erro: "Este produto é sob consulta: fale com a gente no WhatsApp." };
+  if (v.disponivel <= 0) return { ok: false, erro: "Esgotou." };
+  const linhas = await linhasDoCarrinho(carrinhoId);
+  const atual = linhas.find((l) => l.variacaoId === variacaoId)?.qtd ?? 0;
+  if (!atual && linhas.length >= MAX_LINHAS_CARRINHO) return { ok: false, erro: `O carrinho aceita até ${MAX_LINHAS_CARRINHO} produtos diferentes.` };
+  const limite = Math.min(v.disponivel, MAX_QTD_ITEM);
+  const nova = Math.min(atual + Math.max(1, Math.floor(qtd)), limite);
+  if (nova <= atual) return { ok: false, erro: `Você já tem ${unidades(atual)} no carrinho, o máximo para este item.` };
+  await db()
+    .insert(carrinhoItem)
+    .values({ carrinhoId, variacaoId, qtd: nova })
+    .onConflictDoUpdate({ target: [carrinhoItem.carrinhoId, carrinhoItem.variacaoId], set: { qtd: nova } });
+  await tocar(db(), carrinhoId);
+  return { ok: true, aviso: nova < atual + qtd ? `Só temos ${unidades(limite)}; ajustamos a quantidade.` : null };
+}
+
+export async function alterarItem(carrinhoId: string, variacaoId: string, qtd: number): Promise<Mudanca> {
+  if (qtd <= 0) return removerItem(carrinhoId, variacaoId);
+  const [v] = await variacoesParaPedido([variacaoId]);
+  const limite = Math.min(v?.disponivel ?? 0, MAX_QTD_ITEM);
+  const nova = Math.max(1, Math.min(Math.floor(qtd), Math.max(1, limite)));
+  await db()
+    .update(carrinhoItem)
+    .set({ qtd: nova })
+    .where(and(eq(carrinhoItem.carrinhoId, carrinhoId), eq(carrinhoItem.variacaoId, variacaoId)));
+  await tocar(db(), carrinhoId);
+  return { ok: true, aviso: nova < qtd ? `Só temos ${unidades(limite)}.` : null };
+}
+
+export async function removerItem(carrinhoId: string, variacaoId: string): Promise<Mudanca> {
+  await db()
+    .delete(carrinhoItem)
+    .where(and(eq(carrinhoItem.carrinhoId, carrinhoId), eq(carrinhoItem.variacaoId, variacaoId)));
+  await tocar(db(), carrinhoId);
+  return { ok: true, aviso: null };
+}
+
+/** Guarda o cupom digitado; a validade é conferida a cada cálculo (e de novo ao finalizar). */
+export async function definirCupom(carrinhoId: string, codigo: string | null): Promise<Mudanca> {
+  const c = codigo ? normalizarCodigo(codigo) : null;
+  if (c && !(await cupomPorCodigo(c))) return { ok: false, erro: "Cupom não encontrado." };
+  await db().update(carrinho).set({ cupomCodigo: c, atualizadoEm: new Date() }).where(eq(carrinho.id, carrinhoId));
+  return { ok: true, aviso: null };
+}
+
+export async function definirCep(carrinhoId: string, cep: string | null): Promise<Mudanca> {
+  if (cep && !cepValido(cep)) return { ok: false, erro: "CEP inválido." };
+  await db()
+    .update(carrinho)
+    .set({ cep: cep ? soDigitos(cep) : null, atualizadoEm: new Date() })
+    .where(eq(carrinho.id, carrinhoId));
+  return { ok: true, aviso: null };
+}
+
+/* ================================================================ cálculo (carrinho e pedido usam o mesmo) */
+
+export type ItemVisao = {
+  variacaoId: string;
+  sku: string;
+  slug: string;
+  nome: string;
+  variacaoTexto: string;
+  imagem: string | null;
+  precoCentavos: number;
+  precoDeCentavos: number | null;
+  qtd: number;
+  disponivel: number;
+  totalCentavos: number;
+  aviso: string | null;
+};
+
+export type Escolha = { freteFormaId?: string | null; forma?: FormaPagamento; parcelas?: number };
+
+export type VisaoCarrinho = {
+  itens: ItemVisao[];
+  /** itens que saíram da loja desde que entraram no carrinho (já foram tirados) */
+  removidos: number;
+  quantidade: number;
+  subtotalCentavos: number;
+  cupom: { codigo: string; ok: boolean; mensagem: string | null; descontoCentavos: number; freteGratis: boolean } | null;
+  cep: string | null;
+  frete: OpcaoFrete[] | null;
+  freteEscolhido: OpcaoFrete | null;
+  freteGratis: { faltaCentavos: number; alvoCentavos: number } | { atingido: true } | null;
+  forma: FormaPagamento;
+  parcelas: number;
+  totais: Totais;
+  /** total de cada jeito de pagar, para mostrar nas opções */
+  porForma: { pix: number; cartao: number };
+  opcoesParcelas: { parcelas: number; valorCentavos: number; totalCentavos: number }[];
+  descontoPix: number;
+  bloqueio: string | null;
+};
+
+type Linha = { variacaoId: string; qtd: number };
+
+async function calcular(p: { linhas: Linha[]; cupomRow: CupomBanco | null; cep: string | null; escolha: Escolha; documento: string | null; ex?: Executor }) {
+  const ex = p.ex ?? db();
+  const [vs, cfg] = await Promise.all([variacoesParaPedido(p.linhas.map((l) => l.variacaoId)), obterConfig()]);
+  const porId = new Map(vs.map((v) => [v.variacaoId, v]));
+  const presentes = p.linhas.filter((l) => porId.has(l.variacaoId));
+  const itens = presentes.map((l) => ({ l, v: porId.get(l.variacaoId)! }));
+  const calc: ItemCalculo[] = itens.map(({ l, v }) => ({
+    produtoId: v.produtoId,
+    marcaId: v.marcaId,
+    categorias: v.categorias,
+    ehBike: v.ehBike,
+    precoCentavos: v.precoCentavos,
+    qtd: l.qtd,
+    pesoGramas: v.pesoGramas,
+    manuseioDias: v.manuseioDias,
+  }));
+  const subtotal = calc.reduce((s, i) => s + i.precoCentavos * i.qtd, 0);
+  const agora = new Date();
+
+  // cupom
+  let cupomVisao: VisaoCarrinho["cupom"] = null;
+  let descontoCupom = 0;
+  let descontoPorItem = itens.map(() => 0);
+  let freteGratisCupom = false;
+  let acumulaPix = true;
+  let cupomValido = false;
+  if (p.cupomRow && itens.length) {
+    const usos = (await usosDosCupons([p.cupomRow.id], ex)).get(p.cupomRow.id) ?? 0;
+    const doc = p.documento ? await historicoDoDocumento(p.documento, p.cupomRow.id, ex) : null;
+    const r = avaliarCupom(paraRegra(p.cupomRow, usos, doc), calc, agora);
+    if (r.ok) {
+      cupomValido = true;
+      descontoCupom = r.desconto;
+      descontoPorItem = r.descontoPorItem;
+      freteGratisCupom = r.freteGratis;
+      acumulaPix = r.acumulaPix;
+    }
+    cupomVisao = { codigo: p.cupomRow.codigo, ok: r.ok, mensagem: r.ok ? r.aviso : r.erro, descontoCentavos: r.ok ? r.desconto : 0, freteGratis: r.ok && r.freteGratis };
+  }
+  const aposCupom = subtotal - descontoCupom;
+
+  // frete
+  const [formas, gratis] = await Promise.all([formasAtivas(), regrasGratisAtivas()]);
+  const cepOk = p.cep && cepValido(p.cep) ? cepNumero(p.cep) : null;
+  const frete = cepOk !== null && itens.length ? opcoesDeFrete({ formas, gratis, cep: cepOk, itens: calc, subtotalCentavos: aposCupom, cupomFreteGratis: freteGratisCupom }) : null;
+  const freteEscolhido = frete?.find((o) => o.formaId === p.escolha.freteFormaId) ?? null;
+  const temBike = calc.some((i) => i.ehBike);
+  const candidatas = gratis.filter((g) => (!g.somenteBicicletas || temBike) && (g.cepInicio === null || (cepOk !== null && cepOk >= g.cepInicio && cepOk <= g.cepFim!)));
+  const freteGratis: VisaoCarrinho["freteGratis"] = !candidatas.length
+    ? null
+    : candidatas.some((g) => aposCupom >= g.minimoCentavos)
+      ? { atingido: true }
+      : (() => {
+          const alvo = Math.min(...candidatas.map((g) => g.minimoCentavos));
+          return { faltaCentavos: alvo - aposCupom, alvoCentavos: alvo };
+        })();
+
+  // pagamento
+  const maxParcelas = Math.min(cfg.limiteParcelas, ...itens.map(({ v }) => v.parcelas.maxParcelas));
+  const parcelaMinima = Math.max(cfg.parcelaMinimaCentavos, ...itens.map(({ v }) => v.parcelas.parcelaMinimaCentavos));
+  const valorFrete = freteEscolhido?.valorCentavos ?? 0;
+  const base = { subtotal, descontoCupom, cupomAcumulaPix: acumulaPix, descontoPix: cfg.descontoPix, descontoCartao1x: cfg.descontoCartao1x, frete: valorFrete };
+  const parcelado = totaisDoPedido({ ...base, forma: "cartao", parcelas: 2 }).total;
+  const n = parcelasPermitidas(parcelado, maxParcelas, { limiteLoja: maxParcelas, parcelaMinimaCentavos: parcelaMinima });
+  const opcoesParcelas = Array.from({ length: n }, (_, i) => {
+    const total = i === 0 ? totaisDoPedido({ ...base, forma: "cartao", parcelas: 1 }).total : parcelado;
+    return { parcelas: i + 1, valorCentavos: valorParcela(total, i + 1), totalCentavos: total };
+  });
+  const forma: FormaPagamento = p.escolha.forma ?? "pix";
+  const parcelas = forma === "pix" ? 1 : Math.min(Math.max(1, Math.floor(p.escolha.parcelas ?? 1)), n);
+  const totais = totaisDoPedido({ ...base, forma, parcelas });
+  if (!totais.cupomAplicado) descontoPorItem = itens.map(() => 0);
+
+  const itensVisao: ItemVisao[] = itens.map(({ l, v }) => ({
+    variacaoId: v.variacaoId,
+    sku: v.sku,
+    slug: v.slug,
+    nome: v.nome,
+    variacaoTexto: v.variacaoTexto,
+    imagem: v.imagem,
+    precoCentavos: v.precoCentavos,
+    precoDeCentavos: v.precoDeCentavos,
+    qtd: l.qtd,
+    disponivel: v.disponivel,
+    totalCentavos: v.precoCentavos * l.qtd,
+    aviso: v.sobConsulta ? "Sob consulta: fale com a gente no WhatsApp." : v.disponivel <= 0 ? "Esgotou." : l.qtd > v.disponivel ? `Só temos ${unidades(v.disponivel)}.` : null,
+  }));
+  const bloqueio = !itens.length
+    ? "Seu carrinho está vazio."
+    : itensVisao.some((i) => i.aviso)
+      ? "Ajuste os itens marcados no carrinho."
+      : p.cupomRow && !cupomValido
+        ? "O cupom não vale para este pedido: remova para continuar."
+        : null;
+
+  const visao: VisaoCarrinho = {
+    itens: itensVisao,
+    removidos: p.linhas.length - presentes.length,
+    quantidade: itensVisao.reduce((s, i) => s + i.qtd, 0),
+    subtotalCentavos: subtotal,
+    cupom: cupomVisao,
+    cep: cepOk !== null ? formatarCep(cepOk) : null,
+    frete,
+    freteEscolhido,
+    freteGratis,
+    forma,
+    parcelas,
+    totais,
+    porForma: { pix: totaisDoPedido({ ...base, forma: "pix", parcelas: 1 }).total, cartao: parcelado },
+    opcoesParcelas,
+    descontoPix: cfg.descontoPix,
+    bloqueio,
+  };
+  return { visao, itens: itens.map(({ l, v }, k) => ({ l, v, desconto: descontoPorItem[k] })), cupomValido };
+}
+
+const VAZIO: Omit<VisaoCarrinho, "totais" | "porForma" | "opcoesParcelas" | "descontoPix"> = {
+  itens: [],
+  removidos: 0,
+  quantidade: 0,
+  subtotalCentavos: 0,
+  cupom: null,
+  cep: null,
+  frete: null,
+  freteEscolhido: null,
+  freteGratis: null,
+  forma: "pix",
+  parcelas: 1,
+  bloqueio: "Seu carrinho está vazio.",
+};
+
+/** Tudo que a tela do carrinho e do checkout mostram, já calculado. */
+export async function visaoDoCarrinho(carrinhoId: string | null, escolha: Escolha = {}, cepInformado?: string | null): Promise<VisaoCarrinho> {
+  const [car] = ehUuid(carrinhoId) ? await db().select().from(carrinho).where(eq(carrinho.id, carrinhoId)).limit(1) : [];
+  if (!car) {
+    const cfg = await obterConfig();
+    return { ...VAZIO, totais: totaisDoPedido({ subtotal: 0, descontoCupom: 0, cupomAcumulaPix: true, forma: "pix", parcelas: 1, descontoPix: cfg.descontoPix, descontoCartao1x: cfg.descontoCartao1x, frete: 0 }), porForma: { pix: 0, cartao: 0 }, opcoesParcelas: [], descontoPix: cfg.descontoPix };
+  }
+  const linhas = await linhasDoCarrinho(car.id);
+  const cupomRow = car.cupomCodigo ? await cupomPorCodigo(car.cupomCodigo) : null;
+  const { visao } = await calcular({ linhas, cupomRow, cep: cepInformado ?? car.cep, escolha, documento: null });
+  // quem saiu da loja sai do carrinho (a tela avisa uma vez)
+  if (visao.removidos) {
+    const ficam = new Set(visao.itens.map((i) => i.variacaoId));
+    const sair = linhas.filter((l) => !ficam.has(l.variacaoId)).map((l) => l.variacaoId);
+    await db()
+      .delete(carrinhoItem)
+      .where(and(eq(carrinhoItem.carrinhoId, car.id), inArray(carrinhoItem.variacaoId, sair)));
+  }
+  return visao;
+}
+
+/** Frete na página do produto (sem carrinho): as mesmas regras, para 1 item. */
+export async function simularFrete(variacaoId: string, qtd: number, cep: string) {
+  if (!ehUuid(variacaoId) || !cepValido(cep)) return [];
+  const { visao } = await calcular({ linhas: [{ variacaoId, qtd: Math.max(1, Math.min(qtd, MAX_QTD_ITEM)) }], cupomRow: null, cep, escolha: {}, documento: null });
+  return visao.frete ?? [];
+}
+
+/* ================================================================ pedido */
+
+export type EntradaPedido = {
+  contato: ContatoPedido;
+  aceitaWhatsapp: boolean;
+  /** endereço do comprador (cobrança); também o de entrega, a não ser que venha `entrega` */
+  endereco: EnderecoPedido;
+  entrega: EnderecoPedido | null;
+  freteFormaId: string;
+  forma: FormaPagamento;
+  parcelas: number;
+  /** o total que o cliente viu: se mudou (preço, cupom, frete), não cria e mostra o novo */
+  totalEsperado: number;
+};
+
+export type ResultadoPedido = { ok: true; token: string; numero: number } | { ok: false; erro: string; mudou?: boolean };
+
+const novoToken = () => randomBytes(24).toString("base64url");
+
+export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Contexto): Promise<ResultadoPedido> {
+  const documento = soDigitos(e.contato.documento);
+  const tipo = tipoDocumento(documento);
+  if (!tipo) return { ok: false, erro: "CPF ou CNPJ inválido." };
+
+  // anti-abuso: reserva de estoque não pode virar ferramenta para esgotar a loja
+  const [pendentes] = await db()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(pedido)
+    .innerJoin(cliente, eq(cliente.id, pedido.clienteId))
+    .where(and(eq(cliente.documento, documento), inArray(pedido.status, STATUS_COM_RESERVA)));
+  if (pendentes.n >= MAX_PENDENTES_POR_DOCUMENTO) return { ok: false, erro: "Você já tem pedidos aguardando pagamento. Pague ou aguarde eles expirarem para fazer outro." };
+  if (ctx.ip) {
+    const [porIp] = await db()
+      .select({ n: sql<number>`count(*)::int` })
+      .from(pedido)
+      .where(and(eq(pedido.ip, ctx.ip), gte(pedido.criadoEm, new Date(Date.now() - 3_600_000))));
+    if (porIp.n >= MAX_PEDIDOS_POR_IP_HORA) return { ok: false, erro: "Muitos pedidos em sequência. Tente de novo mais tarde ou fale com a gente no WhatsApp." };
+  }
+
+  const r = await db().transaction(async (tx): Promise<ResultadoPedido> => {
+    // trava o carrinho: dois cliques em "Finalizar" não viram dois pedidos
+    const [car] = await tx.select().from(carrinho).where(eq(carrinho.id, carrinhoId)).for("update");
+    if (!car) return { ok: false, erro: "Seu carrinho está vazio." };
+    const linhas = await linhasDoCarrinho(car.id, tx);
+    if (!linhas.length) return { ok: false, erro: "Seu carrinho está vazio." };
+    // trava o cupom: o limite de usos não estoura com pedidos ao mesmo tempo
+    const [cupomRow] = car.cupomCodigo ? await tx.select().from(cupom).where(eq(cupom.codigo, car.cupomCodigo)).for("update") : [];
+    const cepEntrega = (e.entrega ?? e.endereco).cep;
+    const { visao, itens } = await calcular({ linhas, cupomRow: cupomRow ?? null, cep: cepEntrega, escolha: { freteFormaId: e.freteFormaId, forma: e.forma, parcelas: e.parcelas }, documento, ex: tx });
+    if (visao.bloqueio) return { ok: false, erro: visao.cupom && !visao.cupom.ok ? (visao.cupom.mensagem ?? visao.bloqueio) : visao.bloqueio, mudou: true };
+    if (visao.removidos) return { ok: false, erro: "Algum item saiu da loja. Confira o carrinho.", mudou: true };
+    const f = visao.freteEscolhido;
+    if (!f) return { ok: false, erro: "Escolha a forma de entrega.", mudou: true };
+    if (visao.parcelas !== e.parcelas && e.forma === "cartao") return { ok: false, erro: "O número de parcelas mudou. Confira.", mudou: true };
+    if (visao.totais.total !== e.totalEsperado) return { ok: false, erro: "Os valores mudaram desde que você abriu a página. Confira o novo total.", mudou: true };
+
+    // trava as variações sempre na mesma ordem (sem impasse entre dois pedidos) e reserva
+    const ids = [...new Set(linhas.map((l) => l.variacaoId))].sort();
+    const travadas = await tx
+      .select({ id: variacao.id, estoque: variacao.estoque, reservado: variacao.reservado })
+      .from(variacao)
+      .where(inArray(variacao.id, ids))
+      .orderBy(asc(variacao.id))
+      .for("update");
+    const disp = new Map(travadas.map((v) => [v.id, v.estoque - v.reservado]));
+    for (const { l, v } of itens) {
+      const d = disp.get(l.variacaoId) ?? 0;
+      if (d < l.qtd) return { ok: false, erro: d <= 0 ? `${v.nome} acabou de esgotar.` : `Só temos ${unidades(d)} de ${v.nome}.`, mudou: true };
+    }
+    for (const { l } of [...itens].sort((a, b) => (a.l.variacaoId < b.l.variacaoId ? -1 : 1)))
+      await tx
+        .update(variacao)
+        .set({ reservado: sql`${variacao.reservado} + ${l.qtd}` })
+        .where(eq(variacao.id, l.variacaoId));
+
+    // cliente por trás (o primeiro cadastro fica; cada pedido guarda os próprios dados)
+    await tx.insert(cliente).values({ tipo, documento, nome: e.contato.nome, email: e.contato.email, whatsapp: soDigitos(e.contato.whatsapp) }).onConflictDoNothing({ target: cliente.documento });
+    const [cli] = await tx.select({ id: cliente.id }).from(cliente).where(eq(cliente.documento, documento));
+
+    const token = novoToken();
+    const [p] = await tx
+      .insert(pedido)
+      .values({
+        token,
+        canal: "site",
+        clienteId: cli.id,
+        contato: { nome: e.contato.nome, documento, email: e.contato.email.toLowerCase(), whatsapp: soDigitos(e.contato.whatsapp) },
+        entrega: f.tipo === "retirada" ? null : (e.entrega ?? e.endereco),
+        cobranca: e.endereco,
+        aceitaWhatsapp: e.aceitaWhatsapp,
+        freteFormaId: f.formaId,
+        freteNome: f.nome,
+        freteTipo: f.tipo,
+        fretePrazo: f.prazoTexto,
+        freteCentavos: visao.totais.frete,
+        subtotalCentavos: visao.totais.subtotal,
+        descontoCupomCentavos: visao.totais.descontoCupom,
+        descontoPagamentoCentavos: visao.totais.descontoPagamento,
+        totalCentavos: visao.totais.total,
+        cupomId: cupomRow && visao.totais.cupomAplicado ? cupomRow.id : null,
+        cupomCodigo: cupomRow && visao.totais.cupomAplicado ? cupomRow.codigo : null,
+        formaPagamento: e.forma,
+        parcelas: visao.parcelas,
+        status: "aguardando_pagamento",
+        expiraEm: new Date(Date.now() + EXPIRA_MINUTOS * 60_000),
+        ip: ctx.ip ?? null,
+        navegador: ctx.navegador?.slice(0, 300) ?? null,
+      })
+      .returning({ id: pedido.id, numero: pedido.numero });
+    await tx.insert(pedidoItem).values(
+      itens.map(({ l, v, desconto }) => ({
+        pedidoId: p.id,
+        produtoId: v.produtoId,
+        variacaoId: v.variacaoId,
+        sku: v.sku,
+        nome: v.nome,
+        variacaoTexto: v.variacaoTexto,
+        qtd: l.qtd,
+        precoUnitarioCentavos: v.precoCentavos,
+        precoDeCentavos: v.precoDeCentavos,
+        descontoCentavos: desconto,
+        pesoGramas: v.pesoGramas,
+      })),
+    );
+    await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de: null, para: "aguardando_pagamento", motivo: "Pedido feito na loja", quem: "cliente" });
+    // TODO(passo 20): nota de risco do antifraude aqui, antes de qualquer cobrança
+    await tx.delete(carrinhoItem).where(eq(carrinhoItem.carrinhoId, car.id));
+    await tx.update(carrinho).set({ cupomCodigo: null, atualizadoEm: new Date() }).where(eq(carrinho.id, car.id));
+    return { ok: true, token, numero: p.numero };
+  });
+  if (r.ok) console.log(JSON.stringify({ nivel: "info", evento: "pedido.criado", numero: r.numero }));
+  return r;
+}
+
+type Autor = { tipo: "usuario"; u: Quem; ctx: Contexto } | { tipo: "sistema" } | { tipo: "cliente" };
+const nomeAutor = (a: Autor) => (a.tipo === "usuario" ? a.u.nome : a.tipo);
+
+async function devolverReserva(tx: Tx, pedidoId: string) {
+  const its = await tx.select({ variacaoId: pedidoItem.variacaoId, qtd: pedidoItem.qtd }).from(pedidoItem).where(and(eq(pedidoItem.pedidoId, pedidoId), isNotNull(pedidoItem.variacaoId))).orderBy(asc(pedidoItem.variacaoId));
+  for (const i of its)
+    await tx
+      .update(variacao)
+      .set({ reservado: sql`${variacao.reservado} - ${i.qtd}` })
+      .where(eq(variacao.id, i.variacaoId!));
+}
+
+/** Cancela um pedido que ainda segura estoque e devolve a reserva. */
+export async function cancelarPedido(id: string, motivo: string, autor: Autor): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const r = await db().transaction(async (tx) => {
+    const [p] = await tx.select({ id: pedido.id, numero: pedido.numero, status: pedido.status }).from(pedido).where(eq(pedido.id, id)).for("update");
+    if (!p) return { ok: false as const, erro: "Pedido não encontrado." };
+    const de = p.status as StatusPedido;
+    if (!podeCancelar(de)) return { ok: false as const, erro: `Pedido ${ROTULO_STATUS[de].toLowerCase()} não pode ser cancelado aqui${de === "cancelado" ? "" : " (depois de pago, o cancelamento passa pelo estorno)"}.` };
+    await devolverReserva(tx, p.id);
+    await tx.update(pedido).set({ status: "cancelado", expiraEm: null, atualizadoEm: new Date() }).where(eq(pedido.id, p.id));
+    await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de, para: "cancelado", motivo, quem: nomeAutor(autor), usuarioId: autor.tipo === "usuario" ? autor.u.id : null });
+    return { ok: true as const, numero: p.numero };
+  });
+  if (r.ok && autor.tipo === "usuario")
+    await registrar({ categoria: "acao", acao: "pedido.cancelado", descricao: `Cancelou o pedido #${r.numero}: ${motivo}`, usuario: autor.u, alvo: `pedido:${id}`, ip: autor.ctx.ip });
+  return r.ok ? { ok: true } : r;
+}
+
+/** Pagamento confirmado (Rede ou Pix, Passos 17 e 18): baixa o estoque e solta a reserva. */
+export async function confirmarPagamento(id: string, motivo: string, autor: Autor): Promise<{ ok: true } | { ok: false; erro: string }> {
+  return db().transaction(async (tx) => {
+    const [p] = await tx.select({ id: pedido.id, status: pedido.status }).from(pedido).where(eq(pedido.id, id)).for("update");
+    if (!p) return { ok: false, erro: "Pedido não encontrado." };
+    const de = p.status as StatusPedido;
+    if (!STATUS_COM_RESERVA.includes(de)) return { ok: false, erro: `Pedido ${ROTULO_STATUS[de].toLowerCase()} não aguarda pagamento.` };
+    const its = await tx.select({ variacaoId: pedidoItem.variacaoId, qtd: pedidoItem.qtd }).from(pedidoItem).where(and(eq(pedidoItem.pedidoId, p.id), isNotNull(pedidoItem.variacaoId))).orderBy(asc(pedidoItem.variacaoId));
+    for (const i of its)
+      await tx
+        .update(variacao)
+        .set({ estoque: sql`${variacao.estoque} - ${i.qtd}`, reservado: sql`${variacao.reservado} - ${i.qtd}` })
+        .where(eq(variacao.id, i.variacaoId!));
+    await tx.update(pedido).set({ status: "pago", pagoEm: new Date(), expiraEm: null, atualizadoEm: new Date() }).where(eq(pedido.id, p.id));
+    await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de, para: "pago", motivo, quem: nomeAutor(autor), usuarioId: autor.tipo === "usuario" ? autor.u.id : null });
+    return { ok: true };
+  });
+}
+
+/** Pedidos sem pagamento no prazo voltam o estoque. Roda a cada minuto (src/instrumentation.ts). */
+export async function expirarPedidos(agora = new Date()) {
+  const vencidos = await db()
+    .select({ id: pedido.id })
+    .from(pedido)
+    .where(and(inArray(pedido.status, STATUS_COM_RESERVA), lt(pedido.expiraEm, agora)))
+    .orderBy(asc(pedido.expiraEm))
+    .limit(200);
+  let n = 0;
+  for (const v of vencidos) if ((await cancelarPedido(v.id, `Pagamento não recebido em ${EXPIRA_MINUTOS} minutos`, { tipo: "sistema" })).ok) n++;
+  if (n) console.log(JSON.stringify({ nivel: "info", evento: "pedido.expirados", quantidade: n }));
+  return n;
+}
+
+/** Carrinho parado há mais de 60 dias some (sem dado pessoal; a recuperação de carrinho é do Passo 24). */
+export async function limparCarrinhosVelhos(dias = 60) {
+  await db()
+    .delete(carrinho)
+    .where(lt(carrinho.atualizadoEm, new Date(Date.now() - dias * 86_400_000)));
+}
+
+/* ================================================================ leitura */
+
+async function itensDe(pedidoId: string) {
+  return db()
+    .select({ sku: pedidoItem.sku, nome: pedidoItem.nome, variacaoTexto: pedidoItem.variacaoTexto, qtd: pedidoItem.qtd, precoUnitarioCentavos: pedidoItem.precoUnitarioCentavos, descontoCentavos: pedidoItem.descontoCentavos })
+    .from(pedidoItem)
+    .where(eq(pedidoItem.pedidoId, pedidoId))
+    .orderBy(asc(pedidoItem.nome));
+}
+
+const mascararEmail = (e: string) => e.replace(/^(.)(.*)(@.*)$/, (_, a, meio: string, d) => a + "•".repeat(Math.min(6, meio.length)) + d);
+
+/** Tela pública do pedido (pelo token): sem CPF e com o e-mail mascarado. */
+export async function pedidoPorToken(token: string) {
+  if (!/^[A-Za-z0-9_-]{32}$/.test(token)) return null;
+  const [p] = await db().select().from(pedido).where(eq(pedido.token, token)).limit(1);
+  if (!p) return null;
+  return {
+    numero: p.numero,
+    status: p.status as StatusPedido,
+    criadoEm: p.criadoEm.toISOString(),
+    expiraEm: p.expiraEm?.toISOString() ?? null,
+    nome: p.contato.nome.split(/\s+/)[0],
+    email: mascararEmail(p.contato.email),
+    entrega: p.entrega ? { cidade: p.entrega.cidade, uf: p.entrega.uf, bairro: p.entrega.bairro } : null,
+    frete: { nome: p.freteNome, tipo: p.freteTipo, prazo: p.fretePrazo, valorCentavos: p.freteCentavos },
+    formaPagamento: p.formaPagamento as FormaPagamento,
+    parcelas: p.parcelas,
+    subtotalCentavos: p.subtotalCentavos,
+    descontoCupomCentavos: p.descontoCupomCentavos,
+    cupomCodigo: p.cupomCodigo,
+    descontoPagamentoCentavos: p.descontoPagamentoCentavos,
+    totalCentavos: p.totalCentavos,
+    itens: await itensDe(p.id),
+  };
+}
+export type PedidoPublico = NonNullable<Awaited<ReturnType<typeof pedidoPorToken>>>;
+
+export type FiltroPedidos = { status?: StatusPedido | "todos"; busca?: string; limite?: number };
+
+export async function listarPedidos(f: FiltroPedidos = {}) {
+  const conds: SQL[] = [];
+  if (f.status && f.status !== "todos") conds.push(eq(pedido.status, f.status));
+  const b = (f.busca ?? "").trim().slice(0, 80);
+  if (b) {
+    const digitos = soDigitos(b);
+    const ou: (SQL | undefined)[] = [ilike(sql`${pedido.contato}->>'nome'`, `%${b}%`), ilike(sql`${pedido.contato}->>'email'`, `%${b}%`)];
+    if (digitos && digitos.length <= 9) ou.push(eq(pedido.numero, Number(digitos)));
+    if (digitos.length >= 11) ou.push(eq(sql`${pedido.contato}->>'documento'`, digitos));
+    conds.push(or(...ou)!);
+  }
+  const rs = await db()
+    .select({
+      id: pedido.id,
+      numero: pedido.numero,
+      criadoEm: pedido.criadoEm,
+      nome: sql<string>`${pedido.contato}->>'nome'`,
+      canal: pedido.canal,
+      formaPagamento: pedido.formaPagamento,
+      parcelas: pedido.parcelas,
+      totalCentavos: pedido.totalCentavos,
+      status: pedido.status,
+      expiraEm: pedido.expiraEm,
+      // colunas qualificadas à mão: dentro do sql``, o Drizzle escreve só "id", que aqui seria o do pedido_item
+      itens: sql<number>`(select coalesce(sum(pi.qtd), 0)::int from pedido_item pi where pi.pedido_id = "pedido"."id")`,
+    })
+    .from(pedido)
+    .where(conds.length ? and(...conds) : undefined)
+    .orderBy(desc(pedido.criadoEm))
+    .limit(Math.min(f.limite ?? 100, 500));
+  return rs.map((r) => ({ ...r, criadoEm: r.criadoEm.toISOString(), expiraEm: r.expiraEm?.toISOString() ?? null, status: r.status as StatusPedido, formaPagamento: r.formaPagamento as FormaPagamento }));
+}
+export type PedidoLista = Awaited<ReturnType<typeof listarPedidos>>[number];
+
+export async function resumoPedidos() {
+  const [r] = await db()
+    .select({
+      aguardando: sql<number>`count(*) filter (where ${pedido.status} in ('aguardando_pagamento', 'em_analise'))::int`,
+      hoje: sql<number>`count(*) filter (where (${pedido.criadoEm} at time zone 'America/Sao_Paulo')::date = (now() at time zone 'America/Sao_Paulo')::date)::int`,
+      pagos30d: sql<number>`coalesce(sum(${pedido.totalCentavos}) filter (where ${pedido.pagoEm} >= now() - interval '30 days'), 0)::bigint`,
+    })
+    .from(pedido);
+  return { aguardando: r.aguardando, hoje: r.hoje, pagos30d: Number(r.pagos30d) };
+}
+
+export async function detalhePedido(id: string) {
+  if (!ehUuid(id)) return null;
+  const [p] = await db().select().from(pedido).where(eq(pedido.id, id)).limit(1);
+  if (!p) return null;
+  const [itens, historico] = await Promise.all([
+    itensDe(p.id),
+    db().select({ de: pedidoHistorico.de, para: pedidoHistorico.para, motivo: pedidoHistorico.motivo, quem: pedidoHistorico.quem, quando: pedidoHistorico.quando }).from(pedidoHistorico).where(eq(pedidoHistorico.pedidoId, p.id)).orderBy(asc(pedidoHistorico.quando)),
+  ]);
+  return {
+    id: p.id,
+    numero: p.numero,
+    token: p.token,
+    status: p.status as StatusPedido,
+    canal: p.canal,
+    criadoEm: p.criadoEm.toISOString(),
+    expiraEm: p.expiraEm?.toISOString() ?? null,
+    contato: p.contato,
+    entrega: p.entrega,
+    cobranca: p.cobranca,
+    aceitaWhatsapp: p.aceitaWhatsapp,
+    frete: { nome: p.freteNome, tipo: p.freteTipo, prazo: p.fretePrazo, valorCentavos: p.freteCentavos },
+    formaPagamento: p.formaPagamento as FormaPagamento,
+    parcelas: p.parcelas,
+    subtotalCentavos: p.subtotalCentavos,
+    descontoCupomCentavos: p.descontoCupomCentavos,
+    cupomCodigo: p.cupomCodigo,
+    descontoPagamentoCentavos: p.descontoPagamentoCentavos,
+    totalCentavos: p.totalCentavos,
+    itens,
+    historico: historico.map((h) => ({ ...h, quando: h.quando.toISOString() })),
+  };
+}
+export type PedidoDetalhe = NonNullable<Awaited<ReturnType<typeof detalhePedido>>>;
+
+export type { VariacaoParaPedido };

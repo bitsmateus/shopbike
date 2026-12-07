@@ -1,0 +1,258 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import type { StatusPedido as RotuloStatus } from "@/mock/operacao";
+import { cn, reais } from "@/lib/format";
+import { podeCancelar, ROTULO_FORMA, ROTULO_STATUS, STATUS_PEDIDO, type StatusPedido } from "@/modules/pedidos";
+import * as acoes from "@/modules/pedidos/acoes-painel";
+import type { PedidoDetalhe, PedidoLista } from "@/modules/pedidos/repositorio";
+import { Icon } from "@/ui/icons";
+import { Gaveta, useAviso } from "@/ui/painel/controles";
+import { Botao, Card, StatusChip, Vazio } from "@/ui/painel/ui";
+
+const dataHora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const chip = (s: StatusPedido) => <StatusChip status={ROTULO_STATUS[s] as RotuloStatus} />;
+const documento = (d: string) => (d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5"));
+const fone = (d: string) => d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
+
+export function ListaPedidos({ lista, status, q, abrir, podeAlterar }: { lista: PedidoLista[]; status: StatusPedido | "todos"; q: string; abrir?: string; podeAlterar: boolean }) {
+  const router = useRouter();
+  const [busca, setBusca] = useState(q);
+  const [aberto, setAberto] = useState<string | null>(abrir ?? null);
+  const filtrar = (s: string, termo: string) => {
+    const p = new URLSearchParams();
+    if (s !== "todos") p.set("status", s);
+    if (termo.trim()) p.set("q", termo.trim());
+    router.push(`/admin/pedidos${p.size ? `?${p}` : ""}`);
+  };
+
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            filtrar(status, busca);
+          }}
+          className="flex h-10 min-w-[260px] flex-1 items-center gap-2 rounded-full bg-white px-4 ring-1 ring-black/10"
+        >
+          <Icon name="search" className="size-4 text-faint" />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Número, nome, e-mail ou CPF" aria-label="Buscar pedidos" className="h-full flex-1 bg-transparent text-sm outline-none" />
+        </form>
+        <select value={status} onChange={(e) => filtrar(e.target.value, busca)} aria-label="Status" className="h-10 rounded-full bg-white px-4 text-sm ring-1 ring-black/10">
+          <option value="todos">Todos os status</option>
+          {STATUS_PEDIDO.map((s) => (
+            <option key={s} value={s}>
+              {ROTULO_STATUS[s]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Card className="overflow-hidden p-0">
+        {lista.length === 0 ? (
+          <Vazio icone="doc" titulo={q || status !== "todos" ? "Nenhum pedido com esse filtro" : "Ainda não há pedidos na loja nova"} texto="Os pedidos feitos no site aparecem aqui na hora." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="tabela min-w-[860px]">
+              <thead>
+                <tr>
+                  <th>Pedido</th>
+                  <th>Data</th>
+                  <th>Cliente</th>
+                  <th>Pagamento</th>
+                  <th className="text-right">Itens</th>
+                  <th className="text-right">Total</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lista.map((p) => (
+                  <tr key={p.id} onClick={() => setAberto(p.id)} className="cursor-pointer">
+                    <td>
+                      <button type="button" className="font-bold hover:underline" onClick={() => setAberto(p.id)}>
+                        #{p.numero}
+                      </button>
+                    </td>
+                    <td className="tabular">{dataHora(p.criadoEm)}</td>
+                    <td className="max-w-[220px] truncate">{p.nome}</td>
+                    <td>
+                      {ROTULO_FORMA[p.formaPagamento]}
+                      {p.formaPagamento === "cartao" && p.parcelas > 1 ? ` ${p.parcelas}x` : ""}
+                    </td>
+                    <td className="text-right tabular">{p.itens}</td>
+                    <td className="text-right font-semibold tabular">{reais(p.totalCentavos)}</td>
+                    <td>
+                      {chip(p.status)}
+                      {p.expiraEm && <span className="mt-1 block text-xs text-muted">expira {dataHora(p.expiraEm).split(" ")[1]}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      {aberto && <DetalhePedido id={aberto} fechar={() => setAberto(null)} podeAlterar={podeAlterar} />}
+    </>
+  );
+}
+
+function DetalhePedido({ id, fechar, podeAlterar }: { id: string; fechar: () => void; podeAlterar: boolean }) {
+  const router = useRouter();
+  const { avisar, aviso } = useAviso();
+  const [p, setP] = useState<PedidoDetalhe | null | undefined>(undefined);
+  const [cancelando, setCancelando] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const [erro, setErro] = useState("");
+  const [pendente, comecar] = useTransition();
+
+  useEffect(() => {
+    let vivo = true;
+    acoes.verPedido(id).then((r) => vivo && setP(r));
+    return () => {
+      vivo = false;
+    };
+  }, [id]);
+
+  const cancelar = () =>
+    comecar(async () => {
+      const r = await acoes.cancelarPedido(id, motivo);
+      if (!r.ok) return setErro(r.erro);
+      avisar("Pedido cancelado; o estoque voltou");
+      setCancelando(false);
+      setP(await acoes.verPedido(id));
+      router.refresh();
+    });
+
+  const endereco = (e: NonNullable<PedidoDetalhe["entrega"]>) => (
+    <p className="text-sm leading-relaxed">
+      {e.destinatario}
+      <br />
+      {e.logradouro}, {e.numero}
+      {e.complemento && ` · ${e.complemento}`}
+      <br />
+      {e.bairro} · {e.cidade}/{e.uf} · CEP {e.cep.replace(/^(\d{5})(\d{3})$/, "$1-$2")}
+    </p>
+  );
+
+  return (
+    <Gaveta
+      titulo={p ? `Pedido #${p.numero}` : "Pedido"}
+      sub={p ? <span className="inline-flex items-center gap-2">{chip(p.status)} {dataHora(p.criadoEm)} · site</span> : undefined}
+      fechar={fechar}
+      rodape={
+        p && podeAlterar && podeCancelar(p.status) ? (
+          cancelando ? (
+            <>
+              <Botao tom="ghost" onClick={() => setCancelando(false)}>
+                Voltar
+              </Botao>
+              <Botao tom="perigo" disabled={pendente} onClick={cancelar}>
+                Confirmar cancelamento
+              </Botao>
+            </>
+          ) : (
+            <Botao tom="perigo" onClick={() => setCancelando(true)}>
+              Cancelar pedido
+            </Botao>
+          )
+        ) : undefined
+      }
+    >
+      {p === undefined ? (
+        <div className="h-40 animate-pulse rounded-2xl bg-white" />
+      ) : p === null ? (
+        <p className="text-sm text-muted">Pedido não encontrado.</p>
+      ) : (
+        <div className="space-y-4">
+          {cancelando && (
+            <div className="rounded-2xl bg-danger-50 p-4">
+              <label className="block text-sm font-semibold text-danger" htmlFor="motivo-cancelar">
+                Motivo do cancelamento (vai para o histórico e a auditoria)
+              </label>
+              <input id="motivo-cancelar" autoFocus value={motivo} onChange={(e) => setMotivo(e.target.value)} className="mt-2 h-10 w-full rounded-xl bg-white px-3 text-sm campo" />
+              {erro && <p className="mt-1 text-xs font-semibold text-danger">{erro}</p>}
+            </div>
+          )}
+          <section className="tile p-4">
+            <h3 className="mb-2 text-sm font-bold">Produtos</h3>
+            <ul className="divide-y divide-line text-sm">
+              {p.itens.map((i) => (
+                <li key={i.sku} className="flex justify-between gap-3 py-2">
+                  <span>
+                    {i.qtd}× {i.nome}
+                    <span className="block text-xs text-muted">
+                      {i.variacaoTexto} · SKU {i.sku}
+                    </span>
+                  </span>
+                  <span className="text-right tabular">
+                    {reais(i.precoUnitarioCentavos * i.qtd)}
+                    {i.descontoCentavos > 0 && <span className="block text-xs text-ok">− {reais(i.descontoCentavos)}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-3 space-y-1 border-t border-line pt-3 text-sm tabular">
+              <Linha rotulo="Subtotal" valor={reais(p.subtotalCentavos)} />
+              {p.descontoCupomCentavos > 0 && <Linha rotulo={`Cupom ${p.cupomCodigo}`} valor={`− ${reais(p.descontoCupomCentavos)}`} />}
+              {p.descontoPagamentoCentavos > 0 && <Linha rotulo="Desconto à vista" valor={`− ${reais(p.descontoPagamentoCentavos)}`} />}
+              <Linha rotulo={`${p.frete.nome} (${p.frete.prazo})`} valor={p.frete.valorCentavos ? reais(p.frete.valorCentavos) : "Grátis"} />
+              <Linha rotulo="Total" valor={reais(p.totalCentavos)} forte />
+              <Linha rotulo="Pagamento" valor={`${ROTULO_FORMA[p.formaPagamento]}${p.formaPagamento === "cartao" ? ` em ${p.parcelas}x` : ""}`} />
+            </dl>
+          </section>
+          <section className="tile p-4">
+            <h3 className="mb-2 text-sm font-bold">Cliente</h3>
+            <p className="text-sm leading-relaxed">
+              {p.contato.nome}
+              <br />
+              {documento(p.contato.documento)} · {p.contato.email}
+              <br />
+              WhatsApp {fone(p.contato.whatsapp)}
+              {p.aceitaWhatsapp ? " · aceita avisos" : " · não quer avisos"}
+            </p>
+          </section>
+          <section className="grid gap-4 sm:grid-cols-2">
+            <div className="tile p-4">
+              <h3 className="mb-2 text-sm font-bold">Entrega</h3>
+              {p.entrega ? endereco(p.entrega) : <p className="text-sm">Retirada na loja</p>}
+            </div>
+            <div className="tile p-4">
+              <h3 className="mb-2 text-sm font-bold">Cobrança</h3>
+              {p.cobranca ? endereco(p.cobranca) : <p className="text-sm text-muted">—</p>}
+            </div>
+          </section>
+          <section className="tile p-4">
+            <h3 className="mb-2 text-sm font-bold">Histórico</h3>
+            <ol className="space-y-2 text-sm">
+              {p.historico.map((h, i) => (
+                <li key={i} className="flex gap-2">
+                  <span className="text-muted tabular">{dataHora(h.quando)}</span>
+                  <span>
+                    <strong>{ROTULO_STATUS[h.para as StatusPedido] ?? h.para}</strong> · {h.quem}
+                    {h.motivo && <span className="block text-xs text-muted">{h.motivo}</span>}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+          <a href={`/pedido/${p.token}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold underline-offset-2 hover:underline">
+            <Icon name="eye" className="size-4" /> Ver como o cliente vê
+          </a>
+          {/* TODO(passo 20): aba Antifraude; TODO(passo 22): separação, NF, etiqueta e rastreio */}
+        </div>
+      )}
+      {aviso}
+    </Gaveta>
+  );
+}
+
+function Linha({ rotulo, valor, forte }: { rotulo: string; valor: string; forte?: boolean }) {
+  return (
+    <div className={cn("flex justify-between gap-3", forte && "border-t border-line pt-2 text-base font-bold")}>
+      <dt className={cn(!forte && "text-muted")}>{rotulo}</dt>
+      <dd>{valor}</dd>
+    </div>
+  );
+}

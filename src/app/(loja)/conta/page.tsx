@@ -47,7 +47,8 @@ export default function ContaPage() {
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${p.status === "Pago" ? "bg-info-50 text-info" : "bg-ok-50 text-ok"}`}>{p.status}</span>
               <span className="w-full text-sm text-muted sm:w-auto">{p.passo}</span>
               <div className="flex gap-2">
-                <Link href={`/pedido/${p.numero}`} className="rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-line-2">
+                {/* TODO(passo 23): área do cliente com pedidos reais; hoje é protótipo e o detalhe abre pelo link do pedido */}
+                <Link href="/conta" className="rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-line-2">
                   Detalhes
                 </Link>
                 {p.status === "Entregue" && <button className="rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-line-2">Pedir troca</button>}

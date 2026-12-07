@@ -1,62 +1,84 @@
 "use client";
 
+/*
+ * Carrinho da loja: o estado mora no servidor (Passo 16) e chega aqui já calculado
+ * (preço do momento, estoque, cupom, frete). Este contexto só guarda a última resposta.
+ */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import * as acoes from "@/modules/pedidos/acoes-loja";
+import type { RespostaCarrinho } from "@/modules/pedidos/acoes-loja";
+import type { VisaoCarrinho } from "@/modules/pedidos/repositorio";
 
-/** Item no navegador. Preço só para mostrar: o pedido recalcula tudo no servidor (Passo 16). */
-export type ItemCarrinho = { slug: string; sku: string; nome: string; tamanho: string; cor: string; preco: number; qtd: number; imagem: string | null };
+export type { VisaoCarrinho };
+type Resultado = { ok: boolean; erro?: string; aviso?: string | null };
 
 type Ctx = {
-  itens: ItemCarrinho[];
-  adicionar: (i: ItemCarrinho) => void;
-  alterarQtd: (sku: string, qtd: number) => void;
-  remover: (sku: string) => void;
-  limpar: () => void;
-  subtotal: number;
+  visao: VisaoCarrinho | null;
   quantidade: number;
+  ocupado: boolean;
+  adicionar: (sku: string, qtd: number) => Promise<Resultado>;
+  mudarQtd: (variacaoId: string, qtd: number) => Promise<Resultado>;
+  remover: (variacaoId: string) => Promise<Resultado>;
+  /** o checkout faz as próprias chamadas (com a escolha de frete e pagamento) e entrega a resposta aqui */
+  receber: (v: VisaoCarrinho) => void;
   aberto: boolean;
   setAberto: (v: boolean) => void;
 };
 
 const CarrinhoCtx = createContext<Ctx | null>(null);
-// v2: itens do catálogo real (o carrinho do protótipo, com produtos fictícios, fica para trás)
-const CHAVE = "shopbike:carrinho:v2";
+// carrinho do Passo 14, que ficava só no navegador: vai para o servidor uma vez e some daqui
+const CHAVE_ANTIGA = "shopbike:carrinho:v2";
 
 export function CarrinhoProvider({ children }: { children: React.ReactNode }) {
-  const [itens, setItens] = useState<ItemCarrinho[]>([]);
+  const [visao, setVisao] = useState<VisaoCarrinho | null>(null);
   const [aberto, setAberto] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
 
   useEffect(() => {
+    let antigo: { sku: string; qtd: number }[] = [];
     try {
-      const salvo = localStorage.getItem(CHAVE);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- hidratação do carrinho salvo
-      if (salvo) setItens(JSON.parse(salvo));
+      const salvo = localStorage.getItem(CHAVE_ANTIGA);
+      if (salvo) antigo = (JSON.parse(salvo) as { sku: string; qtd: number }[]).map((i) => ({ sku: String(i.sku), qtd: Number(i.qtd) || 1 }));
     } catch {}
+    const pedido = antigo.length ? acoes.trazerCarrinhoDoNavegador(antigo).then((r) => r.visao) : acoes.lerCarrinho();
+    pedido
+      .then((v) => {
+        setVisao(v);
+        if (antigo.length) localStorage.removeItem(CHAVE_ANTIGA);
+      })
+      .catch(() => {});
   }, []);
 
-  const salvar = useCallback((novo: ItemCarrinho[]) => {
-    setItens(novo);
+  const rodar = useCallback(async (fn: () => Promise<RespostaCarrinho>): Promise<Resultado> => {
+    setOcupado(true);
     try {
-      localStorage.setItem(CHAVE, JSON.stringify(novo));
-    } catch {}
+      const r = await fn();
+      setVisao(r.visao);
+      return { ok: r.ok, erro: r.erro, aviso: r.aviso };
+    } catch {
+      return { ok: false, erro: "Não conseguimos falar com a loja. Tente de novo." };
+    } finally {
+      setOcupado(false);
+    }
   }, []);
 
   const value = useMemo<Ctx>(
     () => ({
-      itens,
-      adicionar: (i) => {
-        const existe = itens.find((x) => x.sku === i.sku);
-        salvar(existe ? itens.map((x) => (x.sku === i.sku ? { ...x, qtd: x.qtd + i.qtd } : x)) : [...itens, i]);
-        setAberto(true);
+      visao,
+      quantidade: visao?.quantidade ?? 0,
+      ocupado,
+      adicionar: async (sku, qtd) => {
+        const r = await rodar(() => acoes.adicionarAoCarrinho(sku, qtd));
+        if (r.ok) setAberto(true);
+        return r;
       },
-      alterarQtd: (sku, qtd) => salvar(itens.map((x) => (x.sku === sku ? { ...x, qtd: Math.max(1, qtd) } : x))),
-      remover: (sku) => salvar(itens.filter((x) => x.sku !== sku)),
-      limpar: () => salvar([]),
-      subtotal: itens.reduce((s, x) => s + x.preco * x.qtd, 0),
-      quantidade: itens.reduce((s, x) => s + x.qtd, 0),
+      mudarQtd: (variacaoId, qtd) => rodar(() => acoes.mudarQuantidade(variacaoId, qtd)),
+      remover: (variacaoId) => rodar(() => acoes.tirarDoCarrinho(variacaoId)),
+      receber: setVisao,
       aberto,
       setAberto,
     }),
-    [itens, aberto, salvar],
+    [visao, ocupado, aberto, rodar],
   );
 
   return <CarrinhoCtx.Provider value={value}>{children}</CarrinhoCtx.Provider>;

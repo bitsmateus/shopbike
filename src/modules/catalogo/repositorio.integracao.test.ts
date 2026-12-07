@@ -86,6 +86,7 @@ async function criar(u: UsuarioSessao, extra: Partial<ProdutoEntrada> = {}) {
 describe("catálogo de exemplo", () => {
   it("carrega os 18 produtos do protótipo uma vez só, com códigos e SKUs únicos", async () => {
     // o exemplo só carrega com o catálogo vazio (outros arquivos de teste rodam antes e criam produtos)
+    await db().delete(schema.pedido); // pedido segura a variação (o vendido não some)
     await db().delete(schema.produto);
     const u = await editor();
     const r = await carregarCatalogoExemplo(u, ctx);

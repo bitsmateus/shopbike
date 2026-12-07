@@ -1,15 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { redirects, transportadoras } from "@/mock/painel";
-import { cn } from "@/lib/format";
+import { redirects } from "@/mock/painel";
+import type { FreteLista } from "@/modules/pedidos/frete";
 import { Icon } from "@/ui/icons";
 import { Abas, InterruptorLocal, useAviso } from "@/ui/painel/controles";
 import { Botao, CampoPainel, Card, Chip, SelectPainel } from "@/ui/painel/ui";
+import { FreteConfig } from "./frete";
 
 const abas = ["Loja", "Pagamentos", "Frete e entrega", "SEO e redirecionamentos", "Rastreamento", "Privacidade (LGPD)"] as const;
 
-export function Configuracoes() {
+export function Configuracoes({ frete }: { frete: FreteLista }) {
   const [aba, setAba] = useState<(typeof abas)[number]>("Loja");
   const { avisar, aviso } = useAviso();
   const salvar = (
@@ -109,62 +110,7 @@ export function Configuracoes() {
         </div>
       )}
 
-      {aba === "Frete e entrega" && (
-        <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
-          <Card titulo="Formas de envio" className="overflow-hidden">
-            <div className="-mx-5 overflow-x-auto">
-              <table className="tabela min-w-[560px]">
-                <thead>
-                  <tr>
-                    <th>Forma</th>
-                    <th>Tipo</th>
-                    <th>Cálculo</th>
-                    <th>Ativa</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {transportadoras.map((t) => (
-                    <tr key={t.nome} className={cn(!t.ativo && "opacity-60")}>
-                      <td className="font-semibold">{t.nome}</td>
-                      <td>{t.tipo}</td>
-                      <td>{t.api === "A confirmar" ? <Chip tom="warn">API a confirmar</Chip> : t.api}</td>
-                      <td>
-                        <InterruptorLocal inicial={t.ativo} rotulo={`Ativar ${t.nome}`} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-          <div className="space-y-4">
-            <Card titulo="Frete grátis">
-              <ul className="space-y-2 text-sm">
-                {[
-                  ["Sul (CEP 80000-000 a 99999-999)", "acima de R$ 299"],
-                  ["Tubarão e região", "Entrega ShopBike grátis"],
-                  ["Bikes acima de R$ 3.000", "PAC grátis para todo o Brasil"],
-                ].map(([r, v]) => (
-                  <li key={r} className="tile flex justify-between gap-3 p-3">
-                    <span>{r}</span>
-                    <span className="font-semibold">{v}</span>
-                  </li>
-                ))}
-              </ul>
-              <button className="mt-3 text-sm font-semibold">+ Regra</button>
-            </Card>
-            <Card titulo="Correios (contrato)">
-              <div className="grid gap-3">
-                <CampoPainel label="Cartão de postagem" defaultValue="Aguardando credenciais" readOnly />
-                <CampoPainel label="Prazo de manuseio padrão" defaultValue="1 dia útil" />
-                <label className="flex items-center justify-between text-sm">
-                  Aviso de recebimento (AR) <InterruptorLocal inicial={false} rotulo="AR" />
-                </label>
-              </div>
-            </Card>
-          </div>
-        </div>
-      )}
+      {aba === "Frete e entrega" && <FreteConfig dados={frete} />}
 
       {aba === "SEO e redirecionamentos" && (
         <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">

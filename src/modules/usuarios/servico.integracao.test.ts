@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { schema } from "@/db";
 import { listarAuditoria } from "@/modules/auditoria";
 import { redefinicaoValida, redefinirSenha, type UsuarioSessao } from "@/modules/auth/sessao";
 import { auditoriaDe, criarUsuario, db, usuarioPorId } from "@/test/apoio";
-import { alterarUsuario, convidar, definirAtivo, redefinirAutenticador, salvarPerfil } from "./servico";
+import { alterarUsuario, convidar, definirAtivo, listarPerfis, listarUsuarios, redefinirAutenticador, salvarPerfil } from "./servico";
 
 const ctx = { ip: "10.0.0.2" };
 const comoSessao = (u: Awaited<ReturnType<typeof criarUsuario>>): UsuarioSessao => ({ id: u.id, nome: u.nome, email: u.email, perfil: u.perfil, permissoes: [], deveTrocarSenha: false, sessaoId: "00000000-0000-0000-0000-000000000000" });
@@ -22,6 +22,11 @@ describe("convite", () => {
     expect(u).toMatchObject({ nome: "Ana Vendedora", perfil: "Vendedor", ativo: true, totpAtivo: false });
     const [link] = await db().select().from(schema.redefinicaoSenha).where(and(eq(schema.redefinicaoSenha.usuarioId, u.id), eq(schema.redefinicaoSenha.tipo, "convite")));
     expect(Math.round((link.expiraEm.getTime() - Date.now()) / 86_400_000)).toBe(7);
+    // a lista da equipe mostra o convite em aberto, e o perfil conta quem está nele
+    expect((await listarUsuarios()).find((x) => x.id === u.id)?.conviteAberto).toBe(true);
+    const [{ n }] = await db().select({ n: count() }).from(schema.usuario).where(and(eq(schema.usuario.perfil, "Vendedor"), eq(schema.usuario.ativo, true)));
+    expect((await listarPerfis()).find((p) => p.nome === "Vendedor")?.usuarios).toBe(n);
+    expect(n).toBeGreaterThan(0);
     expect(await auditoriaDe(admin.id)).toContain("usuario.convidado");
   });
 

@@ -4,7 +4,7 @@
  * Produto ligado ao ERP (codigo_erp preenchido) não aceita preço nem estoque pelo painel: vêm da Bruning.
  */
 import "server-only";
-import { and, asc, count, desc, eq, ilike, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { banco, schema } from "@/db";
 import { registrar } from "@/modules/auditoria";
 import { apagarSoltas } from "@/modules/midia/servidor";
@@ -13,7 +13,7 @@ import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import { dadosDoCadastro, notaCadastro, LIMITE_CADASTRO_FRACO } from "./qualidade";
 import { errosPorCampo, gerarSlug, normalizarEntrada, ProdutoEntrada, problemasParaPublicar, ROTULO_STATUS } from "./regras";
 
-const { produto, variacao, marca, categoria, produtoCategoria, slugAntigoProduto, slugAntigoCategoria, produtoFoto, midia } = schema;
+const { produto, variacao, marca, categoria, produtoCategoria, slugAntigoProduto, slugAntigoCategoria, produtoFoto, midia, pedidoItem } = schema;
 
 /*
  * Coluna da consulta de fora citada dentro de subconsulta. Com uma tabela só no FROM, o Drizzle escreve "id"
@@ -259,6 +259,19 @@ export async function salvarProduto(bruto: unknown, u: Quem, ctx: Contexto): Pro
       const saindo = (antes?.variacoes ?? []).filter((v) => !mantidas.includes(v.id));
       const presas = saindo.filter((v) => v.estoque > 0 || v.reservado > 0);
       if (presas.length) throw new ErroDeCampo({ variacoes: `Não dá para remover variação com estoque ou reserva: ${presas.map((v) => v.sku).join(", ")}.` });
+      // vendida (está em algum pedido): o pedido continua apontando para o SKU, então só desativa
+      const vendidas = saindo.length
+        ? await tx
+            .selectDistinct({ id: pedidoItem.variacaoId })
+            .from(pedidoItem)
+            .where(
+              inArray(
+                pedidoItem.variacaoId,
+                saindo.map((v) => v.id),
+              ),
+            )
+        : [];
+      if (vendidas.length) throw new ErroDeCampo({ variacoes: `Variação que já está em pedido não pode ser removida, só desativada: ${saindo.filter((v) => vendidas.some((x) => x.id === v.id)).map((v) => v.sku).join(", ")}.` });
       if (saindo.length) await tx.delete(variacao).where(and(eq(variacao.produtoId, id), notInArray(variacao.id, mantidas.length ? mantidas : ["00000000-0000-0000-0000-000000000000"])));
       for (const [i, v] of e.variacoes.entries()) {
         const anterior = antes?.variacoes.find((x) => x.id === v.id);

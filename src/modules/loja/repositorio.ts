@@ -10,6 +10,8 @@ import { banco, schema } from "@/db";
 import { listarRegras, obterConfig, paraRegra, promocoesValendo, redeAcimaDe12x } from "@/modules/precos/repositorio";
 import { regraDoProduto } from "@/modules/precos/parcelamento";
 import { precoVigente } from "@/modules/precos/promocao";
+import { larguraPara, urlMidia } from "@/modules/midia";
+import { STATUS_VENDIDOS } from "@/modules/pedidos/regras";
 import type { FonteProdutos } from "@/modules/vitrine/tipos";
 import {
   arosDoProduto,
@@ -25,7 +27,7 @@ import {
   type VitrinesLoja,
 } from "./regras";
 
-const { produto, variacao, marca, categoria, produtoCategoria, slugAntigoProduto, slugAntigoCategoria, produtoFoto, midia, promocao, promocaoItem } = schema;
+const { produto, variacao, marca, categoria, produtoCategoria, slugAntigoProduto, slugAntigoCategoria, produtoFoto, midia, promocao, promocaoItem, pedido, pedidoItem } = schema;
 
 /* subconsulta citando a tabela de fora (ver catalogo/repositorio.ts) */
 const ID_PRODUTO = sql.raw('"produto"."id"');
@@ -326,8 +328,13 @@ async function produtosDaFonte(fonte: FonteProdutos): Promise<CardLoja[]> {
     return (await montarCards(ls)).filter((c) => c.precoDe && c.disponivel > 0).slice(0, POR_VITRINE);
   }
   if (fonte === "mais-vendidos") {
-    // TODO(passo 16): ordenar pelos pedidos dos últimos 30 dias; até lá, os com estoque atualizados por último
-    const ls = await linhas(eq(produto.sobConsulta, false), [desc(produto.atualizadoEm)], POR_VITRINE * 2);
+    // unidades vendidas (pedidos pagos) nos últimos 30 dias; sem vendas ainda, os atualizados por último completam
+    const vendidos = sql`(select coalesce(sum(pi.qtd), 0) from ${pedidoItem} pi join ${pedido} pe on pe.id = pi.pedido_id
+      where pi.produto_id = ${ID_PRODUTO} and pe.status in (${sql.join(
+        STATUS_VENDIDOS.map((s) => sql`${s}`),
+        sql`, `,
+      )}) and pe.pago_em >= now() - interval '30 days')`;
+    const ls = await linhas(eq(produto.sobConsulta, false), [desc(vendidos), desc(produto.atualizadoEm)], POR_VITRINE * 2);
     return (await montarCards(ls)).filter((c) => c.disponivel > 0).slice(0, POR_VITRINE);
   }
   const cats = await todasCategorias();
@@ -362,4 +369,98 @@ export async function cardsPorIds(ids: string[]) {
   const cards = await montarCards(await linhas(inArray(produto.id, unicos), undefined, unicos.length));
   const pos = new Map(unicos.map((id, i) => [id, i]));
   return cards.sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
+}
+
+/* ---------------------------------------------------------------- carrinho e pedido (Passo 16) */
+
+export type VariacaoParaPedido = {
+  variacaoId: string;
+  sku: string;
+  produtoId: string;
+  slug: string;
+  nome: string;
+  /** "Tamanho M · Preto · Aro 29" */
+  variacaoTexto: string;
+  imagem: string | null;
+  precoCentavos: number;
+  precoDeCentavos: number | null;
+  sobConsulta: boolean;
+  disponivel: number;
+  pesoGramas: number | null;
+  manuseioDias: number;
+  marcaId: string | null;
+  /** todas as categorias do produto e as de cima (cupom por categoria) */
+  categorias: string[];
+  ehBike: boolean;
+  parcelas: { maxParcelas: number; parcelaMinimaCentavos: number };
+};
+
+/**
+ * Variações vendáveis (produto ativo, variação ativa) com o preço do momento, para o carrinho e para o pedido.
+ * As que não voltam saíram da loja e o carrinho avisa.
+ */
+export async function variacoesParaPedido(variacaoIds: string[]): Promise<VariacaoParaPedido[]> {
+  const ids = [...new Set(variacaoIds)].filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (!ids.length) return [];
+  const vs = await db()
+    .select({
+      variacaoId: variacao.id,
+      sku: variacao.sku,
+      produtoId: variacao.produtoId,
+      tamanho: variacao.tamanho,
+      cor: variacao.cor,
+      aro: variacao.aro,
+      disponivel: sql<number>`greatest(${variacao.estoque} - ${variacao.reservado}, 0)::int`,
+      pesoGramas: produto.pesoGramas,
+      manuseioDias: produto.manuseioDias,
+    })
+    .from(variacao)
+    .innerJoin(produto, eq(produto.id, variacao.produtoId))
+    .where(and(inArray(variacao.id, ids), eq(variacao.ativo, true), eq(produto.status, "ativo")));
+  if (!vs.length) return [];
+  const produtoIds = [...new Set(vs.map((v) => v.produtoId))];
+  const ls = await linhas(inArray(produto.id, produtoIds), undefined, produtoIds.length);
+  const marcaDe = new Map(ls.map((l) => [l.id, l.marcaId]));
+  const [cards, cats, vinculos] = await Promise.all([
+    montarCards(ls),
+    todasCategorias(),
+    db().select({ produtoId: produtoCategoria.produtoId, categoriaId: produtoCategoria.categoriaId }).from(produtoCategoria).where(inArray(produtoCategoria.produtoId, produtoIds)),
+  ]);
+  const porId = new Map(cards.map((c) => [c.id, c]));
+  const fotos = await capasDe(produtoIds);
+  return vs.flatMap((v) => {
+    const c = porId.get(v.produtoId);
+    if (!c) return [];
+    const categorias = [...new Set(vinculos.filter((x) => x.produtoId === v.produtoId).flatMap((x) => caminho(cats, x.categoriaId).map((k) => k.id)))];
+    const capa = fotos.get(v.produtoId) ?? null;
+    return [
+      {
+        variacaoId: v.variacaoId,
+        sku: v.sku,
+        produtoId: v.produtoId,
+        slug: c.slug,
+        nome: c.nome,
+        variacaoTexto: [v.tamanho && `Tamanho ${v.tamanho}`, v.cor, v.aro && `Aro ${v.aro}`].filter(Boolean).join(" · "),
+        imagem: capa ? urlMidia(capa.midiaId, larguraPara(capa.larguras, 160)) : null,
+        precoCentavos: c.preco,
+        precoDeCentavos: c.precoDe,
+        sobConsulta: c.sobConsulta,
+        disponivel: v.disponivel,
+        pesoGramas: v.pesoGramas,
+        manuseioDias: v.manuseioDias,
+        marcaId: marcaDe.get(v.produtoId) ?? null,
+        categorias,
+        ehBike: c.ehBike,
+        parcelas: c.parcelas,
+      },
+    ];
+  });
+}
+
+/** Variação pelo SKU (o botão "comprar" e o carrinho antigo do navegador mandam o SKU). */
+export async function variacaoIdsPorSku(skus: string[]) {
+  const lista = [...new Set(skus)].filter((s) => typeof s === "string" && s.length > 0 && s.length <= 80).slice(0, 50);
+  if (!lista.length) return new Map<string, string>();
+  const rs = await db().select({ id: variacao.id, sku: variacao.sku }).from(variacao).where(inArray(variacao.sku, lista));
+  return new Map(rs.map((r) => [r.sku, r.id]));
 }

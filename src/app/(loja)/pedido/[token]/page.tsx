@@ -1,0 +1,129 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { reais } from "@/lib/format";
+import { ROTULO_FORMA, ROTULO_STATUS } from "@/modules/pedidos";
+import { pedidoPorToken } from "@/modules/pedidos/repositorio";
+import { Icon } from "@/ui/icons";
+
+export const metadata: Metadata = { title: "Seu pedido", robots: { index: false, follow: false } };
+
+type Props = { params: Promise<{ token: string }> };
+
+/** Tela do pedido pelo link secreto (token): status, itens e valores. Sem CPF, e-mail mascarado. */
+export default async function PedidoConcluido({ params }: Props) {
+  const { token } = await params;
+  const p = await pedidoPorToken(token);
+  if (!p) notFound();
+
+  const aguardando = p.status === "aguardando_pagamento" || p.status === "em_analise";
+  const cancelado = p.status === "cancelado";
+  const pix = p.formaPagamento === "pix";
+  const pago = !aguardando && !cancelado && p.status !== "bloqueado";
+  const etapas: [string, boolean][] = [
+    ["Pedido recebido", true],
+    [pix ? "Pix pago" : "Pagamento aprovado", pago],
+    ["Em separação", ["em_separacao", "faturado", "autorizado", "enviado", "entregue"].includes(p.status)],
+    ["Nota fiscal", ["faturado", "autorizado", "enviado", "entregue"].includes(p.status)],
+    [p.frete.tipo === "retirada" ? "Pronto para retirar" : "Enviado", ["enviado", "entregue"].includes(p.status)],
+  ];
+  const expira = p.expiraEm ? new Date(p.expiraEm).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }) : null;
+
+  return (
+    <div className="container-loja max-w-3xl pt-10">
+      <div className="text-center">
+        <div className={`mx-auto grid size-16 place-items-center rounded-full ${cancelado ? "bg-snow" : aguardando ? "bg-warn-50" : "bg-ok-50"}`}>
+          <Icon name={cancelado ? "close" : aguardando ? (pix ? "pix" : "card") : "check"} className={`size-8 ${cancelado ? "text-faint" : aguardando ? "text-warn" : "text-ok"}`} />
+        </div>
+        <h1 className="mt-5 text-3xl font-bold tracking-tight md:text-4xl">{cancelado ? "Pedido cancelado" : aguardando ? `Pedido recebido, ${p.nome}!` : "Pedido confirmado!"}</h1>
+        <p className="mt-2 text-muted">
+          Pedido <strong className="text-ink">#{p.numero}</strong> · {ROTULO_STATUS[p.status]}
+        </p>
+      </div>
+
+      {aguardando && (
+        <div className="mt-8 rounded-[28px] p-6 ring-1 ring-line" role="status">
+          <p className="text-sm text-muted">Valor a pagar ({ROTULO_FORMA[p.formaPagamento]}{p.formaPagamento === "cartao" && p.parcelas > 1 ? ` em ${p.parcelas}x` : ""})</p>
+          <p className="text-3xl font-bold tabular">{reais(p.totalCentavos)}</p>
+          {expira && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-warn-50 px-3 py-1 text-xs font-semibold text-warn">
+              <Icon name="clock" className="size-3.5" /> Reservamos seus produtos até {expira}
+            </p>
+          )}
+          {/* TODO(passo 17/18): QR Code do Pix e pagamento com cartão (Rede, 3DS) entram aqui */}
+          <p className="mt-4 text-sm text-muted">Homologação: o pagamento online (Pix e cartão) entra nas próximas etapas da implantação.</p>
+        </div>
+      )}
+      {cancelado && <p className="mt-6 text-center text-sm text-muted">Os produtos voltaram para o estoque. Se ainda quiser, é só fazer um novo pedido.</p>}
+
+      {!cancelado && (
+        <div className="mt-8 rounded-[28px] bg-snow p-6">
+          <h2 className="font-bold">Acompanhe seu pedido</h2>
+          <ol className="mt-5 grid gap-4 sm:grid-cols-5">
+            {etapas.map(([t, feito], i) => (
+              <li key={t} className="flex items-center gap-3 sm:flex-col sm:text-center">
+                <span className={`grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold ${feito ? "bg-ink text-white" : "bg-white text-faint ring-1 ring-line-2"}`}>{feito ? <Icon name="check" className="size-4" /> : i + 1}</span>
+                <span className={`text-sm ${feito ? "font-semibold" : "text-muted"}`}>{t}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      <div className="mt-8 rounded-[28px] p-6 ring-1 ring-line">
+        <h2 className="font-bold">Itens</h2>
+        <ul className="mt-4 divide-y divide-line text-sm">
+          {p.itens.map((i) => (
+            <li key={i.sku} className="flex justify-between gap-3 py-3">
+              <span>
+                <span className="font-medium">
+                  {i.qtd}× {i.nome}
+                </span>
+                <span className="block text-xs text-muted">{i.variacaoTexto}</span>
+              </span>
+              <span className="font-semibold tabular">{reais(i.precoUnitarioCentavos * i.qtd)}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="mt-4 space-y-2 border-t border-line pt-4 text-sm tabular">
+          <div className="flex justify-between">
+            <dt className="text-muted">Subtotal</dt>
+            <dd>{reais(p.subtotalCentavos)}</dd>
+          </div>
+          {p.descontoCupomCentavos > 0 && (
+            <div className="flex justify-between text-ok">
+              <dt>Cupom {p.cupomCodigo}</dt>
+              <dd>− {reais(p.descontoCupomCentavos)}</dd>
+            </div>
+          )}
+          {p.descontoPagamentoCentavos > 0 && (
+            <div className="flex justify-between text-ok">
+              <dt>Desconto à vista</dt>
+              <dd>− {reais(p.descontoPagamentoCentavos)}</dd>
+            </div>
+          )}
+          <div className="flex justify-between">
+            <dt className="text-muted">
+              {p.frete.nome} · {p.frete.prazo}
+            </dt>
+            <dd>{p.frete.valorCentavos ? reais(p.frete.valorCentavos) : "Grátis"}</dd>
+          </div>
+          <div className="flex justify-between border-t border-line pt-3 text-lg font-bold">
+            <dt>Total</dt>
+            <dd>{reais(p.totalCentavos)}</dd>
+          </div>
+        </dl>
+        <p className="mt-4 text-sm text-muted">
+          {p.entrega ? `Entrega em ${p.entrega.bairro}, ${p.entrega.cidade}/${p.entrega.uf}. ` : "Retirada na loja. "}
+          Guarde este link para acompanhar o pedido ({p.email}).
+        </p>
+      </div>
+
+      <div className="mt-8 flex flex-wrap justify-center gap-3">
+        <Link href="/" className="inline-flex h-12 items-center rounded-full bg-ink px-6 font-semibold text-white">
+          Continuar comprando
+        </Link>
+      </div>
+    </div>
+  );
+}

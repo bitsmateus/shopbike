@@ -6,7 +6,8 @@ import { textoEstoque, type FotoLoja, type ProdutoLoja } from "@/modules/loja";
 import { precoAVista, tabelaParcelas } from "@/modules/precos/parcelamento";
 import { Icon } from "@/ui/icons";
 import { useCarrinho } from "./carrinho";
-import { FotoProduto, urlMiniatura } from "./foto";
+import { freteDoProduto } from "@/modules/pedidos/acoes-loja";
+import { FotoProduto } from "./foto";
 import { Qtd } from "./mini-carrinho";
 import { Preco } from "./preco";
 import { Selo } from "./product-card";
@@ -18,7 +19,7 @@ function fotosDaCor(fotos: FotoLoja[], cor: string) {
 }
 
 export function CompraProduto({ p }: { p: ProdutoLoja }) {
-  const { adicionar } = useCarrinho();
+  const { adicionar, ocupado } = useCarrinho();
   const [cor, setCor] = useState(p.cores[0]?.nome ?? "");
   const [tamanho, setTamanho] = useState<string | null>(p.tamanhos.length <= 1 ? (p.tamanhos[0] ?? "") : null);
   const [qtd, setQtd] = useState(1);
@@ -35,12 +36,14 @@ export function CompraProduto({ p }: { p: ProdutoLoja }) {
   const parcelas = useMemo(() => tabelaParcelas(p.preco, p.parcelas.maxParcelas, { limiteLoja: p.parcelas.maxParcelas, parcelaMinimaCentavos: p.parcelas.parcelaMinimaCentavos }), [p]);
   const tamanhoDe = p.ehBike ? "Tamanho do quadro" : "Tamanho";
 
-  const comprar = () => {
+  const comprar = async () => {
     if (tamanho === null) return setErro("Escolha o tamanho.");
     if (!variacao || variacao.disponivel <= 0) return setErro("Sem estoque nessa combinação.");
     if (qtd > variacao.disponivel) return setErro(variacao.disponivel === 1 ? "Só temos 1 unidade." : `Só temos ${variacao.disponivel} unidades.`);
     setErro("");
-    adicionar({ slug: p.slug, sku: variacao.sku, nome: p.nome, tamanho: variacao.tamanho, cor: variacao.cor, preco: p.preco, qtd, imagem: urlMiniatura(fotos[0] ?? p.capa) });
+    // o servidor confere estoque e preço de novo
+    const r = await adicionar(variacao.sku, qtd);
+    if (!r.ok) setErro(r.erro ?? "Não deu para adicionar.");
   };
 
   return (
@@ -224,7 +227,7 @@ export function CompraProduto({ p }: { p: ProdutoLoja }) {
           ) : (
             <div className="flex gap-3">
               <Qtd valor={qtd} onChange={(n) => setQtd(Math.max(1, n))} />
-              <button onClick={comprar} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-red font-semibold text-white transition hover:bg-red-600">
+              <button onClick={comprar} disabled={ocupado} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-red font-semibold text-white transition hover:bg-red-600">
                 <Icon name="cart" className="size-5" /> Adicionar ao carrinho
               </button>
             </div>
@@ -244,7 +247,7 @@ export function CompraProduto({ p }: { p: ProdutoLoja }) {
           </a>
         </div>
 
-        {!p.sobConsulta && <Frete />}
+        {!p.sobConsulta && (variacao?.sku ?? p.variacoes[0]?.sku) && <Frete sku={(variacao?.sku ?? p.variacoes[0]?.sku)!} qtd={qtd} />}
 
         <ul className="mt-6 grid gap-3 text-sm text-muted sm:grid-cols-2">
           {p.garantia && (
@@ -269,21 +272,19 @@ export function CompraProduto({ p }: { p: ProdutoLoja }) {
   );
 }
 
-function Frete() {
+function Frete({ sku, qtd }: { sku: string; qtd: number }) {
   const [cep, setCep] = useState("");
   const [res, setRes] = useState<null | { nome: string; prazo: string; valor: number }[]>(null);
-  const calcular = (e: React.FormEvent) => {
+  const [erro, setErro] = useState("");
+  const [calculando, setCalculando] = useState(false);
+  const calcular = async (e: React.FormEvent) => {
     e.preventDefault();
-    const digitos = cep.replace(/\D/g, "");
-    if (digitos.length !== 8) return;
-    const sul = /^(8|9)/.test(digitos);
-    setRes([
-      { nome: "Retirada na loja (Tubarão)", prazo: "Hoje, após a montagem", valor: 0 },
-      { nome: "Entrega ShopBike", prazo: "1 a 2 dias úteis", valor: digitos.startsWith("887") ? 0 : -1 },
-      { nome: "PAC", prazo: sul ? "4 dias úteis" : "8 dias úteis", valor: sul ? 0 : 6_890 },
-      { nome: "Sedex", prazo: sul ? "2 dias úteis" : "4 dias úteis", valor: sul ? 2_190 : 12_490 },
-      { nome: "Jamef Econômico", prazo: sul ? "5 dias úteis" : "9 dias úteis", valor: sul ? 4_900 : 9_800 },
-    ].filter((x) => x.valor >= 0));
+    if (cep.replace(/\D/g, "").length !== 8) return setErro("Digite os 8 números do CEP.");
+    setCalculando(true);
+    const r = await freteDoProduto(sku, qtd, cep).catch(() => ({ ok: false as const, erro: "Não conseguimos calcular agora." }));
+    setCalculando(false);
+    setErro(r.ok ? "" : r.erro);
+    setRes(r.ok ? r.opcoes.map((o) => ({ nome: o.nome, prazo: o.prazoTexto, valor: o.valorCentavos })) : null);
   };
   return (
     <div className="mt-6 rounded-3xl p-4 ring-1 ring-line">
@@ -300,8 +301,15 @@ function Frete() {
           placeholder="Calcule o frete: digite seu CEP"
           className="h-10 flex-1 rounded-full bg-snow px-4 text-sm outline-none focus:ring-1 focus:ring-line-2"
         />
-        <button className="h-10 rounded-full bg-ink px-4 text-sm font-semibold text-white">Calcular</button>
+        <button disabled={calculando} className="h-10 rounded-full bg-ink px-4 text-sm font-semibold text-white disabled:opacity-60">
+          {calculando ? "Calculando…" : "Calcular"}
+        </button>
       </form>
+      {erro && (
+        <p role="status" className="mt-2 text-sm text-muted">
+          {erro}
+        </p>
+      )}
       {res && (
         <ul className="rise mt-3 divide-y divide-line text-sm">
           {res.map((r) => (

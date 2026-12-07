@@ -17,6 +17,19 @@ export async function register() {
   await migrarOuEncerrar(process.env.DATABASE_URL);
   // índice da busca (Passo 15): em segundo plano, sem atrasar a subida; sem Meilisearch, a loja busca no Postgres
   if (process.env.MEILISEARCH_URL) void import("./modules/busca/repositorio").then((m) => m.garantirIndice());
+  // pedidos sem pagamento no prazo devolvem o estoque (Passo 16); vai para o worker (pg-boss) quando ele existir
+  const { expirarPedidos, limparCarrinhosVelhos } = await import("./modules/pedidos/repositorio");
+  let voltas = 0;
+  const rotina = async () => {
+    try {
+      await expirarPedidos();
+      if (voltas++ % 60 === 0) await limparCarrinhosVelhos();
+    } catch (e) {
+      console.log(JSON.stringify({ nivel: "erro", evento: "pedido.rotina_falhou", motivo: e instanceof Error ? e.message : String(e) }));
+    }
+  };
+  setInterval(rotina, 60_000).unref();
+  void rotina();
 }
 
 /*
