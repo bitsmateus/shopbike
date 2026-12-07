@@ -1,6 +1,6 @@
 # Deploy no Easypanel
 
-Como colocar a ShopBike no ar. **O Easypanel atual é provisório:** o destino final é o servidor próprio da ShopBike (ver "Mudança de servidor" no fim). Cada passo do roteiro (`docs/ROTEIRO.md`) termina com um deploy na **homologação**; a **produção** só existe depois do login real do painel (Passo 3) e da aprovação da loja.
+Como colocar a ShopBike no ar. **Ainda não há servidor:** a ShopBike vai contratar um servidor novo e, até lá, tudo roda local (`docs/RODAR-LOCAL.md`). Este guia vale para o servidor novo, com Easypanel. Sem Easypanel, o `docker-compose.yml` da raiz também sobe aplicação e banco em qualquer servidor com Docker. Cada passo do roteiro (`docs/ROTEIRO.md`) termina com um deploy na **homologação**; a **produção** só existe depois do login real do painel (Passo 3) e da aprovação da loja.
 
 ## Ambientes
 

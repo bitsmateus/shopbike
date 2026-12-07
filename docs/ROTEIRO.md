@@ -1,10 +1,10 @@
 # Roteiro de desenvolvimento
 
-Do protótipo aprovado até desligar a Climba, em passos pequenos. A homologação roda primeiro num Easypanel provisório; tudo é feito para mudar sem retrabalho para o servidor da ShopBike (Passo 27). Cada passo segue o mesmo ciclo:
+Do protótipo aprovado até desligar a Climba, em passos pequenos. Enquanto o servidor novo da ShopBike não chega, cada passo roda no computador do Mateus com Docker; tudo é feito para subir sem retrabalho no servidor deles (Passo 27). Cada passo segue o mesmo ciclo:
 
 1. **Faz:** código + testes automáticos.
 2. **Testa na prática:** a imagem Docker de produção roda localmente e o fluxo é exercitado de ponta a ponta (navegador de verdade).
-3. **Coloca no ar:** envio ao GitHub → deploy automático na homologação → conferência em `/api/saude` e nas telas.
+3. **Coloca no ar:** envio ao GitHub → o Mateus roda no computador dele com `docker compose up -d --build` (`docs/RODAR-LOCAL.md`), a mesma imagem do servidor. Quando o servidor novo da ShopBike existir, o mesmo envio passa a atualizar a homologação lá (`docs/DEPLOY.md`).
 4. **Aprovação:** o Mateus confere na homologação e libera o próximo passo.
 
 Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendências que travam").
@@ -13,8 +13,8 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 | # | Passo | Pronto quando | Status |
 |---|---|---|---|
-| 1 | **Container e homologação no ar** | Imagem de produção (`Dockerfile`), `/api/saude`, senha na homologação, volume da vitrine, deploy no Easypanel | ✅ testado · aguardando deploy |
-| 2 | **Banco de dados** | Postgres no Easypanel, Drizzle com migrações rodando no deploy, `/api/saude` checa o banco | ✅ testado · aguardando deploy |
+| 1 | **Container e homologação no ar** | Imagem de produção (`Dockerfile`), `/api/saude`, senha na homologação, volume da vitrine; `docker-compose.yml` para rodar local | ✅ testado · rodar local |
+| 2 | **Banco de dados** | Postgres, Drizzle com migrações rodando ao subir, `/api/saude` checa o banco | ✅ testado · rodar local |
 | 3 | **Login real do painel** | Usuários no banco, senha Argon2id, sessão em cookie seguro, sair, trocar senha; primeiro administrador criado por variável de ambiente | 🔜 |
 | 4 | **2FA obrigatório** | TOTP (app autenticador) para todo usuário do painel, com códigos de recuperação | |
 | 5 | **Perfis, permissões e auditoria** | As telas respeitam o perfil; ações sensíveis gravam quem, quando e o quê; `/admin/usuarios` e `/admin/auditoria` com dados reais | |
@@ -66,13 +66,12 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 | 24 | Notificações WhatsApp (NX) e e-mail, recuperação de carrinho e Pix | ⏳ templates aprovados na Meta |
 | 25 | Link de pagamento do vendedor, cupons, promoções, leads, avaliações | |
 | 26 | API para a IA (n8n) e para o CRM NX; relatórios lendo o banco; GA4, Meta Pixel e CAPI | |
-| 27 | **Mudança para o servidor da ShopBike:** Easypanel (ou Docker) no servidor deles, restauração do banco e dos arquivos a partir do backup, variáveis, domínio e HTTPS; a homologação provisória é desligada | ⏳ servidor da ShopBike |
+| 27 | **Servidor da ShopBike:** Easypanel (ou Docker) no servidor novo, homologação com domínio e HTTPS, restauração do banco e dos arquivos se já houver dados | ⏳ servidor da ShopBike |
 | 28 | Migração da Climba, redirecionamentos 301, testes com a equipe, treinamento e virada | ⏳ exportações da Climba, DNS |
 
 ## Pendências que travam passos (pedir já, em paralelo)
 
-- **Easypanel provisório:** criado pelo Mateus para a homologação (trava o deploy do Passo 1).
-- **Servidor da ShopBike:** especificação da máquina e acesso, para a mudança (Passo 27).
+- **Servidor da ShopBike:** a loja vai contratar um servidor novo. Até lá, tudo roda local; o servidor é necessário antes da homologação com a equipe e da virada (Passo 27).
 - **DNS** de `shopbike.com.br`: quem administra (para `homolog.` e, na virada, o domínio principal).
 - **Bruning:** documentação da API V1 da Climba, endpoints usados, se aceitam trocar URL e token (Passo 11).
 - **Rede:** PV e token de sandbox e produção, 3DS habilitado, teste de 13x a 21x (Passo 17).

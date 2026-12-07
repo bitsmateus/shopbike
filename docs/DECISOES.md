@@ -170,3 +170,10 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Opcional até o login:** sem `DATABASE_URL` o app funciona e `/api/saude` mostra `"banco": "não configurado"`. A partir do Passo 3 o banco passa a ser obrigatório.
 - **Portabilidade testada:** `pg_dump` de um banco → `pg_restore` num banco novo com outra senha → app apontado para ele: dado preservado e migrações reconhecidas. É o procedimento da mudança para o servidor da ShopBike.
 - **Local:** `npm run db:local` sobe um Postgres 16 com `docker-compose.dev.yml`.
+
+## 07/12/2026 · Sem servidor por enquanto: tudo roda local
+
+- **Decisão (Mateus):** a ShopBike vai contratar um servidor novo; o Easypanel provisório não será montado. Até o servidor chegar, cada passo é conferido no computador do Mateus.
+- **Como:** `docker-compose.yml` na raiz sobe a aplicação (a mesma imagem do servidor) e o PostgreSQL 16, com volumes para o banco e para os dados da vitrine. Comando único: `docker compose up -d --build`. Guia para Windows em `docs/RODAR-LOCAL.md`.
+- **Efeito:** o mesmo `docker-compose.yml` serve para subir num servidor só com Docker, se a loja não quiser Easypanel. O guia do Easypanel (`docs/DEPLOY.md`) fica para o servidor novo.
+- **Regra mantida:** sem domínio público e sem senha, nada fica exposto; ao rodar local, o painel só é acessível do próprio computador.

@@ -31,6 +31,10 @@ As regras de parcelamento (`src/modules/precos`) e a nota de risco (`src/modules
 
 ## Rodar
 
+**Igual ao servidor (aplicação + banco, com Docker):** `docker compose up -d --build`. Passo a passo para Windows em `docs/RODAR-LOCAL.md`.
+
+**Para programar:**
+
 Requer Node.js 22+.
 
 ```bash
