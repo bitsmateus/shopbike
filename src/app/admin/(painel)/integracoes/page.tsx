@@ -3,17 +3,18 @@ import { integracaoLog } from "@/mock/operacao";
 import { tokensApi } from "@/mock/painel";
 import { cn } from "@/lib/format";
 import { Icon, type IconName } from "@/ui/icons";
-import { Botao, Cabecalho, Card, Chip } from "@/ui/painel/ui";
+import { Botao, Cabecalho, Card, Chip, Vazio } from "@/ui/painel/ui";
 
 export const metadata: Metadata = { title: "Integrações" };
 
+// TODO(passos 11, 17, 18, 22, 24 e 26): status de cada integração lido da configuração e do log reais.
 const servicos: { nome: string; uso: string; status: "ok" | "aviso" | "pendente"; detalhe: string; icon: IconName }[] = [
-  { nome: "ERP Bruning", uso: "Produtos, estoque, preços, pedidos e NF", status: "aviso", detalhe: "1 erro na última hora", icon: "sync" },
-  { nome: "e.Rede", uso: "Cartão até 21x, 3DS", status: "ok", detalhe: "Sandbox · token válido", icon: "card" },
+  { nome: "ERP Bruning", uso: "Produtos, estoque, preços, pedidos e NF", status: "pendente", detalhe: "Não conectado", icon: "sync" },
+  { nome: "e.Rede", uso: "Cartão até 21x, 3DS", status: "pendente", detalhe: "Aguardando PV e token", icon: "card" },
   { nome: "Pix", uso: "QR dinâmico e baixa automática", status: "pendente", detalhe: "Provedor a definir", icon: "pix" },
   { nome: "Correios", uso: "Preço, prazo, etiqueta e rastreio", status: "pendente", detalhe: "Aguardando credenciais do contrato", icon: "truck" },
-  { nome: "NX · WhatsApp oficial", uso: "Notificações e recuperação", status: "ok", detalhe: "8 templates aprovados", icon: "whatsapp" },
-  { nome: "Agente de IA (n8n)", uso: "Catálogo e status de pedido", status: "ok", detalhe: "312 consultas hoje", icon: "users" },
+  { nome: "NX · WhatsApp oficial", uso: "Notificações e recuperação", status: "pendente", detalhe: "Aguardando templates aprovados na Meta", icon: "whatsapp" },
+  { nome: "Agente de IA (n8n)", uso: "Catálogo e status de pedido", status: "pendente", detalhe: "Não conectado", icon: "users" },
 ];
 
 const tom = { ok: "bg-ok", aviso: "bg-[#e7a33e]", pendente: "bg-line-2" } as const;
@@ -24,9 +25,9 @@ export default function IntegracoesPage() {
       <Cabecalho
         titulo="Integrações"
         kpis={[
-          { icon: "sync", rotulo: "Última sincronização", valor: "13:58" },
-          { icon: "box", rotulo: "SKUs atualizados hoje", valor: "1.284" },
-          { icon: "alert", rotulo: "Erros (24 h)", valor: "1" },
+          { icon: "sync", rotulo: "Última sincronização", valor: integracaoLog[0]?.quando ?? "—" },
+          { icon: "box", rotulo: "SKUs atualizados hoje", valor: "0" },
+          { icon: "alert", rotulo: "Erros (24 h)", valor: `${integracaoLog.filter((l) => l.resultado === "erro").length}` },
         ]}
       />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -54,6 +55,9 @@ export default function IntegracoesPage() {
           A Bruning chama a API compatível com a Climba V1 (<code className="rounded bg-white px-1.5 py-0.5 text-xs">/api/v1</code>, cabeçalho <code className="rounded bg-white px-1.5 py-0.5 text-xs">x-idcommerce-api-token</code>). Do lado dela,
           muda só a URL e o token.
         </p>
+        {integracaoLog.length === 0 ? (
+          <Vazio icone="sync" titulo="Nenhuma chamada registrada" texto="Quando a Bruning começar a chamar a API, cada chamada aparece aqui." />
+        ) : (
         <div className="-mx-5 overflow-x-auto">
           <table className="w-full min-w-[760px] text-sm">
             <thead>
@@ -85,9 +89,13 @@ export default function IntegracoesPage() {
             </tbody>
           </table>
         </div>
+        )}
       </Card>
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Card titulo="Tokens de API" ferramentas={<Botao tom="ink"><Icon name="plus" className="size-4" /> Novo token</Botao>} className="overflow-hidden">
+          {tokensApi.length === 0 ? (
+            <Vazio icone="lock" titulo="Nenhum token criado" texto="Crie um token para cada integração (Bruning, IA, CRM)." />
+          ) : (
           <div className="-mx-5 overflow-x-auto">
             <table className="tabela min-w-[720px]">
               <thead>
@@ -119,6 +127,7 @@ export default function IntegracoesPage() {
               </tbody>
             </table>
           </div>
+          )}
           <p className="mt-3 text-xs text-muted">O token aparece uma única vez, na criação. Cada chamada fica no log com data, rota e resultado.</p>
         </Card>
         <Card titulo="API para a IA de vendas">

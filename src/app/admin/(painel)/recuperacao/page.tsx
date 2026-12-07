@@ -2,25 +2,40 @@ import type { Metadata } from "next";
 import { recuperacoes, type Recuperacao } from "@/mock/painel";
 import { cn, reais, reaisCurto } from "@/lib/format";
 import { Icon } from "@/ui/icons";
-import { Cabecalho, Card, Chip, type Tom } from "@/ui/painel/ui";
+import { Cabecalho, Card, Chip, Vazio, type Tom } from "@/ui/painel/ui";
 
 export const metadata: Metadata = { title: "Recuperação de vendas" };
 
 const tom: Record<Recuperacao["etapa"], Tom> = { Aguardando: "neutro", "Mensagem enviada": "info", Lida: "info", "Respondeu · com vendedor": "warn", Recuperado: "ok", Perdido: "apagado" };
 
+// TODO(passo 24): carrinhos abandonados e Pix não pagos lidos do banco.
 export default function RecuperacaoPage() {
+  const carrinhos = recuperacoes.filter((r) => r.tipo === "Carrinho").length;
+  const recuperados = recuperacoes.filter((r) => r.etapa === "Recuperado");
+  const pctRecuperado = recuperacoes.length ? Math.round((recuperados.length / recuperacoes.length) * 100) : 0;
+  const naEtapa = (...etapas: Recuperacao["etapa"][]) => recuperacoes.filter((r) => etapas.includes(r.etapa)).length;
+  const funil: [string, number][] = [
+    ["Abandonos", recuperacoes.length],
+    ["Mensagem enviada", recuperacoes.length - naEtapa("Aguardando")],
+    ["Lida", naEtapa("Lida", "Respondeu · com vendedor", "Recuperado")],
+    ["Respondeu", naEtapa("Respondeu · com vendedor", "Recuperado")],
+    ["Recuperado", recuperados.length],
+  ];
   return (
     <>
       <Cabecalho
         titulo="Recuperação de vendas"
         kpis={[
-          { icon: "cart", rotulo: "Carrinhos abandonados (mês)", valor: "312" },
-          { icon: "check", rotulo: "Recuperados", valor: "41 · 13%" },
-          { icon: "chart", rotulo: "Valor recuperado", valor: reaisCurto(9_480_000) },
+          { icon: "cart", rotulo: "Carrinhos abandonados (mês)", valor: `${carrinhos}` },
+          { icon: "check", rotulo: "Recuperados", valor: `${recuperados.length} · ${pctRecuperado}%` },
+          { icon: "chart", rotulo: "Valor recuperado", valor: reaisCurto(recuperados.reduce((s, r) => s + r.valor, 0)) },
         ]}
       />
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
         <Card titulo="Em andamento" className="overflow-hidden">
+          {recuperacoes.length === 0 ? (
+            <Vazio icone="cart" titulo="Nada em andamento" texto="Carrinhos abandonados e Pix não pagos aparecem aqui quando acontecerem." />
+          ) : (
           <div className="-mx-5 overflow-x-auto">
             <table className="tabela min-w-[760px]">
               <thead>
@@ -53,6 +68,7 @@ export default function RecuperacaoPage() {
               </tbody>
             </table>
           </div>
+          )}
         </Card>
         <div className="space-y-4">
           <Card titulo="Régua de mensagens">
@@ -76,20 +92,14 @@ export default function RecuperacaoPage() {
           </Card>
           <Card titulo="Funil (30 dias)">
             <ul className="space-y-2.5 text-sm">
-              {[
-                ["Abandonos", 312],
-                ["Mensagem enviada", 268],
-                ["Lida", 201],
-                ["Respondeu", 74],
-                ["Recuperado", 41],
-              ].map(([k, v]) => (
-                <li key={k as string}>
+              {funil.map(([k, v]) => (
+                <li key={k}>
                   <div className="flex justify-between">
                     <span>{k}</span>
                     <span className="font-bold tabular">{v}</span>
                   </div>
                   <div className="mt-1 h-2 rounded-full bg-black/5">
-                    <div className={cn("h-full rounded-full", k === "Recuperado" ? "bg-ok" : "bg-ink")} style={{ width: `${((v as number) / 312) * 100}%` }} />
+                    <div className={cn("h-full rounded-full", k === "Recuperado" ? "bg-ok" : "bg-ink")} style={{ width: `${recuperacoes.length ? (v / recuperacoes.length) * 100 : 0}%` }} />
                   </div>
                 </li>
               ))}

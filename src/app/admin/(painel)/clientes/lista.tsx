@@ -10,16 +10,16 @@ import { useAviso } from "@/ui/painel/controles";
 import { Botao, Card, Chip, plural } from "@/ui/painel/ui";
 import { SEGMENTOS, diasSemComprar, segmentosDaBase, ticketMedio, type Segmento } from "@/modules/clientes/oportunidades";
 
-/** "Hoje" do protótipo: data dos pedidos fictícios. Na plataforma, a data do servidor. */
-const HOJE = new Date("2026-11-25T12:00:00Z");
+/** Data de referência dos segmentos. TODO(Passo 23, docs/ROTEIRO.md): lista e segmentos vêm do servidor. */
+const HOJE = new Date();
 const BASE_SEGMENTOS = segmentosDaBase(clientes, HOJE);
 const ROTULO_CURTO: Record<Segmento, string> = { top: "Top", recorrentes: "Recorrente", sumidos: "Sumido", umaCompra: "1 compra", novos: "Novo", ticketAlto: "Ticket alto", aniversariantes: "Aniversário" };
 const TOM_SEG: Partial<Record<Segmento, "ok" | "warn" | "info" | "ink">> = { top: "ink", sumidos: "warn", novos: "info", aniversariantes: "ok" };
 
 const grupos = ["Todos", "Varejo", "Ciclista frequente", "Equipe de pedal", "Lojista (B2B)"] as const;
 
-/** Total da base (a lista do protótipo é uma amostra; na plataforma a paginação vem do servidor). */
-const TOTAL_BASE = 28_412;
+/** Total da base (na plataforma a paginação vem do servidor). */
+const TOTAL_BASE = clientes.length;
 
 type Coluna = "pedidos" | "totalGasto" | "ticket" | "ultimaCompra";
 const dataNum = (d: string) => {
@@ -223,9 +223,9 @@ export function ListaClientes() {
               ))}
             </tbody>
           </table>
-          {lista.length === 0 && <p className="p-10 text-center text-sm text-muted">Nenhum cliente com esses filtros.</p>}
+          {lista.length === 0 && <p className="p-10 text-center text-sm text-muted">{filtrado ? "Nenhum cliente com esses filtros." : "Nenhum cliente cadastrado ainda."}</p>}
         </div>
-        {/* Paginação: total real da base; no protótipo só existe a primeira página */}
+        {/* Paginação: total real da base; por enquanto só existe a primeira página */}
         <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-sm">
           <span className="text-muted tabular">
             {lista.length ? `1–${lista.length}` : "0"} de {filtrado ? lista.length : numero(TOTAL_BASE)}
@@ -234,7 +234,7 @@ export function ListaClientes() {
             <Botao tom="ghost" tamanho="card" disabled aria-label="Página anterior">
               <Icon name="chevronLeft" className="size-4" /> Anterior
             </Botao>
-            <Botao tom="ghost" tamanho="card" disabled={filtrado} onClick={() => avisar("Próxima página: a lista completa vem do servidor na Etapa 1")} aria-label="Próxima página">
+            <Botao tom="ghost" tamanho="card" disabled={filtrado || lista.length >= TOTAL_BASE} onClick={() => avisar("Próxima página: a lista completa vem do servidor na Etapa 1")} aria-label="Próxima página">
               Próxima <Icon name="chevronRight" className="size-4" />
             </Botao>
           </span>

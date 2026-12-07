@@ -8,8 +8,8 @@ import { Icon } from "@/ui/icons";
 import { useAviso } from "@/ui/painel/controles";
 import { Botao, Card, Chip, plural } from "@/ui/painel/ui";
 
-/** Leads da semana na base (a lista do protótipo é uma amostra). */
-const TOTAL_SEMANA = 148;
+/** Leads da semana na base. TODO(Passo 25, docs/ROTEIRO.md): lista e paginação vêm do servidor. */
+const TOTAL_SEMANA = iniciais.length;
 
 export function ListaLeads() {
   const [lista, setLista] = useState(iniciais.map((l) => ({ ...l })));
@@ -41,7 +41,7 @@ export function ListaLeads() {
       <div className="border-b border-line p-3 md:p-4">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="mr-auto px-1 text-base font-bold">Captados no site</h2>
-          <Botao tom="ghost" onClick={() => avisar("Leads exportados (CSV)")}>
+          <Botao tom="ghost" disabled={lista.length === 0} onClick={() => avisar("Leads exportados (CSV)")}>
             <Icon name="download" className="size-4" /> Exportar
           </Botao>
           {/* Só aparece com pendentes, e diz quantos */}
@@ -137,7 +137,7 @@ export function ListaLeads() {
             })}
           </tbody>
         </table>
-        {vis.length === 0 && <p className="p-10 text-center text-sm text-muted">Nenhum lead com esses filtros.</p>}
+        {vis.length === 0 && <p className="p-10 text-center text-sm text-muted">{filtrando ? "Nenhum lead com esses filtros." : "Nenhum lead captado ainda."}</p>}
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-sm">
         <span className="text-muted tabular">
@@ -147,7 +147,7 @@ export function ListaLeads() {
           <Botao tom="ghost" tamanho="card" disabled aria-label="Página anterior">
             <Icon name="chevronLeft" className="size-4" /> Anterior
           </Botao>
-          <Botao tom="ghost" tamanho="card" disabled={!!filtrando} onClick={() => avisar("Próxima página: a lista completa vem do servidor na Etapa 1")} aria-label="Próxima página">
+          <Botao tom="ghost" tamanho="card" disabled={!!filtrando || vis.length >= TOTAL_SEMANA} onClick={() => avisar("Próxima página: a lista completa vem do servidor na Etapa 1")} aria-label="Próxima página">
             Próxima <Icon name="chevronRight" className="size-4" />
           </Botao>
         </span>
@@ -185,7 +185,8 @@ export function CardPopup() {
           ["Aparece após", "20 segundos"],
           ["Frequência", "1 vez a cada 7 dias"],
           ["Cupom", "PRIMEIRA"],
-          ["Conversão do pop-up", "3,4%"],
+          // TODO(Passo 25): conversão medida pelo banco (exibições x leads captados)
+          ["Conversão do pop-up", "—"],
         ].map(([k, v]) => (
           <div key={k} className="contents">
             <dt className="text-muted">{k}</dt>

@@ -5,25 +5,30 @@ import { useState } from "react";
 import { cn } from "@/lib/format";
 import { Icon, type IconName } from "@/ui/icons";
 import { Gaveta } from "@/ui/painel/controles";
-import { Botao, Card, Chip } from "@/ui/painel/ui";
+import { Botao, Card, Chip, Vazio } from "@/ui/painel/ui";
 
-import { ABRE, AGORA, FECHA, HOJE, PX_MIN, agenda, dias, lembretes, servicos, type Agendamento, type Origem } from "./dados";
+import { ABRE, FECHA, PX_MIN, agenda, lembretes, servicos, type Agendamento, type Origem, type Semana } from "./dados";
 
 const iconeOrigem: Record<Origem, IconName> = { Site: "device", WhatsApp: "whatsapp", Loja: "store" };
 const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
 const hora = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-const duracao = (a: Agendamento) => servicos.find((s) => s.nome === a.servico)!.min * (a.qtd ?? 1);
+const servico = (a: Agendamento) => servicos.find((s) => s.nome === a.servico);
+const duracao = (a: Agendamento) => (servico(a)?.min ?? 60) * (a.qtd ?? 1);
 const fmtDuracao = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}`);
 const fmtPreco = (c: number) => (c === 0 ? "Cortesia" : `R$ ${(c / 100).toLocaleString("pt-BR")}`);
 
-export function AgendaOficina() {
+export function AgendaOficina({ semana }: { semana: Semana }) {
+  const { hoje: HOJE, agora: AGORA } = semana;
+  const dias = semana.dias.map((d) => d.rotulo);
+  const doDia = (rotulo: string) => semana.dias.find((d) => d.rotulo === rotulo)?.data;
+  const daSemana = agenda.filter((a) => dias.includes(a.dia));
   const [aberto, setAberto] = useState<Agendamento | null>(null);
   const altura = (FECHA - ABRE) * PX_MIN;
   const horasGrade = Array.from({ length: (FECHA - ABRE) / 60 }, (_, i) => ABRE + i * 60);
 
   return (
     <Card
-      titulo="Agenda · 23 a 28 de novembro"
+      titulo={`Agenda · ${semana.titulo}`}
       className="min-w-0"
       ferramentas={
         <Botao tom="ink">
@@ -64,12 +69,12 @@ export function AgendaOficina() {
                     <span className="px-2 text-xs font-medium text-muted opacity-0 group-hover:opacity-100">+ Agendar</span>
                   </button>
                 ))}
-                {d === HOJE && (
+                {d === HOJE && AGORA && (
                   <span className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-ink" style={{ top: (minutos(AGORA) - ABRE) * PX_MIN }} aria-label={`Agora, ${AGORA}`}>
                     <span className="absolute -top-1 -left-1 size-2.5 rounded-full bg-ink" />
                   </span>
                 )}
-                {agenda
+                {daSemana
                   .filter((a) => a.dia === d)
                   .map((a) => {
                     const ini = minutos(a.inicio);
@@ -120,11 +125,12 @@ export function AgendaOficina() {
           </div>
         </div>
       </div>
+      {daSemana.length === 0 && <p className="mt-3 text-sm text-muted">Nenhum agendamento nesta semana.</p>}
 
       {aberto && (
         <Gaveta
           titulo={aberto.cliente}
-          sub={`${aberto.dia.replace(" ", ", ")}/11 · ${aberto.inicio}–${hora(minutos(aberto.inicio) + duracao(aberto))}`}
+          sub={`${aberto.dia.replace(" ", ", ")}/${doDia(aberto.dia)?.slice(3) ?? ""} · ${aberto.inicio}–${hora(minutos(aberto.inicio) + duracao(aberto))}`}
           fechar={() => setAberto(null)}
           rodape={
             <>
@@ -143,7 +149,7 @@ export function AgendaOficina() {
                 ["Bike", aberto.bike],
                 ["Serviço", `${aberto.servico}${aberto.qtd ? ` (${aberto.qtd} bikes)` : ""}`],
                 ["Duração", fmtDuracao(duracao(aberto))],
-                ["Preço", fmtPreco(servicos.find((s) => s.nome === aberto.servico)!.preco * (aberto.qtd ?? 1))],
+                ["Preço", fmtPreco((servico(aberto)?.preco ?? 0) * (aberto.qtd ?? 1))],
                 ["Origem", aberto.origem],
                 ["Situação", <Chip key="s" tom={aberto.confirmado ? "ok" : "warn"}>{aberto.confirmado ? "Confirmado" : "Não confirmado"}</Chip>],
               ] as [string, React.ReactNode][]
@@ -163,11 +169,12 @@ export function AgendaOficina() {
 export function LembretesRevisao() {
   return (
     <Card titulo="Lembretes de revisão">
+      {lembretes.length === 0 && <Vazio icone="whatsapp" titulo="Nenhum lembrete enviado" texto="Os lembretes aparecem aqui depois das primeiras vendas de bike." />}
       <ul className="space-y-2 text-sm">
         {lembretes.map((l) => (
           <li key={l.cliente} className="tile flex items-center gap-2 p-2.5">
             <span className="min-w-0 flex-1">
-              {"clienteId" in l ? (
+              {l.clienteId ? (
                 <Link href={`/admin/clientes/${l.clienteId}`} className="block truncate font-semibold underline-offset-4 hover:underline">
                   {l.cliente}
                 </Link>

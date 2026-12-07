@@ -3,11 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { LinkPagamento } from "@/mock/operacao";
-import { produtos } from "@/mock/catalogo";
 import { reais } from "@/lib/format";
 import { precoAVista } from "@/modules/precos/parcelamento";
 import { Icon } from "@/ui/icons";
-import { ProductArt } from "@/ui/product-art";
 import { Campo, Pagamento, Processando, type FormaPagamento } from "@/ui/loja/pagamento";
 
 export function PagarLink({ link }: { link: LinkPagamento }) {
@@ -15,23 +13,23 @@ export function PagarLink({ link }: { link: LinkPagamento }) {
   const [forma, setForma] = useState<FormaPagamento>("cartao");
   const [etapa, setEtapa] = useState<null | "antifraude" | "3ds">(null);
   const fechado = link.status === "pago" || link.status === "expirado" || link.status === "cancelado";
-  const bike = produtos[0];
   const total = forma === "pix" ? precoAVista(link.total) : link.total;
 
   const pagar = (e: React.FormEvent) => {
     e.preventDefault();
     setEtapa("antifraude");
     setTimeout(() => {
-      if (forma === "pix") return router.push(`/pedido/48215?forma=pix`);
+      // TODO(passo 25): criar o pedido no servidor a partir do link e abrir a página dele (/pedido/<token do pedido>).
+      if (forma === "pix") return router.push(`/pedido/${link.token}?forma=pix`);
       setEtapa("3ds");
-      setTimeout(() => router.push(`/pedido/48215?forma=${forma}`), 1800);
+      setTimeout(() => router.push(`/pedido/${link.token}?forma=${forma}`), 1800);
     }, 1400);
   };
 
   return (
     <div className="container-loja max-w-5xl pt-8">
       <div className="flex flex-wrap items-center gap-3 rounded-[28px] bg-snow p-5">
-        <span className="grid size-12 place-items-center rounded-full bg-ink text-lg font-bold text-white">{link.vendedor[0]}</span>
+        <span className="grid size-12 place-items-center rounded-full bg-ink text-lg font-bold text-white">{link.vendedor.charAt(0).toUpperCase()}</span>
         <div className="flex-1">
           <p className="text-sm text-muted">Pedido montado por {link.vendedor}, vendedor da ShopBike</p>
           <p className="text-lg font-bold">Olá, {link.cliente.split(" ")[0]}! Confira e pague com segurança.</p>
@@ -68,7 +66,7 @@ export function PagarLink({ link }: { link: LinkPagamento }) {
               <h2 className="font-bold">Seu pedido</h2>
               <div className="mt-4 flex gap-3">
                 <span className="grid size-16 shrink-0 place-items-center rounded-xl bg-white">
-                  <ProductArt kind={bike.art} color={bike.cores[0].hex} className="size-14" />
+                  <Icon name="box" className="size-7 text-muted" />
                 </span>
                 <span className="text-sm">
                   <span className="font-medium">{link.itens}</span>

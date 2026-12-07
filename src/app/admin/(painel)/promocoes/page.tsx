@@ -2,19 +2,20 @@ import type { Metadata } from "next";
 import { promocoes } from "@/mock/painel";
 import { cn, reaisCurto } from "@/lib/format";
 import { Icon } from "@/ui/icons";
-import { Botao, Cabecalho, Card, Chip } from "@/ui/painel/ui";
+import { Botao, Cabecalho, Card, Chip, Vazio } from "@/ui/painel/ui";
 
 export const metadata: Metadata = { title: "Promoções" };
 
+// TODO(passo 25): promoções lidas do banco.
 export default function PromocoesPage() {
   return (
     <>
       <Cabecalho
         titulo="Promoções"
         kpis={[
-          { icon: "tag", rotulo: "Ativas", valor: "1" },
-          { icon: "clock", rotulo: "Agendadas", valor: "2" },
-          { icon: "chart", rotulo: "Vendas na Black Friday", valor: reaisCurto(18_204_000) },
+          { icon: "tag", rotulo: "Ativas", valor: `${promocoes.filter((p) => p.status === "Ativa").length}` },
+          { icon: "clock", rotulo: "Agendadas", valor: `${promocoes.filter((p) => p.status === "Agendada").length}` },
+          { icon: "chart", rotulo: "Vendas em promoções", valor: reaisCurto(promocoes.reduce((s, p) => s + p.vendas, 0)) },
         ]}
         acoes={
           <Botao tom="ink">
@@ -22,6 +23,11 @@ export default function PromocoesPage() {
           </Botao>
         }
       />
+      {promocoes.length === 0 && (
+        <Card>
+          <Vazio icone="tag" titulo="Nenhuma promoção criada" texto="Crie a primeira em “Nova promoção”: produtos, desconto, período e vitrine." />
+        </Card>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         {promocoes.map((p) => (
           <Card key={p.nome} tom={p.status === "Ativa" ? "red" : undefined} className={cn(p.status === "Encerrada" && "opacity-70")}>

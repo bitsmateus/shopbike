@@ -3,14 +3,10 @@
 import { useEffect, useState } from "react";
 import { cn, reais } from "@/lib/format";
 import { Icon } from "@/ui/icons";
-import { Botao, Card, Chip, type Tom } from "@/ui/painel/ui";
+import { Botao, Card, Chip, Vazio, type Tom } from "@/ui/painel/ui";
 
-const avaliacoes = [
-  { cliente: "Carlos Eduardo Lima", bike: "Caloi Elite Carbon 2021 · M", fotos: 6, pedida: 520_000, proposta: 430_000, etapa: "Proposta enviada", interesse: "Specialized Rockhopper Sport" },
-  { cliente: "Bruno Tavares", bike: "Oggi 7.0 2020 · 19", fotos: 4, pedida: 260_000, proposta: null, etapa: "Aguardando vistoria", interesse: "Oggi Big Wheel 7.0" },
-  { cliente: "Lívia Rocha", bike: "Specialized Sirrus 2022 · S", fotos: 5, pedida: 310_000, proposta: 290_000, etapa: "Aceita · crédito no pedido", interesse: "Allez E5" },
-  { cliente: "Mário Souza", bike: "Bike de supermercado aro 26", fotos: 2, pedida: 60_000, proposta: null, etapa: "Recusada", interesse: "—" },
-];
+/** Avaliações de bike usada (valores em centavos). TODO(Passo 25, docs/ROTEIRO.md): vêm do banco. */
+const avaliacoes: { cliente: string; bike: string; fotos: number; pedida: number; proposta: number | null; etapa: string; interesse: string }[] = [];
 
 const fluxo = ["Recebida", "Vistoria", "Proposta", "Aceita", "Crédito"];
 const passoDa = (etapa: string) => (etapa === "Aguardando vistoria" ? 1 : etapa.startsWith("Proposta") ? 2 : etapa.startsWith("Aceita") ? 4 : 1);
@@ -47,6 +43,7 @@ export function AvaliacoesUsadas() {
 
   return (
     <Card titulo="Avaliação de bike usada (vinda do site e do WhatsApp)">
+      {avaliacoes.length === 0 && <Vazio icone="sync" titulo="Nenhuma avaliação de bike usada" texto="Pedidos de avaliação do site e do WhatsApp aparecem aqui." />}
       <ul className="space-y-2">
         {avaliacoes.map((a) => {
           const dif = a.proposta ? a.proposta - a.pedida : 0;
@@ -82,7 +79,7 @@ export function AvaliacoesUsadas() {
                     Proposta <strong className="text-ink tabular">{reais(a.proposta)}</strong>{" "}
                     <span className="text-xs text-muted tabular">
                       ({dif < 0 ? "−" : "+"}
-                      {reais(Math.abs(dif)).replace(",00", "")} · {Math.round((dif / a.pedida) * 100)}%)
+                      {reais(Math.abs(dif)).replace(",00", "")} · {a.pedida ? Math.round((dif / a.pedida) * 100) : 0}%)
                     </span>
                   </span>
                 )}

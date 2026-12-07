@@ -354,3 +354,13 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Permissões:** "Fila do antifraude" vê a fila e o risco e inclui na lista de bloqueio; "Regras do antifraude" muda regras e faixas e tira da lista. Quem só vê pedidos ("pedidos.ver") vê a nota e os motivos no detalhe do pedido, mas não os dados ligados.
 - **Painel:** Antifraude › Fila de revisão (pagos e retidos, aguardando pagamento com nota alta, barrados em 30 dias; detalhe com nota, motivos, dados ligados e histórico da nota), Regras (pesos, liga/desliga, valor, faixas e um exemplo de como fica a nota) e Lista de bloqueio, todos lendo o banco. Chargebacks e Relatório continuam protótipo, com aviso, até o Passo 21. O número do menu Antifraude é real. Pedidos ganham a coluna Risco e a seção Antifraude no detalhe.
 - **Achados no teste:** `confirmarPagamento` aceitava pedido "Em análise" como se ainda esperasse pagamento (agora só "Aguardando pagamento"); pedido bloqueado contaria como uso de cupom e como "já comprou" (agora não conta); a página do cliente dizia "Pedido confirmado!" para pedido bloqueado; o menu do painel mostrava a contagem da fila do protótipo.
+
+## 07/12/2026 · Sistema zerado: fim dos dados de exemplo nas telas
+
+- **Pedido do Mateus:** deixar o sistema como se estivesse começando a ser usado agora, sem nenhum dado de exemplo.
+- **Telas do protótipo** (clientes, expedição, trocas, avaliações, leads, seminovas, links de pagamento, notificações, recuperação, promoções antigas, integrações, importação, oficina, vendedores, afiliados, conteúdo, chargebacks e relatório do antifraude, relatórios): os dados fictícios saíram. `src/mock/painel.ts` e `src/mock/operacao.ts` agora só guardam os formatos, com listas vazias; números escritos direto na tela (ex.: "312 carrinhos", "38%") viraram contagem da lista ou "—". Cada tela mostra o estado vazio até ler o banco no passo dela.
+- **Relatórios:** o histórico de vendas gerado (desde 09/2025) foi removido; a base vem vazia até o Passo 24 trocar por consultas no Postgres.
+- **Visão geral:** o card do antifraude e "Pedidos que pedem ação" passam a ler os pedidos reais; o gráfico de vendas usa o mês corrente (zerado até o Passo 24) e não mais "novembro" fixo.
+- **Ficam**, por serem configuração padrão e não exemplo: eventos de notificação, serviços da oficina, motivos de troca (com contagem zero), a forma de entrega "Retirar na loja" e os sinônimos "bike" e "mtb" da busca.
+- **Catálogo de exemplo:** `src/mock/catalogo.ts` continua só para o botão opcional "Carregar catálogo de exemplo" do Catálogo (desligado em produção); nenhuma tela lê esse arquivo.
+- **Banco local:** apagados os 6 registros de erro de teste. Usuários, perfis e auditoria são reais e ficaram.

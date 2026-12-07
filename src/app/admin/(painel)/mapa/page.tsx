@@ -41,14 +41,15 @@ const sobre: Record<string, [string, string]> = {
   "/admin/conta": ["Perfil, senha, 2FA, sessões e alertas pessoais", "5.22"],
 };
 
-const loja: [string, string, string][] = [
+/* Telas que dependem de um registro (categoria, produto, link de pagamento) ficam sem link: não há exemplo fixo. */
+const loja: [string | null, string, string][] = [
   ["/", "Home montada por blocos", "5.4"],
-  ["/c/mtb", "Categoria com filtros (marca, aro, tamanho, preço, cor)", "5.4"],
-  ["/busca?q=bike", "Busca com sinônimos e tolerância a erro", "5.5"],
-  ["/p/oggi-big-wheel-7-0", "Produto com variações, frete por CEP, avaliações", "5.4"],
+  [null, "Categoria com filtros (marca, aro, tamanho, preço, cor)", "5.4"],
+  ["/busca", "Busca com sinônimos e tolerância a erro", "5.5"],
+  [null, "Produto com variações, frete por CEP, avaliações", "5.4"],
   ["/carrinho", "Carrinho com barra de frete grátis", "5.6"],
   ["/checkout", "Checkout (gera o pedido; o link do pedido abre depois de finalizar)", "5.6 · 5.7"],
-  ["/pagar/Xa81Pd", "Link de pagamento do vendedor", "5.15"],
+  [null, "Link de pagamento do vendedor", "5.15"],
   ["/conta", "Área do cliente: login por WhatsApp, pedidos, trocas", "5.12"],
   ["/oficina", "Página da oficina", "5.21"],
   ["/admin/login", "Login do painel com 2FA", "5.22"],
@@ -93,15 +94,26 @@ export default function MapaPage() {
           ))}
         <Card titulo="Loja (site)" className="mb-4 break-inside-avoid">
           <ul className="space-y-1">
-            {loja.map(([href, t, sec]) => (
-              <li key={href}>
-                <Link href={href} className="flex items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-white">
+            {loja.map(([href, t, sec]) => {
+              const conteudo = (
+                <>
                   <Icon name="store" className="mt-0.5 size-4 shrink-0 text-muted" />
                   <span className="flex-1 text-sm font-medium">{t}</span>
                   <span className="shrink-0 text-xs text-faint tabular">{sec}</span>
-                </Link>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={t}>
+                  {href ? (
+                    <Link href={href} className="flex items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-white">
+                      {conteudo}
+                    </Link>
+                  ) : (
+                    <span className="flex items-start gap-3 px-3 py-2.5">{conteudo}</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </Card>
       </div>

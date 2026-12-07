@@ -3,33 +3,20 @@
 import { useState } from "react";
 import { Icon } from "@/ui/icons";
 import { Abas, useAviso } from "@/ui/painel/controles";
-import { Botao, Cabecalho, CampoPainel, Card, Chip } from "@/ui/painel/ui";
+import { Botao, Cabecalho, CampoPainel, Card, Chip, Vazio } from "@/ui/painel/ui";
 
 const abas = ["Páginas", "Lojas e horários", "Blog", "Formulários recebidos"] as const;
 
-const paginas = [
-  ["Quem somos", "/quem-somos", "Publicada", "12/11/2026"],
-  ["Como comprar", "/como-comprar", "Publicada", "10/11/2026"],
-  ["Política de trocas e devoluções", "/politicas/trocas", "Publicada", "01/11/2026"],
-  ["Política de privacidade (LGPD)", "/politicas/privacidade", "Publicada", "01/11/2026"],
-  ["Política de entrega", "/politicas/entrega", "Publicada", "01/11/2026"],
-  ["Serviços da oficina", "/oficina", "Publicada", "20/11/2026"],
-  ["Trabalhe conosco", "/trabalhe-conosco", "Rascunho", "22/11/2026"],
-  ["Agenda de pedais", "/agenda", "Publicada", "24/11/2026"],
-];
-
-const posts = [
-  ["Como escolher o tamanho do quadro da sua MTB", "Guia", "1.840 visitas", "Publicado"],
-  ["Revisão: quando levar a bike na oficina", "Manutenção", "960 visitas", "Publicado"],
-  ["Aro 29 ou 27,5? Entenda a diferença", "Guia", "2.312 visitas", "Publicado"],
-  ["5 trilhas para pedalar perto de Tubarão", "Pedal", "—", "Rascunho"],
-];
-
-const formularios = [
-  ["Contato", "Paula R.", "Vocês fazem bike fit?", "25/11, 10:20", "Novo"],
-  ["Trabalhe conosco", "André M.", "Mecânico com 5 anos de experiência", "24/11, 15:02", "Lido"],
-  ["Contato", "Empresa XPTO", "Orçamento de 20 bikes para a equipe", "23/11, 09:45", "Respondido"],
-];
+/*
+ * Conteúdo ainda não tem tabela: listas começam vazias.
+ * TODO(roteiro): páginas, blog e formulários lendo o banco; as páginas da Climba entram na migração (Passo 28, docs/ROTEIRO.md).
+ */
+/** [título, url, situação, editada em] */
+const paginas: [string, string, "Publicada" | "Rascunho", string][] = [];
+/** [título, categoria, visitas (30d), situação] */
+const posts: [string, string, string, "Publicado" | "Rascunho"][] = [];
+/** [formulário, de, mensagem, quando, situação] */
+const formularios: [string, string, string, string, "Novo" | "Lido" | "Respondido"][] = [];
 
 export default function ConteudoPage() {
   const [aba, setAba] = useState<(typeof abas)[number]>("Páginas");
@@ -44,6 +31,7 @@ export default function ConteudoPage() {
       {aba === "Páginas" && (
         <div className="grid gap-4 xl:grid-cols-[1fr_1fr]">
           <Card titulo="Páginas institucionais" ferramentas={<Botao tom="ink"><Icon name="plus" className="size-4" /> Página</Botao>} className="overflow-hidden">
+            {paginas.length === 0 && <Vazio icone="plus" titulo="Nenhuma página criada" texto="Crie as páginas institucionais (quem somos, políticas, como comprar)." />}
             <div className="-mx-5 overflow-x-auto">
               <table className="tabela min-w-[520px]">
                 <tbody>
@@ -63,8 +51,8 @@ export default function ConteudoPage() {
               </table>
             </div>
           </Card>
-          <Card titulo="Editando: Política de trocas e devoluções">
-            <CampoPainel label="Título" defaultValue="Política de trocas e devoluções" />
+          <Card titulo="Nova página">
+            <CampoPainel label="Título" placeholder="Ex.: Política de trocas e devoluções" />
             <div className="mt-3 overflow-hidden rounded-xl bg-white ring-1 ring-black/10">
               <div className="flex flex-wrap gap-1 border-b border-black/5 p-1.5">
                 {["B", "I", "H2", "• Lista", "Link", "Imagem"].map((b) => (
@@ -76,7 +64,7 @@ export default function ConteudoPage() {
               <textarea
                 className="h-48 w-full resize-y p-3 text-sm outline-none"
                 aria-label="Conteúdo"
-                defaultValue={"Você pode trocar ou devolver em até 7 dias após o recebimento (arrependimento) ou em até 30 dias em caso de defeito.\n\nComo pedir: pela área do cliente ou pelo WhatsApp. A etiqueta reversa é gerada por nós."}
+                placeholder="Texto da página"
               />
             </div>
             <div className="mt-3 flex gap-2">
@@ -93,9 +81,9 @@ export default function ConteudoPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <Card titulo="ShopBike Tubarão (matriz)" ferramentas={<Chip tom="ok">Retirada ativa</Chip>}>
             <div className="grid gap-3 sm:grid-cols-2">
-              <CampoPainel label="Endereço" defaultValue="Rua exemplo, 000 · Centro" className="sm:col-span-2" />
+              <CampoPainel label="Endereço" placeholder="Rua, número · bairro" className="sm:col-span-2" />
               <CampoPainel label="Cidade" defaultValue="Tubarão/SC" />
-              <CampoPainel label="WhatsApp" defaultValue="(48) 90000-0000" />
+              <CampoPainel label="WhatsApp" placeholder="(00) 00000-0000" />
               <CampoPainel label="Seg a sex" defaultValue="8h às 18h" />
               <CampoPainel label="Sábado" defaultValue="8h às 12h" />
             </div>
@@ -126,6 +114,13 @@ export default function ConteudoPage() {
                 </tr>
               </thead>
               <tbody>
+                {posts.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="text-center text-muted">
+                      Nenhum post publicado.
+                    </td>
+                  </tr>
+                )}
                 {posts.map(([t, c, v, s]) => (
                   <tr key={t}>
                     <td className="font-semibold">{t}</td>
@@ -156,6 +151,13 @@ export default function ConteudoPage() {
                 </tr>
               </thead>
               <tbody>
+                {formularios.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="text-center text-muted">
+                      Nenhum formulário recebido.
+                    </td>
+                  </tr>
+                )}
                 {formularios.map(([f, de, m, q, s]) => (
                   <tr key={de}>
                     <td>

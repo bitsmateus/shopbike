@@ -1,8 +1,8 @@
 "use client";
 
 /*
- * Chargebacks e relatório do antifraude: ainda protótipo (dados de exemplo).
- * Entram com a fila de revisão real, no Passo 21.
+ * Chargebacks e relatório do antifraude: ainda sem fonte no banco, mostram as telas vazias.
+ * TODO(roteiro): entram com a fila de revisão real, no Passo 21 (docs/ROTEIRO.md).
  */
 import { reais } from "@/lib/format";
 import { Icon } from "@/ui/icons";
@@ -11,7 +11,7 @@ import { Botao, Card, Chip } from "@/ui/painel/ui";
 export function AvisoPrototipo() {
   return (
     <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-warn-50 px-3 py-1.5 text-sm font-semibold text-warn">
-      <Icon name="info" className="size-4" /> Dados de exemplo: esta aba entra com a fila de revisão (Passo 21).
+      <Icon name="info" className="size-4" /> Esta aba passa a registrar dados com a fila de revisão (Passo 21).
     </p>
   );
 }
@@ -26,11 +26,8 @@ function Num({ k, v }: { k: string; v: string }) {
 }
 
 export function Chargebacks() {
-  const lista = [
-    { pedido: "47102", data: "12/09/2026", valor: 1_189_000, motivo: "Fraude: cartão clonado", status: "Perdido", origem: "Pedido aprovado sem 3DS (ClearSale)" },
-    { pedido: "46880", data: "28/08/2026", valor: 89_900, motivo: "Não reconhece a compra", status: "Contestado com sucesso", origem: "Entrega com assinatura do titular" },
-    { pedido: "46210", data: "02/07/2026", valor: 329_000, motivo: "Mercadoria não recebida", status: "Em disputa", origem: "Rastreio mostra entregue" },
-  ];
+  // valor em centavos
+  const lista: { pedido: string; data: string; valor: number; motivo: string; status: "Perdido" | "Em disputa" | "Contestado com sucesso"; origem: string }[] = [];
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
       <Card titulo="Chargebacks e fraudes confirmadas" ferramentas={<Botao tom="ink"><Icon name="plus" className="size-4" /> Registrar chargeback</Botao>} className="overflow-hidden">
@@ -46,6 +43,13 @@ export function Chargebacks() {
               </tr>
             </thead>
             <tbody>
+              {lista.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="text-center text-muted">
+                    Nenhum chargeback registrado.
+                  </td>
+                </tr>
+              )}
               {lista.map((c) => (
                 <tr key={c.pedido}>
                   <td>
@@ -79,23 +83,14 @@ export function Chargebacks() {
 }
 
 export function Relatorio() {
-  const semanas = [
-    { s: "27/10", aprov: 88, rev: 9, bloq: 3 },
-    { s: "03/11", aprov: 90, rev: 7, bloq: 3 },
-    { s: "10/11", aprov: 89, rev: 8, bloq: 3 },
-    { s: "17/11", aprov: 91, rev: 6, bloq: 3 },
-    { s: "24/11", aprov: 90, rev: 6, bloq: 4 },
-  ];
-  const regras: [string, number, number][] = [
-    ["Titular do cartão diferente do comprador", 38, 6],
-    ["Primeira compra acima de R$ 3.000", 61, 2],
-    ["Acesso por VPN ou proxy", 22, 4],
-    ["Mais de 2 cartões tentados", 17, 5],
-    ["Pix pago por CPF diferente", 9, 1],
-  ];
+  // percentuais por semana (aprovado sozinho, revisão, bloqueado)
+  const semanas: { s: string; aprov: number; rev: number; bloq: number }[] = [];
+  // [regra, disparos (30d), fraudes confirmadas]
+  const regras: [string, number, number][] = [];
   return (
     <div className="grid gap-4 xl:grid-cols-2">
       <Card titulo="Decisões por semana (%)">
+        {semanas.length === 0 && <p className="text-sm text-muted">Nenhuma decisão registrada ainda.</p>}
         <ul className="space-y-3">
           {semanas.map((w) => (
             <li key={w.s} className="flex items-center gap-3 text-sm">
@@ -117,11 +112,11 @@ export function Relatorio() {
       </Card>
       <Card titulo="Indicadores (30 dias)">
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          <Num k="Pedidos analisados" v="412" />
-          <Num k="Revisões manuais" v="22" />
-          <Num k="Tempo médio de revisão" v="14 min" />
-          <Num k="Aprovados na revisão" v="77%" />
-          <Num k="Pedidos com 3DS" v="68%" />
+          <Num k="Pedidos analisados" v="0" />
+          <Num k="Revisões manuais" v="0" />
+          <Num k="Tempo médio de revisão" v="—" />
+          <Num k="Aprovados na revisão" v="—" />
+          <Num k="Pedidos com 3DS" v="—" />
           <Num k="Chargebacks" v="0" />
         </dl>
       </Card>
@@ -136,6 +131,13 @@ export function Relatorio() {
               </tr>
             </thead>
             <tbody>
+              {regras.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="text-center text-muted">
+                    Nenhuma fraude confirmada.
+                  </td>
+                </tr>
+              )}
               {regras.map(([r, n, f]) => (
                 <tr key={r}>
                   <td className="font-medium">{r}</td>

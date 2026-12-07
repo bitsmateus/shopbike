@@ -5,11 +5,10 @@ import { Icon } from "@/ui/icons";
 
 export const metadata: Metadata = { title: "Minha conta" };
 
-const meusPedidos = [
-  { numero: "48213", data: "25/11/2026", total: "R$ 4.499,00", status: "Pago", passo: "Em separação para retirada" },
-  { numero: "47011", data: "02/08/2026", total: "R$ 649,00", status: "Entregue", passo: "Entregue em 05/08" },
-  { numero: "C-88120", data: "14/03/2025", total: "R$ 1.299,00", status: "Entregue", passo: "Pedido da loja antiga (Climba)" },
-];
+type MeuPedido = { numero: string; data: string; total: string; status: "Pago" | "Entregue"; passo: string };
+
+// TODO(passo 23): pedidos do cliente logado, lidos do banco.
+const meusPedidos: MeuPedido[] = [];
 
 export default function ContaPage() {
   return (
@@ -33,8 +32,10 @@ export default function ContaPage() {
       <section>
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-bold tracking-tight">Meus pedidos</h2>
-          <span className="rounded-full bg-snow px-3 py-1 text-xs text-muted">Exemplo de área logada</span>
         </div>
+        {meusPedidos.length === 0 && (
+          <p className="mt-4 rounded-3xl p-8 text-center text-sm text-muted ring-1 ring-line">Entre na sua conta para ver seus pedidos. Quando você comprar, eles aparecem aqui.</p>
+        )}
         <ul className="mt-4 space-y-3">
           {meusPedidos.map((p) => (
             <li key={p.numero} className="flex flex-wrap items-center gap-4 rounded-3xl p-5 ring-1 ring-line">

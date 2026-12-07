@@ -34,8 +34,10 @@ export function Trocas() {
   const { avisar, aviso } = useAviso();
   const fechada = (t: Troca) => t.status === "Concluído" || t.status === "Recusado";
   const vis = lista.filter((t) => (filtro === "Todas" ? true : filtro === "Abertas" ? !fechada(t) : fechada(t)));
-  const max = Math.max(...motivosTroca.map((m) => m.qtd));
-  const lider = motivosTroca.reduce((a, b) => (b.qtd > a.qtd ? b : a));
+  const max = Math.max(1, ...motivosTroca.map((m) => m.qtd));
+  const lider = motivosTroca.reduce<(typeof motivosTroca)[number] | null>((a, b) => (b.qtd > (a?.qtd ?? 0) ? b : a), null);
+  /** Produtos mais trocados nos últimos 30 dias. TODO(Passo 23, docs/ROTEIRO.md): vem do banco. */
+  const maisTrocados: [string, number][] = [];
 
   useEffect(() => {
     if (foto == null) return;
@@ -122,7 +124,7 @@ export function Trocas() {
                 })}
               </tbody>
             </table>
-            {vis.length === 0 && <p className="p-10 text-center text-sm text-muted">Nenhuma troca neste filtro.</p>}
+            {vis.length === 0 && <p className="p-10 text-center text-sm text-muted">{lista.length ? "Nenhuma troca neste filtro." : "Nenhuma troca ainda."}</p>}
           </div>
         </Card>
       </div>
@@ -142,16 +144,13 @@ export function Trocas() {
               </li>
             ))}
           </ul>
-          <p className="mt-4 rounded-[var(--radius-tile)] bg-snow p-3 text-xs text-muted">“{lider.motivo}” é o motivo mais comum nos últimos 30 dias.</p>
+          <p className="mt-4 rounded-[var(--radius-tile)] bg-snow p-3 text-xs text-muted">{lider ? `“${lider.motivo}” é o motivo mais comum nos últimos 30 dias.` : "Nenhuma troca nos últimos 30 dias."}</p>
         </Card>
         <Card titulo="Mais trocados">
+          {maisTrocados.length === 0 && <p className="text-sm text-muted">Nenhum produto trocado ainda.</p>}
           <ol className="space-y-2 text-sm">
-            {[
-              ["Camisa ShopBike Team", 6],
-              ["Capacete Align II", 4],
-              ["Bermuda Absolute Pro", 3],
-            ].map(([n, q], i) => (
-              <li key={n as string} className="flex items-center gap-2">
+            {maisTrocados.map(([n, q], i) => (
+              <li key={n} className="flex items-center gap-2">
                 <span className="grid size-6 place-items-center rounded-full bg-snow text-xs font-bold ring-1 ring-line">{i + 1}</span>
                 <span className="flex-1">{n}</span>
                 <span className="font-semibold tabular">{q}</span>

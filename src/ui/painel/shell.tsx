@@ -24,6 +24,15 @@ function areasDoPerfil(permissoes: readonly string[]): Area[] {
 }
 
 /* Barra lateral = ações rápidas. Buscar e Relatórios já estão no menu de cima, então não se repetem aqui. */
+/** Atalhos da busca global: só telas do painel, sem registros. TODO(passo 26): resultados reais (pedido, cliente, produto) vindos do banco. */
+const atalhosBusca: { icon: IconName; rotulo: string; href: string }[] = [
+  { icon: "doc", rotulo: "Pedidos", href: "/admin/pedidos" },
+  { icon: "shield", rotulo: "Fila do antifraude", href: "/admin/antifraude" },
+  { icon: "box", rotulo: "Catálogo", href: "/admin/catalogo" },
+  { icon: "users", rotulo: "Clientes", href: "/admin/clientes" },
+  { icon: "truck", rotulo: "Expedição", href: "/admin/expedicao" },
+];
+
 const dock: { icon: IconName; rotulo: string; href?: string }[] = [
   { icon: "link", rotulo: "Novo link de pagamento", href: "/admin/links" },
   { icon: "truck", rotulo: "Expedição", href: "/admin/expedicao" },
@@ -41,6 +50,8 @@ export function PainelShell({ children, usuario, contagens = {} }: { children: R
   const minhasAreas = useMemo(() => areasDoPerfil(usuario.permissoes), [usuario.permissoes]);
   const meuDock = useMemo(() => dock.filter((d) => !d.href || liberado(usuario.permissoes, d.href)), [usuario.permissoes]);
   const area = areaDe(minhasAreas, path);
+  const novas = notificacoesInternas.filter((n) => n.nova).length;
+  const meusAtalhos = useMemo(() => atalhosBusca.filter((a) => liberado(usuario.permissoes, a.href)), [usuario.permissoes]);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -92,9 +103,9 @@ export function PainelShell({ children, usuario, contagens = {} }: { children: R
             <button onClick={() => setBusca(true)} className="glass grid size-11 place-items-center rounded-full" aria-label="Buscar (Ctrl K)" title="Buscar (Ctrl K)">
               <Icon name="search" />
             </button>
-            <button onClick={() => setAvisos((v) => !v)} aria-expanded={avisos} className="glass relative grid size-11 place-items-center rounded-full" aria-label="Notificações, 3 novas">
+            <button onClick={() => setAvisos((v) => !v)} aria-expanded={avisos} className="glass relative grid size-11 place-items-center rounded-full" aria-label={novas ? `Notificações, ${novas} ${novas === 1 ? "nova" : "novas"}` : "Notificações"}>
               <Icon name="bell" />
-              <span className="absolute top-3 right-3.5 size-2 rounded-full bg-red ring-2 ring-white" />
+              {novas > 0 && <span className="absolute top-3 right-3.5 size-2 rounded-full bg-red ring-2 ring-white" />}
             </button>
             <Link href="/admin/conta" className="glass flex h-11 items-center gap-2 rounded-full pr-1.5 pl-1.5 2xl:pr-4" aria-label="Minha conta">
               <span className="grid size-9 place-items-center rounded-full bg-ink text-sm font-bold text-white">{iniciais}</span>
@@ -161,7 +172,7 @@ export function PainelShell({ children, usuario, contagens = {} }: { children: R
         {children}
       </main>
 
-      {busca && <BuscaGlobal fechar={() => setBusca(false)} />}
+      {busca && <BuscaGlobal atalhos={meusAtalhos} fechar={() => setBusca(false)} />}
     </div>
   );
 }
@@ -179,8 +190,9 @@ function CentralAvisos({ fechar }: { fechar: () => void }) {
     <div ref={ref} className="glass-strong rise absolute top-[calc(100%+10px)] right-0 z-50 w-[min(380px,calc(100vw-24px))] rounded-[22px] p-2" role="dialog" aria-label="Notificações">
       <div className="flex items-center justify-between px-3 pt-2 pb-1">
         <p className="font-bold">Notificações</p>
-        <button className="text-xs font-semibold text-muted hover:text-ink">Marcar todas como lidas</button>
+        {notificacoesInternas.some((n) => n.nova) && <button className="text-xs font-semibold text-muted hover:text-ink">Marcar todas como lidas</button>}
       </div>
+      {notificacoesInternas.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">Nenhuma notificação por enquanto.</p>}
       <ul>
         {notificacoesInternas.map((n) => (
           <li key={n.texto} className="flex gap-3 rounded-2xl px-3 py-2.5 hover:bg-snow">
@@ -202,7 +214,7 @@ function CentralAvisos({ fechar }: { fechar: () => void }) {
   );
 }
 
-function BuscaGlobal({ fechar }: { fechar: () => void }) {
+function BuscaGlobal({ atalhos, fechar }: { atalhos: typeof atalhosBusca; fechar: () => void }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-start bg-ink/25 p-4 pt-[12vh] backdrop-blur-sm" role="dialog" aria-modal aria-label="Busca global">
       <button className="absolute inset-0" aria-label="Fechar busca" onClick={fechar} />
@@ -213,22 +225,13 @@ function BuscaGlobal({ fechar }: { fechar: () => void }) {
           <kbd className="rounded-md bg-snow px-2 py-1 text-xs text-muted">Esc</kbd>
         </label>
         <div className="border-t border-line p-2">
-          <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-faint uppercase">Sugestões</p>
-          {(
-            [
-              ["doc", "Pedido #48212 · Lucas Ferreira Antunes", "Em análise", "/admin/pedidos?pedido=48212"],
-              ["shield", "Fila do antifraude", "2 pedidos", "/admin/antifraude"],
-              ["box", "Oggi Big Wheel 7.0", "SKU OGBW7", "/admin/catalogo"],
-              ["users", "Rafael Medeiros", "Cliente · Tubarão/SC", "/admin/clientes/c1"],
-              ["truck", "Expedição", "2 para separar", "/admin/expedicao"],
-            ] as const
-          ).map(([i, t, s, href]) => (
-            <Link key={t} href={href} onClick={fechar} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-snow">
+          <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-faint uppercase">Ir para</p>
+          {atalhos.map((a) => (
+            <Link key={a.href} href={a.href} onClick={fechar} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-snow">
               <span className="grid size-9 place-items-center rounded-full bg-snow">
-                <Icon name={i} className="size-4" />
+                <Icon name={a.icon} className="size-4" />
               </span>
-              <span className="flex-1 font-medium">{t}</span>
-              <span className="text-sm text-muted">{s}</span>
+              <span className="flex-1 font-medium">{a.rotulo}</span>
             </Link>
           ))}
         </div>

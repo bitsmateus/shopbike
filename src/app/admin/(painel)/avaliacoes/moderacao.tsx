@@ -7,6 +7,9 @@ import { Icon } from "@/ui/icons";
 import { useAviso } from "@/ui/painel/controles";
 import { Botao, Card, Chip, Vazio } from "@/ui/painel/ui";
 
+/** Nota média e total de avaliações por produto. TODO(Passo 25, docs/ROTEIRO.md): vem do banco. */
+const notasPorProduto: { produto: string; nota: number; total: number }[] = [];
+
 export function Moderacao() {
   const [fila, setFila] = useState(avaliacoesPendentes);
   const [resposta, setResposta] = useState<Record<number, string>>({});
@@ -65,20 +68,15 @@ export function Moderacao() {
         ))}
       </div>
       <Card titulo="Notas por produto">
+        {notasPorProduto.length === 0 && <p className="text-sm text-muted">Nenhuma avaliação publicada ainda.</p>}
         <ul className="space-y-3 text-sm">
-          {[
-            ["Oggi Hacker Sport 29", 4.7, 203],
-            ["Caloi Explorer Comp 29", 4.6, 112],
-            ["Capacete Align II", 4.9, 88],
-            ["Caloi Cecci Aro 16", 4.8, 77],
-            ["Oggi Big Wheel 7.0", 4.8, 64],
-          ].map(([n, nota, t]) => (
-            <li key={n as string} className="flex items-center gap-2">
-              <span className="flex-1">{n}</span>
+          {notasPorProduto.map(({ produto, nota, total }) => (
+            <li key={produto} className="flex items-center gap-2">
+              <span className="flex-1">{produto}</span>
               <span className="inline-flex items-center gap-1 font-bold tabular">
-                <Icon name="star" className="size-3.5 fill-ink" /> {(nota as number).toFixed(1)}
+                <Icon name="star" className="size-3.5 fill-ink" /> {nota.toFixed(1).replace(".", ",")}
               </span>
-              <span className="w-10 text-right text-xs text-muted">{t}</span>
+              <span className="w-10 text-right text-xs text-muted">{total}</span>
             </li>
           ))}
         </ul>

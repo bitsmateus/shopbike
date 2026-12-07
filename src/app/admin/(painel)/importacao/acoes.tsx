@@ -70,7 +70,7 @@ export function AcaoEntrada({ rotulo }: { rotulo: string }) {
   const { avisar, aviso } = useAviso();
   return (
     <>
-      <button onClick={() => avisar(rotulo === "Ver regra de nomes" ? "Nome do arquivo = código do produto + número da foto (OGBW7-1.jpg, OGBW7-2.jpg)" : "Modelo baixado (XLSX)")} className="-mx-2 mt-1 inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-[13px] font-semibold text-ink hover:bg-white">
+      <button onClick={() => avisar(rotulo === "Ver regra de nomes" ? "Nome do arquivo = código do produto + número da foto (CODIGO-1.jpg, CODIGO-2.jpg)" : "Modelo baixado (XLSX)")} className="-mx-2 mt-1 inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-[13px] font-semibold text-ink hover:bg-white">
         {rotulo} <Icon name="chevronRight" className="size-3.5" />
       </button>
       {aviso}

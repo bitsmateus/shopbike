@@ -249,7 +249,7 @@ export const RELATORIOS: Definicao[] = [
           { rotulo: "Visitas", valor: vis, tipo: "inteiro" },
           { rotulo: "Pedidos", valor: vs.length, tipo: "inteiro" },
           { rotulo: "Conversão", valor: div(vs.length, vis) * 100, tipo: "pct" },
-          { rotulo: "Carrinhos abandonados", valor: (1 - div(vs.length, car)) * 100, tipo: "pct", menorMelhor: true },
+          { rotulo: "Carrinhos abandonados", valor: car ? (1 - div(vs.length, car)) * 100 : 0, tipo: "pct", menorMelhor: true },
         ],
       };
     },

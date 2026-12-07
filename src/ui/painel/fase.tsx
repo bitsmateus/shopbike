@@ -15,7 +15,7 @@ export function BadgeFase2({ texto = "Em breve" }: { texto?: string }) {
 }
 
 /** Faixa no topo de uma tela que é só prévia. */
-export function FaixaPrevia({ texto = "Esta área entra na próxima fase. Os dados são de exemplo e as ações que alteram dados estão desativadas." }: { texto?: string }) {
+export function FaixaPrevia({ texto = "Esta área entra numa próxima fase. Ainda não guarda dados e as ações que alteram dados estão desativadas." }: { texto?: string }) {
   return (
     <p className="mb-4 flex items-center gap-2 rounded-[var(--radius-tile)] bg-info-50 px-3.5 py-2.5 text-sm font-medium text-ink">
       <Icon name="info" className="size-4 shrink-0 text-info" />

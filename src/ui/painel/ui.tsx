@@ -240,10 +240,14 @@ export function Kpi({ rotulo, valor, tipo, variacao, meta, href, destaque, tende
         {href && <Icon name="chevronRight" className="seta size-3.5 opacity-0 transition" />}
       </div>
       <div className={cn("mt-0.5 leading-tight font-bold tabular", destaque ? "text-[28px]" : "text-xl")}>{txt}</div>
-      <div className={cn("mt-1 inline-flex items-center gap-1 text-xs font-semibold", bom ? "text-ok" : "text-danger")}>
-        <Icon name={sobe ? "arrowUp" : "arrowDown"} className="size-3.5" />
-        {Math.abs(variacao).toLocaleString("pt-BR")}% vs. out
-      </div>
+      {variacao !== 0 ? (
+        <div className={cn("mt-1 inline-flex items-center gap-1 text-xs font-semibold", bom ? "text-ok" : "text-danger")}>
+          <Icon name={sobe ? "arrowUp" : "arrowDown"} className="size-3.5" />
+          {Math.abs(variacao).toLocaleString("pt-BR")}% vs. mês anterior
+        </div>
+      ) : (
+        <div className="mt-1 text-xs font-medium text-muted">Sem comparação ainda</div>
+      )}
       {meta && (
         <div className="mt-3">
           <div className="flex justify-between text-xs text-muted">

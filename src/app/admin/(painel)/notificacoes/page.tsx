@@ -5,7 +5,7 @@ import { eventosNotificacao, logEnvios } from "@/mock/painel";
 import { cn } from "@/lib/format";
 import { Icon } from "@/ui/icons";
 import { Abas, InterruptorLocal } from "@/ui/painel/controles";
-import { Cabecalho, Card, Chip } from "@/ui/painel/ui";
+import { Cabecalho, Card, Chip, Vazio } from "@/ui/painel/ui";
 
 const abas = ["Para o cliente", "Alertas internos", "Log de envios"] as const;
 
@@ -21,17 +21,21 @@ const textos: Record<string, string> = {
   carrinho_abandonado: "{{nome}}, ficou alguma dúvida sobre {{produto}}? Dá para pagar em até 21x. Seu carrinho: {{link}}",
 };
 
+// TODO(passo 24): contagens e log de envios lidos do banco (WhatsApp da NX e e-mail).
+const whatsEnviados = logEnvios.filter((l) => l.canal === "WhatsApp");
+const whatsLidos = whatsEnviados.filter((l) => l.status === "Lida" || l.status === "Respondeu").length;
+
 export default function NotificacoesPage() {
   const [aba, setAba] = useState<(typeof abas)[number]>("Para o cliente");
-  const [sel, setSel] = useState(eventosNotificacao[0].whatsapp);
+  const [sel, setSel] = useState(eventosNotificacao[0]?.whatsapp ?? "");
   return (
     <>
       <Cabecalho
         titulo="Notificações"
         kpis={[
-          { icon: "whatsapp", rotulo: "WhatsApp (mês)", valor: "2.418" },
-          { icon: "mail", rotulo: "E-mails (mês)", valor: "1.902" },
-          { icon: "eye", rotulo: "Taxa de leitura WhatsApp", valor: "91%" },
+          { icon: "whatsapp", rotulo: "WhatsApp (mês)", valor: whatsEnviados.length.toLocaleString("pt-BR") },
+          { icon: "mail", rotulo: "E-mails (mês)", valor: logEnvios.filter((l) => l.canal === "E-mail").length.toLocaleString("pt-BR") },
+          { icon: "eye", rotulo: "Taxa de leitura WhatsApp", valor: whatsEnviados.length ? `${Math.round((whatsLidos / whatsEnviados.length) * 100)}%` : "—" },
         ]}
       />
       <div className="mb-4">
@@ -118,7 +122,13 @@ export default function NotificacoesPage() {
         </Card>
       )}
 
-      {aba === "Log de envios" && (
+      {aba === "Log de envios" && logEnvios.length === 0 && (
+        <Card>
+          <Vazio icone="send" titulo="Nenhum envio ainda" texto="As mensagens de WhatsApp e e-mail enviadas aos clientes aparecem aqui." />
+        </Card>
+      )}
+
+      {aba === "Log de envios" && logEnvios.length > 0 && (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
             <table className="tabela min-w-[720px]">

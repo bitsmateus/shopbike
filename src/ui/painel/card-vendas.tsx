@@ -17,7 +17,7 @@ const periodos = [
 ] as const;
 
 /** Card principal da visão geral: indicadores clicáveis, gráfico, filtro de período e exportação. */
-export function CardVendas({ kpis, serie }: { kpis: KpiDado[]; serie: Dia[] }) {
+export function CardVendas({ kpis, serie, mes }: { kpis: KpiDado[]; serie: Dia[]; mes: { nome: string; numero: number; ano: number } }) {
   const [periodo, setPeriodo] = useState<(typeof periodos)[number]["id"]>("mes");
   const [menu, setMenu] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
@@ -26,7 +26,8 @@ export function CardVendas({ kpis, serie }: { kpis: KpiDado[]; serie: Dia[] }) {
   const [destaque, ...outros] = kpis;
   const p = periodos.find((x) => x.id === periodo)!;
   const dados = p.dias ? serie.slice(-p.dias) : serie;
-  const titulo = p.dias ? `${dados[0].dia} a ${dados[dados.length - 1].dia} de novembro` : `1 a ${serie[serie.length - 1].dia} de novembro`;
+  const ultimo = dados[dados.length - 1]?.dia ?? 1;
+  const titulo = p.dias ? `${dados[0]?.dia ?? 1} a ${ultimo} de ${mes.nome}` : `1 a ${ultimo} de ${mes.nome}`;
 
   useEffect(() => {
     if (!menu) return;
@@ -40,13 +41,13 @@ export function CardVendas({ kpis, serie }: { kpis: KpiDado[]; serie: Dia[] }) {
   const exportar = () => {
     const linhas = [
       ["Dia", "Site (R$)", "Link do vendedor (R$)", "IA no WhatsApp (R$)", "Total (R$)"],
-      ...dados.map((d) => [`${String(d.dia).padStart(2, "0")}/11/2026`, d.site, d.link, d.ia, d.site + d.link + d.ia].map((v) => (typeof v === "number" ? (v / 100).toFixed(2).replace(".", ",") : v))),
+      ...dados.map((d) => [`${String(d.dia).padStart(2, "0")}/${String(mes.numero).padStart(2, "0")}/${mes.ano}`, d.site, d.link, d.ia, d.site + d.link + d.ia].map((v) => (typeof v === "number" ? (v / 100).toFixed(2).replace(".", ",") : v))),
     ];
     const csv = "﻿" + linhas.map((l) => l.join(";")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `vendas-${p.id === "mes" ? "novembro" : `ultimos-${p.dias}-dias`}.csv`;
+    a.download = `vendas-${p.id === "mes" ? mes.nome : `ultimos-${p.dias}-dias`}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     avisar("Planilha baixada (abre no Excel)");

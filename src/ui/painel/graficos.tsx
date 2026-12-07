@@ -9,7 +9,7 @@ const CORES_LISTA = [CORES.site, CORES.link, CORES.ia];
 
 /** Divisões redondas do eixo (em centavos): 1, 2, 2,5 ou 5 vezes uma potência de 10, até 6 linhas. */
 function divisoes(maximo: number) {
-  const reaisMax = maximo / 100;
+  const reaisMax = Math.max(maximo / 100, 100); // sem vendas, eixo até R$ 100
   const base = 10 ** Math.floor(Math.log10(reaisMax / 5));
   const passo = [1, 2, 2.5, 5, 10].map((m) => m * base).find((p) => reaisMax / p <= 5) ?? base * 10;
   const topo = Math.ceil(reaisMax / passo) * passo;
@@ -149,7 +149,7 @@ export function Anel({ valor, total, rotulo }: { valor: number; total: number; r
 }
 
 export function BarrasHorizontais({ itens }: { itens: { rotulo: string; valor: number; sub?: string }[] }) {
-  const max = Math.max(...itens.map((i) => i.valor));
+  const max = Math.max(1, ...itens.map((i) => i.valor));
   return (
     <ul className="space-y-3.5">
       {itens.map((i, idx) => (

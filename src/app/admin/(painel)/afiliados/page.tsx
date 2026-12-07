@@ -6,22 +6,24 @@ import { Botao, Cabecalho, Card, Chip } from "@/ui/painel/ui";
 
 export const metadata: Metadata = { title: "Afiliados" };
 
-const afiliados = [
-  { nome: "Pedal Sul Assessoria", codigo: "PEDALSUL", comissao: "5%", cliques: 1_240, vendas: 14, valor: 3_980_000, aPagar: 199_000, status: "Ativo" },
-  { nome: "@trilhasdotubarao", codigo: "TRILHAS", comissao: "4%", cliques: 3_810, vendas: 9, valor: 2_410_000, aPagar: 96_400, status: "Ativo" },
-  { nome: "Equipe XCO Laguna", codigo: "XCOLAG", comissao: "5%", cliques: 402, vendas: 2, valor: 312_000, aPagar: 15_600, status: "Ativo" },
-  { nome: "Blog Bike Sul", codigo: "BIKESUL", comissao: "3%", cliques: 96, vendas: 0, valor: 0, aPagar: 0, status: "Aguardando aprovação" },
-];
+/* Valores em centavos. */
+type Afiliado = { nome: string; codigo: string; comissao: string; cliques: number; vendas: number; valor: number; aPagar: number; status: "Ativo" | "Aguardando aprovação" };
+
+// TODO(roteiro): afiliados ainda não têm tabela; a atribuição por ?ref= entra com cupons e promoções (Passo 25, docs/ROTEIRO.md)
+const afiliados: Afiliado[] = [];
 
 export default function AfiliadosPage() {
+  const ativos = afiliados.filter((a) => a.status === "Ativo").length;
+  const vendas = afiliados.reduce((s, a) => s + a.vendas, 0);
+  const aPagar = afiliados.reduce((s, a) => s + a.aPagar, 0);
   return (
     <>
       <Cabecalho
         titulo="Afiliados"
         kpis={[
-          { icon: "users", rotulo: "Afiliados ativos", valor: "3" },
-          { icon: "cart", rotulo: "Vendas (mês)", valor: "25" },
-          { icon: "card", rotulo: "Comissão a pagar", valor: reais(311_000) },
+          { icon: "users", rotulo: "Afiliados ativos", valor: `${ativos}` },
+          { icon: "cart", rotulo: "Vendas (mês)", valor: `${vendas}` },
+          { icon: "card", rotulo: "Comissão a pagar", valor: reais(aPagar) },
         ]}
       />
       <AreaPrevia>
@@ -41,6 +43,13 @@ export default function AfiliadosPage() {
               </tr>
             </thead>
             <tbody>
+              {afiliados.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="text-center text-muted">
+                    Nenhum afiliado cadastrado.
+                  </td>
+                </tr>
+              )}
               {afiliados.map((a) => (
                 <tr key={a.codigo}>
                   <td className="font-semibold">{a.nome}</td>

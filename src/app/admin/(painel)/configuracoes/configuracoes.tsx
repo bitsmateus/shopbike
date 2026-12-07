@@ -5,8 +5,14 @@ import { redirects } from "@/mock/painel";
 import type { FreteLista } from "@/modules/pedidos/frete";
 import { Icon } from "@/ui/icons";
 import { Abas, InterruptorLocal, useAviso } from "@/ui/painel/controles";
-import { Botao, CampoPainel, Card, Chip, SelectPainel } from "@/ui/painel/ui";
+import { Botao, CampoPainel, Card, Chip, SelectPainel, Vazio } from "@/ui/painel/ui";
 import { FreteConfig } from "./frete";
+
+/** Pedidos LGPD dos titulares (exportar/excluir dados). TODO(passo 23): ler do banco. */
+const pedidosTitulares: { titular: string; pedido: string; prazo: string; status: "Novo" | "Em andamento" | "Concluído" }[] = [];
+
+/** Scripts de terceiros cadastrados. TODO(passo 26): ler da configuração no banco. */
+const scripts: { nome: string; foraDoCheckout: boolean }[] = [];
 
 const abas = ["Loja", "Pagamentos", "Frete e entrega", "SEO e redirecionamentos", "Rastreamento", "Privacidade (LGPD)"] as const;
 
@@ -32,13 +38,13 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
           <Card titulo="Dados da loja">
             <div className="grid gap-3 sm:grid-cols-2">
               <CampoPainel label="Nome" defaultValue="ShopBike" />
-              <CampoPainel label="Razão social" defaultValue="ShopBike Comércio de Bicicletas Ltda" />
-              <CampoPainel label="CNPJ" defaultValue="00.000.000/0001-00" />
+              <CampoPainel label="Razão social" placeholder="Razão social da empresa" />
+              <CampoPainel label="CNPJ" placeholder="00.000.000/0000-00" inputMode="numeric" />
               <CampoPainel label="Domínio" defaultValue="shopbike.com.br" readOnly />
               <CampoPainel label="E-mail de atendimento" defaultValue="atendimento@shopbike.com.br" />
-              <CampoPainel label="WhatsApp" defaultValue="(48) 90000-0000" />
+              <CampoPainel label="WhatsApp" placeholder="(00) 00000-0000" inputMode="tel" />
               <CampoPainel label="Instagram" defaultValue="@shopbike" />
-              <CampoPainel label="Horário" defaultValue="Seg a sex 8h–18h · sáb 8h–12h" />
+              <CampoPainel label="Horário" placeholder="Ex.: seg a sex 8h–18h" />
             </div>
             {salvar}
           </Card>
@@ -48,7 +54,7 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
               <CampoPainel label="Endereço de origem dos envios" defaultValue="Tubarão/SC · CEP 88700-000" />
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-ink-2">Aviso no topo do checkout</span>
-                <textarea defaultValue="Pedidos aprovados até 14h saem no mesmo dia." className="h-20 w-full resize-none rounded-xl bg-white p-3 text-sm campo" />
+                <textarea placeholder="Opcional. Ex.: prazo de despacho." className="h-20 w-full resize-none rounded-xl bg-white p-3 text-sm campo" />
               </label>
               <label className="flex items-center justify-between text-sm">
                 Loja em manutenção (só administradores navegam) <InterruptorLocal inicial={false} rotulo="Manutenção" />
@@ -61,7 +67,7 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
 
       {aba === "Pagamentos" && (
         <div className="grid gap-4 xl:grid-cols-2">
-          <Card titulo="Cartão · e.Rede" ferramentas={<Chip tom="ok">Conectado · sandbox</Chip>}>
+          <Card titulo="Cartão · e.Rede" ferramentas={<Chip tom="warn">Aguardando PV e token</Chip>}>
             <div className="grid gap-3 sm:grid-cols-2">
               <CampoPainel label="PV (filiação)" defaultValue="•••••• (variável de ambiente)" readOnly />
               <CampoPainel label="Ambiente" defaultValue="Sandbox" readOnly />
@@ -115,6 +121,9 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
       {aba === "SEO e redirecionamentos" && (
         <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
           <Card titulo="Redirecionamentos 301" ferramentas={<><Botao tom="ghost"><Icon name="arrowUp" className="size-4" /> Importar mapa da Climba</Botao><Botao tom="ink"><Icon name="plus" className="size-4" /> Novo</Botao></>} className="overflow-hidden">
+            {redirects.length === 0 ? (
+              <Vazio icone="link" titulo="Nenhum redirecionamento" texto="Importe o mapa de URLs da Climba ou crie um novo." />
+            ) : (
             <div className="-mx-5 overflow-x-auto">
               <table className="tabela min-w-[640px]">
                 <thead>
@@ -135,6 +144,7 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
                 </tbody>
               </table>
             </div>
+            )}
             <p className="mt-3 text-xs text-muted">Todas as URLs da Climba entram aqui antes da virada. Páginas que dão erro 404 aparecem para criar o redirecionamento.</p>
           </Card>
           <Card titulo="Arquivos do Google">
@@ -153,14 +163,15 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
       {aba === "Rastreamento" && (
         <div className="grid gap-4 xl:grid-cols-2">
           <Card titulo="Google e Meta">
+            {/* TODO(passo 26): GA4, Meta Pixel e CAPI configurados de verdade. */}
             {[
-              ["Google Analytics 4", "G-XXXXXXX", true],
-              ["Google Search Console", "verificado", true],
-              ["Feed Google Shopping (Merchant)", "atualiza a cada hora", true],
-              ["Bing Webmaster", "verificado", false],
-              ["Meta Pixel", "0000000000", true],
-              ["Meta API de Conversões (servidor)", "token em variável de ambiente", true],
-              ["Catálogo da Meta", "sincronizado há 12 min", true],
+              ["Google Analytics 4", "não configurado", false],
+              ["Google Search Console", "não verificado", false],
+              ["Feed Google Shopping (Merchant)", "atualiza a cada hora", false],
+              ["Bing Webmaster", "não verificado", false],
+              ["Meta Pixel", "não configurado", false],
+              ["Meta API de Conversões (servidor)", "token em variável de ambiente", false],
+              ["Catálogo da Meta", "não sincronizado", false],
             ].map(([n, d, on]) => (
               <div key={n as string} className="flex items-center gap-3 border-b border-black/5 py-2.5 text-sm">
                 <span className="flex-1">
@@ -173,12 +184,18 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
           </Card>
           <Card titulo="Scripts personalizados" tom="red">
             <p className="text-sm">Scripts de terceiros rodam no checkout e podem roubar dados de cartão. Só administradores podem incluir, e cada mudança vai para a auditoria.</p>
-            <ul className="mt-3 space-y-2 text-sm">
-              <li className="tile flex items-center justify-between p-3">
-                <span>Hotjar (só na vitrine)</span>
-                <Chip tom="ok">Fora do checkout</Chip>
-              </li>
-            </ul>
+            {scripts.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">Nenhum script incluído.</p>
+            ) : (
+              <ul className="mt-3 space-y-2 text-sm">
+                {scripts.map((s) => (
+                  <li key={s.nome} className="tile flex items-center justify-between p-3">
+                    <span>{s.nome}</span>
+                    {s.foraDoCheckout && <Chip tom="ok">Fora do checkout</Chip>}
+                  </li>
+                ))}
+              </ul>
+            )}
             <Botao tom="ghost" className="mt-3">
               <Icon name="plus" className="size-4" /> Script
             </Botao>
@@ -209,6 +226,9 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
             </div>
           </Card>
           <Card titulo="Pedidos dos titulares" className="overflow-hidden">
+            {pedidosTitulares.length === 0 ? (
+              <Vazio icone="shield" titulo="Nenhum pedido de titular" texto="Pedidos para exportar ou excluir dados pessoais aparecem aqui." />
+            ) : (
             <div className="-mx-5 overflow-x-auto">
               <table className="tabela">
                 <thead>
@@ -220,12 +240,8 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {[
-                    ["Sabrina P.", "Exportar meus dados", "10/12", "Novo"],
-                    ["Mário S.", "Excluir meus dados", "02/12", "Em andamento"],
-                    ["Leandro T.", "Excluir meus dados", "20/11", "Concluído"],
-                  ].map(([t, p, d, s]) => (
-                    <tr key={t}>
+                  {pedidosTitulares.map(({ titular: t, pedido: p, prazo: d, status: s }) => (
+                    <tr key={t + p + d}>
                       <td className="font-semibold">{t}</td>
                       <td>{p}</td>
                       <td className="tabular">{d}</td>
@@ -237,6 +253,7 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
                 </tbody>
               </table>
             </div>
+            )}
             <p className="mt-3 text-xs text-muted">Pedidos e notas fiscais ficam guardados pelo prazo fiscal mesmo após a exclusão; o resto é anonimizado.</p>
           </Card>
         </div>

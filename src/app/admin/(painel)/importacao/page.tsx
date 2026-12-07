@@ -2,29 +2,30 @@ import type { Metadata } from "next";
 import { importacoes } from "@/mock/painel";
 import { cn, numero } from "@/lib/format";
 import { Icon, type IconName } from "@/ui/icons";
-import { Cabecalho, Card, Chip } from "@/ui/painel/ui";
+import { Cabecalho, Card, Chip, Vazio } from "@/ui/painel/ui";
 import { AcaoEntrada, BaixarErros, ListaExportar } from "./acoes";
 
 export const metadata: Metadata = { title: "Importação e exportação" };
 
 const entradas: [IconName, string, string, string][] = [
   ["doc", "Produtos e variações", "Planilha XLSX no modelo ShopBike", "Baixar modelo"],
-  ["imagem", "Fotos em lote", "ZIP com fotos nomeadas pelo código (OGBW7-1.jpg)", "Ver regra de nomes"],
+  ["imagem", "Fotos em lote", "ZIP com fotos nomeadas pelo código (CODIGO-1.jpg)", "Ver regra de nomes"],
   ["tag", "Tags e etiquetas", "XLSX com código e tags", "Baixar modelo"],
   ["users", "Clientes", "XLSX com nome, CPF, e-mail e telefone", "Baixar modelo"],
 ];
 
+// TODO(passo 12): histórico de importações e contagem de fotos lidos do banco.
 export default function ImportacaoPage() {
-  const ultima = importacoes[0];
+  const ultima = importacoes.at(0);
   const errosPeriodo = importacoes.reduce((s, i) => s + i.erros, 0);
   return (
     <>
       <Cabecalho
         titulo="Importação e exportação"
         kpis={[
-          { icon: "box", rotulo: "Última importação", valor: `${numero(ultima.ok)} importados` },
+          { icon: "box", rotulo: "Última importação", valor: ultima ? `${numero(ultima.ok)} importados` : "—" },
           { icon: "alert", rotulo: "Erros (últimos 7 dias)", valor: numero(errosPeriodo) },
-          { icon: "imagem", rotulo: "Fotos processadas", valor: numero(4011) },
+          { icon: "imagem", rotulo: "Fotos processadas", valor: numero(0) },
         ]}
       />
       <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
@@ -62,6 +63,9 @@ export default function ImportacaoPage() {
       </div>
 
       <Card titulo="Histórico" className="mt-4 overflow-hidden">
+        {importacoes.length === 0 ? (
+          <Vazio icone="doc" titulo="Nenhuma importação ainda" texto="Planilhas e ZIPs de fotos enviados aparecem aqui, com o andamento e os erros." />
+        ) : (
         <div className="-mx-4 overflow-x-auto">
           <table className="tabela min-w-[820px]">
             <thead>
@@ -87,8 +91,8 @@ export default function ImportacaoPage() {
                     <td className="w-56">
                       {/* barra com trecho âmbar proporcional aos erros */}
                       <div role="progressbar" aria-valuenow={feitos} aria-valuemin={0} aria-valuemax={i.linhas} aria-label={`${i.arquivo}: ${numero(feitos)} de ${numero(i.linhas)}`} className="flex h-2 overflow-hidden rounded-full bg-fundo-painel">
-                        <span className={cn("h-full", processando ? "bg-info" : "bg-ok")} style={{ width: `${(i.ok / i.linhas) * 100}%` }} />
-                        <span className="h-full bg-warn-400" style={{ width: `${(i.erros / i.linhas) * 100}%` }} />
+                        <span className={cn("h-full", processando ? "bg-info" : "bg-ok")} style={{ width: `${i.linhas ? (i.ok / i.linhas) * 100 : 0}%` }} />
+                        <span className="h-full bg-warn-400" style={{ width: `${i.linhas ? (i.erros / i.linhas) * 100 : 0}%` }} />
                       </div>
                       <span className="text-xs text-muted tabular">
                         {numero(feitos)} de {numero(i.linhas)}
@@ -104,6 +108,7 @@ export default function ImportacaoPage() {
             </tbody>
           </table>
         </div>
+        )}
       </Card>
     </>
   );

@@ -65,7 +65,7 @@ export function AcoesLgpd({ nome }: { nome: string }) {
 }
 
 /** Observações da equipe com autor, data e edição. */
-export function ObservacoesEquipe({ inicial, autor, data }: { inicial: string; autor: string; data: string }) {
+export function ObservacoesEquipe({ inicial = "", autor = "", data = "" }: { inicial?: string; autor?: string; data?: string }) {
   const [texto, setTexto] = useState(inicial);
   const [rascunho, setRascunho] = useState(inicial);
   const [editando, setEditando] = useState(false);
@@ -109,10 +109,16 @@ export function ObservacoesEquipe({ inicial, autor, data }: { inicial: string; a
         </>
       ) : (
         <>
-          <p className="mt-1 text-ink-2">{texto}</p>
-          <p className="mt-1.5 text-xs text-muted">
-            {quem.autor} · {quem.data}
-          </p>
+          {texto ? (
+            <>
+              <p className="mt-1 text-ink-2">{texto}</p>
+              <p className="mt-1.5 text-xs text-muted">
+                {quem.autor} · {quem.data}
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-muted">Nenhuma observação.</p>
+          )}
         </>
       )}
     </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { produtos, type Produto } from "@/mock/catalogo";
+import type { Produto } from "@/mock/catalogo";
 import { links as linksIniciais, type LinkPagamento } from "@/mock/operacao";
 import { cn, reais } from "@/lib/format";
 import { parcelasPermitidas, valorParcela } from "@/modules/precos/parcelamento";
@@ -55,6 +55,16 @@ function mascaraWhats(v: string) {
 const estoqueTotal = (p: Produto) => p.variacoes.reduce((s, v) => s + v.estoque, 0);
 const pct = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 
+/**
+ * Produtos que o vendedor pode pôr no link. Começa vazio: o catálogo de exemplo do protótipo não entra aqui.
+ * TODO(passo 25): buscar no catálogo real (banco) pelo servidor.
+ */
+const catalogo: Produto[] = [];
+
+/** "DD/MM, HH:MM" a partir de uma data. */
+const dataHora = (d: Date) =>
+  `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}, ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+
 export function Links() {
   const [busca, setBusca] = useState("");
   const [ativoIdx, setAtivoIdx] = useState(0);
@@ -71,7 +81,7 @@ export function Links() {
   const [gerado, setGerado] = useState<string | null>(null);
   const { avisar, aviso } = useAviso();
 
-  const sugestoes = useMemo(() => (busca.length < 2 ? [] : produtos.filter((p) => `${p.nome} ${p.marca}`.toLowerCase().includes(busca.toLowerCase())).slice(0, 5)), [busca]);
+  const sugestoes = useMemo(() => (busca.length < 2 ? [] : catalogo.filter((p) => `${p.nome} ${p.marca}`.toLowerCase().includes(busca.toLowerCase())).slice(0, 5)), [busca]);
   const soValor = modo === "valor";
   const subtotal = soValor ? valorLivre : itens.reduce((s, i) => s + i.p.preco * i.qtd, 0);
   // No "só o valor" o vendedor já digita o valor final: o desconto do perfil vale só sobre o preço do catálogo.
@@ -99,8 +109,10 @@ export function Links() {
   const gerar = () => {
     // Protótipo: token previsível. Na plataforma, token aleatório gerado no servidor.
     const token = `novo${lista.length + 1}`;
+    const agora = new Date();
+    const validade = new Date(agora.getTime() + 48 * 60 * 60 * 1000);
     setLista([
-      { token, cliente: nome.trim(), vendedor: "Você", itens: soValor ? descricao.trim() || "Venda sem produto" : itens.map((i) => i.p.nome).join(" + "), total, parcelas: n, status: "ativo", validade: "27/11, 18:00", criado: "25/11, 14:00" },
+      { token, cliente: nome.trim(), vendedor: "Você", itens: soValor ? descricao.trim() || "Venda sem produto" : itens.map((i) => i.p.nome).join(" + "), total, parcelas: n, status: "ativo", validade: dataHora(validade), criado: dataHora(agora) },
       ...lista,
     ]);
     setGerado(token);
@@ -158,7 +170,7 @@ export function Links() {
               <span className="mb-1.5 block text-sm font-medium">
                 Descrição <span className="font-normal text-muted">(opcional, o cliente vê)</span>
               </span>
-              <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Big Wheel 7.0 + revisão" maxLength={120} className="campo h-12 w-full rounded-xl px-3 text-sm" />
+              <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: bicicleta + revisão" maxLength={120} className="campo h-12 w-full rounded-xl px-3 text-sm" />
             </label>
             <p className="flex items-center gap-1.5 text-xs font-medium text-muted sm:col-span-2">
               <Icon name="info" className="size-3.5 shrink-0" /> Não baixa estoque. Se for produto da loja, a baixa e a nota ficam com a Bruning.
@@ -231,7 +243,7 @@ export function Links() {
         </div>
 
         <ul className="mt-3 space-y-2">
-          {itens.length === 0 && <li className="rounded-[var(--radius-tile)] border border-dashed border-line-2 p-5 text-center text-sm text-muted">Nenhum produto ainda. Busque acima, por exemplo “Big Wheel”.</li>}
+          {itens.length === 0 && <li className="rounded-[var(--radius-tile)] border border-dashed border-line-2 p-5 text-center text-sm text-muted">{catalogo.length ? "Nenhum produto ainda. Busque acima pelo nome ou SKU." : "Nenhum produto disponível para o link ainda. Use “Só o valor” para cobrar sem produto."}</li>}
           {itens.map((i, idx) => (
             <li key={idx} className="tile flex items-center gap-3 p-2.5">
               <span className="grid size-11 place-items-center rounded-lg bg-white">
@@ -268,7 +280,7 @@ export function Links() {
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">Nome do cliente</span>
-            <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Rodrigo Mendes" autoComplete="off" className="campo h-11 w-full rounded-xl px-3 text-sm" />
+            <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome completo" autoComplete="off" className="campo h-11 w-full rounded-xl px-3 text-sm" />
           </label>
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">
@@ -379,7 +391,7 @@ export function Links() {
 
       <Card titulo="Links recentes" ferramentas={<Abas abas={filtrosLista} ativa={filtro} onChange={setFiltro} contagem={{ Ativos: lista.filter(ativo).length, Todos: lista.length }} />}>
         <ul className="space-y-2">
-          {visiveis.length === 0 && <li className="rounded-[var(--radius-tile)] border border-dashed border-line-2 p-5 text-center text-sm text-muted">Nenhum link ativo agora.</li>}
+          {visiveis.length === 0 && <li className="rounded-[var(--radius-tile)] border border-dashed border-line-2 p-5 text-center text-sm text-muted">{lista.length ? "Nenhum link ativo agora." : "Nenhum link criado ainda."}</li>}
           {visiveis.map((l) => (
             <li key={l.token} className="tile p-3.5">
               <div className="flex items-start gap-3">

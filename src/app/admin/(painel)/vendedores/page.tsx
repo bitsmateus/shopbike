@@ -2,34 +2,39 @@ import type { Metadata } from "next";
 import { reais, reaisCurto } from "@/lib/format";
 import { Icon } from "@/ui/icons";
 import { AreaPrevia } from "@/ui/painel/fase";
-import { Botao, Cabecalho, Card, Chip } from "@/ui/painel/ui";
+import { Botao, Cabecalho, Card, Chip, Vazio } from "@/ui/painel/ui";
 
 export const metadata: Metadata = { title: "Vendedores e metas" };
 
-const vendedores = [
-  { nome: "Diego", vendas: 4_890_000, meta: 5_500_000, pedidos: 11, links: 18, conversao: 61, comissao: 146_700 },
-  { nome: "Carla", vendas: 2_520_900, meta: 4_000_000, pedidos: 7, links: 12, conversao: 58, comissao: 75_627 },
-  { nome: "Rogério", vendas: 1_180_000, meta: 3_000_000, pedidos: 4, links: 9, conversao: 44, comissao: 35_400 },
-  { nome: "IA no WhatsApp", vendas: 2_268_200, meta: 2_000_000, pedidos: 7, links: 7, conversao: 100, comissao: 0 },
-];
+/* Valores em centavos; conversão em %. */
+type Vendedor = { nome: string; vendas: number; meta: number; pedidos: number; links: number; conversao: number; comissao: number };
+
+// TODO(roteiro): vendas por vendedor lendo o banco com o link de pagamento do vendedor (Passo 25, docs/ROTEIRO.md)
+const vendedores: Vendedor[] = [];
+const pct = (parte: number, todo: number) => (todo > 0 ? Math.round((parte / todo) * 100) : 0);
 
 export default function VendedoresPage() {
+  const vendas = vendedores.reduce((s, v) => s + v.vendas, 0);
+  const meta = vendedores.reduce((s, v) => s + v.meta, 0);
+  const comissao = vendedores.reduce((s, v) => s + v.comissao, 0);
+  const comComissao = vendedores.filter((v) => v.comissao > 0);
   return (
     <>
       <Cabecalho
         titulo="Vendedores e metas"
         kpis={[
-          { icon: "users", rotulo: "Vendas da equipe (mês)", valor: reaisCurto(10_859_100) },
-          { icon: "chart", rotulo: "Meta da loja", valor: "75%" },
-          { icon: "card", rotulo: "Comissão prevista", valor: reais(257_727) },
+          { icon: "users", rotulo: "Vendas da equipe (mês)", valor: reaisCurto(vendas) },
+          { icon: "chart", rotulo: "Meta da loja", valor: meta > 0 ? `${pct(vendas, meta)}%` : "—" },
+          { icon: "card", rotulo: "Comissão prevista", valor: reais(comissao) },
         ]}
       />
       <AreaPrevia>
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-        <Card titulo="Ranking de novembro" ferramentas={<Botao tom="ghost">Novembro ▾</Botao>}>
+        <Card titulo="Ranking do mês" ferramentas={<Botao tom="ghost">Mês atual ▾</Botao>}>
+          {vendedores.length === 0 && <Vazio icone="users" titulo="Nenhuma venda de vendedor no mês" texto="O ranking aparece quando houver vendas por link, cupom ou indicação do vendedor." />}
           <ol className="space-y-3">
             {vendedores.map((v, i) => {
-              const p = Math.round((v.vendas / v.meta) * 100);
+              const p = pct(v.vendas, v.meta);
               return (
                 <li key={v.nome} className="tile p-4">
                   <div className="flex flex-wrap items-center gap-3">
@@ -65,9 +70,14 @@ export default function VendedoresPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {vendedores
-                    .filter((v) => v.comissao > 0)
-                    .map((v) => (
+                  {comComissao.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="text-center text-muted">
+                        Nenhuma comissão no mês.
+                      </td>
+                    </tr>
+                  )}
+                  {comComissao.map((v) => (
                       <tr key={v.nome}>
                         <td className="font-semibold">{v.nome}</td>
                         <td className="text-right tabular">{reais(v.vendas)}</td>

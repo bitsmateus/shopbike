@@ -330,6 +330,8 @@ export async function resumoAntifraude() {
       emAnalise: sql<number>`(count(*) filter (where ${pedido.status} = 'em_analise' or (${pedido.status} = 'aguardando_pagamento' and ${pedido.faixaRisco} in ('revisao', 'bloqueia'))))::int`,
       bloqueados: sql<number>`(count(*) filter (where ${pedido.status} = 'bloqueado' and ${pedido.criadoEm} >= ${desde.toISOString()}::timestamptz))::int`,
       valorBarrado: sql<number>`coalesce(sum(${pedido.totalCentavos}) filter (where ${pedido.status} = 'bloqueado' and ${pedido.criadoEm} >= ${desde.toISOString()}::timestamptz), 0)::int`,
+      analisados: sql<number>`(count(*) filter (where ${pedido.notaRisco} is not null and ${pedido.criadoEm} >= ${desde.toISOString()}::timestamptz))::int`,
+      aprovadosAuto: sql<number>`(count(*) filter (where ${pedido.faixaRisco} = 'aprova' and ${pedido.criadoEm} >= ${desde.toISOString()}::timestamptz))::int`,
     })
     .from(pedido);
   return r;

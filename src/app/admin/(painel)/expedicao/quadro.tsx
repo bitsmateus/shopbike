@@ -133,10 +133,10 @@ export function QuadroExpedicao() {
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Botao tom="ghost" onClick={() => avisar("Lista de separação gerada (PDF)")}>
+        <Botao tom="ghost" onClick={() => avisar(cards.some((c) => c.etapa === "Separar") ? "Lista de separação gerada (PDF)" : "Nenhum pedido para separar")}>
           <Icon name="doc" className="size-4" /> Lista de separação
         </Botao>
-        <Botao tom="ghost" onClick={() => avisar(`PLP dos Correios gerada com ${plural(correios, "objeto", "objetos")}`)}>
+        <Botao tom="ghost" onClick={() => avisar(correios ? `PLP dos Correios gerada com ${plural(correios, "objeto", "objetos")}` : "Nenhum pedido dos Correios pronto para a PLP")}>
           <Icon name="box" className="size-4" /> Gerar PLP Correios
         </Botao>
       </div>

@@ -5,6 +5,7 @@ import { QuadroExpedicao } from "./quadro";
 
 export const metadata: Metadata = { title: "Expedição" };
 
+// TODO(Passo 22, docs/ROTEIRO.md): quadro e contagens leem os pedidos do banco.
 export default function ExpedicaoPage() {
   const n = (e: string) => expedicao.filter((x) => x.etapa === e).length;
   return (
