@@ -241,6 +241,8 @@ export const produto = pgTable(
     tabelaTamanhos: text("tabela_tamanhos"),
     ean: text("ean"),
     precoCentavos: integer("preco_centavos").notNull().default(0),
+    /** sem preço na loja: mostra "Consulte" e chama no WhatsApp */
+    sobConsulta: boolean("sob_consulta").notNull().default(false),
     /** preço "de" (riscado), quando há promoção */
     precoDeCentavos: integer("preco_de_centavos"),
     /** limite de parcelas deste produto (null = regra geral) */
@@ -369,4 +371,72 @@ export const produtoFoto = pgTable(
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("produto_foto_produto").on(t.produtoId, t.ordem), index("produto_foto_midia").on(t.midiaId)],
+);
+
+/* ===================================================================== preços (Etapa 2, Passo 10) */
+
+/**
+ * Regra de parcelamento por categoria ou marca. A do produto fica no próprio produto (limite_parcelas).
+ * Vale a mais específica: produto → marca → categoria (principal, depois as de cima) → loja.
+ */
+export const regraParcelamento = pgTable(
+  "regra_parcelamento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** categoria | marca */
+    tipo: text("tipo").notNull(),
+    categoriaId: uuid("categoria_id").references(() => categoria.id, { onDelete: "cascade" }),
+    marcaId: uuid("marca_id").references(() => marca.id, { onDelete: "cascade" }),
+    maxParcelas: integer("max_parcelas").notNull(),
+    /** null = a parcela mínima da loja */
+    parcelaMinimaCentavos: integer("parcela_minima_centavos"),
+    ativo: boolean("ativo").notNull().default(true),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("regra_parcelamento_categoria").on(t.categoriaId),
+    uniqueIndex("regra_parcelamento_marca").on(t.marcaId),
+    check("regra_parcelamento_alvo", sql`(${t.tipo} = 'categoria' and ${t.categoriaId} is not null and ${t.marcaId} is null) or (${t.tipo} = 'marca' and ${t.marcaId} is not null and ${t.categoriaId} is null)`),
+    check("regra_parcelamento_parcelas", sql`${t.maxParcelas} between 1 and 21 and coalesce(${t.parcelaMinimaCentavos}, 0) >= 0`),
+  ],
+);
+
+/** Promoção com início e fim, aplicada em massa. O preço promocional de cada produto fica em promocao_item. */
+export const promocao = pgTable(
+  "promocao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nome: text("nome").notNull(),
+    /** percentual | valor */
+    tipo: text("tipo").notNull(),
+    /** % inteiro ou centavos */
+    valor: integer("valor").notNull(),
+    inicio: timestamp("inicio", { withTimezone: true }).notNull(),
+    fim: timestamp("fim", { withTimezone: true }).notNull(),
+    /** como os produtos foram escolhidos (para mostrar na lista) */
+    filtro: text("filtro").notNull().default(""),
+    canceladaEm: timestamp("cancelada_em", { withTimezone: true }),
+    canceladaPor: text("cancelada_por"),
+    criadoPor: uuid("criado_por").references(() => usuario.id, { onDelete: "set null" }),
+    criadoPorNome: text("criado_por_nome"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("promocao_periodo", sql`${t.fim} > ${t.inicio}`), check("promocao_valor", sql`${t.valor} > 0`)],
+);
+
+export const promocaoItem = pgTable(
+  "promocao_item",
+  {
+    promocaoId: uuid("promocao_id")
+      .notNull()
+      .references(() => promocao.id, { onDelete: "cascade" }),
+    produtoId: uuid("produto_id")
+      .notNull()
+      .references(() => produto.id, { onDelete: "cascade" }),
+    precoBaseCentavos: integer("preco_base_centavos").notNull(),
+    precoPromocionalCentavos: integer("preco_promocional_centavos").notNull(),
+    /** substituído por uma promoção mais nova no mesmo produto */
+    removidoEm: timestamp("removido_em", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.promocaoId, t.produtoId] }), index("promocao_item_produto").on(t.produtoId), check("promocao_item_preco", sql`${t.precoPromocionalCentavos} > 0`)],
 );

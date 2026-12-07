@@ -38,6 +38,30 @@ export async function registrar(r: Registro) {
   }
 }
 
+/** Vários registros de uma vez (ação em massa: um por produto, para o histórico de cada um). */
+export async function registrarVarios(rs: Registro[]) {
+  const b = banco();
+  if (!b || !rs.length) return;
+  try {
+    for (let i = 0; i < rs.length; i += 500)
+      await b.db.insert(schema.auditoria).values(
+        rs.slice(i, i + 500).map((r) => ({
+          categoria: r.categoria,
+          acao: r.acao,
+          descricao: r.descricao,
+          usuarioId: r.usuario?.id ?? null,
+          usuarioNome: r.usuario?.nome ?? null,
+          alvo: r.alvo ?? null,
+          detalhe: r.detalhe ?? null,
+          ip: r.ip ?? null,
+          sucesso: r.sucesso ?? true,
+        })),
+      );
+  } catch (e) {
+    console.log(JSON.stringify({ nivel: "erro", evento: "auditoria.falhou", acao: rs[0].acao, motivo: e instanceof Error ? e.message : String(e) }));
+  }
+}
+
 export type FiltroAuditoria = { categoria?: "acesso" | "acao"; busca?: string; usuarioId?: string; antesDe?: Date; dias?: number; limite?: number };
 
 export async function listarAuditoria(f: FiltroAuditoria = {}) {

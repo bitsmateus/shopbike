@@ -58,6 +58,7 @@ export const ProdutoEntrada = z
     tabelaTamanhos: z.enum(TABELAS_TAMANHO).nullable(),
     precoCentavos: z.number().int().min(0, "Preço não pode ser negativo.").max(100_000_000, "Preço alto demais."),
     precoDeCentavos: z.number().int().min(0).max(100_000_000).nullable(),
+    sobConsulta: z.boolean(),
     limiteParcelas: inteiroOuNulo(1, 21, "Parcelas de 1 a 21."),
     pesoGramas: inteiroOuNulo(0, 200_000, "Peso de 0 a 200 kg."),
     alturaCm: inteiroOuNulo(0, 300, "Medida de 0 a 300 cm."),
@@ -89,9 +90,10 @@ export type ProdutoEntrada = z.infer<typeof ProdutoEntrada>;
 export type VariacaoEntrada = z.infer<typeof VariacaoEntrada>;
 
 /** O que impede o produto de ficar visível na loja. Vazio = pode publicar. */
-export function problemasParaPublicar(p: Pick<ProdutoEntrada, "precoCentavos" | "categorias" | "variacoes" | "descricaoCurta" | "descricao">): string[] {
+export function problemasParaPublicar(p: Pick<ProdutoEntrada, "precoCentavos" | "categorias" | "variacoes" | "descricaoCurta" | "descricao"> & { sobConsulta?: boolean }): string[] {
   const r: string[] = [];
-  if (p.precoCentavos <= 0) r.push("Defina o preço.");
+  // "sob consulta" publica sem preço: a loja mostra "Consulte" e chama no WhatsApp
+  if (p.precoCentavos <= 0 && !p.sobConsulta) r.push("Defina o preço (ou marque “sob consulta”).");
   if (!p.categorias.length) r.push("Escolha pelo menos uma categoria.");
   if (!p.variacoes.some((v) => v.ativo)) r.push("Tenha pelo menos uma variação ativa.");
   if (!p.descricaoCurta.trim() && !p.descricao.trim()) r.push("Escreva uma descrição.");

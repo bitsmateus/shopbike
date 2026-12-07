@@ -18,6 +18,8 @@ export type ItemLista = {
   status: string;
   precoCentavos: number;
   precoDeCentavos: number | null;
+  emPromocao: boolean;
+  sobConsulta: boolean;
   marca: string | null;
   categoria: string | null;
   variacoes: number;
@@ -265,8 +267,15 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
                       <td className="text-right tabular">{p.variacoes}</td>
                       <td className={cn("text-right font-semibold tabular", p.estoque <= 2 && "text-warn")}>{p.estoque}</td>
                       <td className="text-right tabular">
-                        <span className="font-semibold">{reais(p.precoCentavos)}</span>
-                        {p.precoDeCentavos && <span className="block text-xs text-muted line-through">{reais(p.precoDeCentavos)}</span>}
+                        {p.sobConsulta ? (
+                          <span className="text-xs font-semibold text-muted">Sob consulta</span>
+                        ) : (
+                          <>
+                            <span className={cn("font-semibold", p.emPromocao && "text-red")}>{reais(p.precoCentavos)}</span>
+                            {p.precoDeCentavos && <span className="block text-xs text-muted line-through">{reais(p.precoDeCentavos)}</span>}
+                            {p.emPromocao && <span className="block text-[11px] font-semibold text-red">em promoção</span>}
+                          </>
+                        )}
                       </td>
                       <td className="pl-6">
                         {filtros.aba === "revisao" ? (

@@ -57,6 +57,7 @@ function entrada(extra: Partial<ProdutoEntrada> = {}): ProdutoEntrada {
     tabelaTamanhos: null,
     precoCentavos: 449_990,
     precoDeCentavos: null,
+    sobConsulta: false,
     limiteParcelas: null,
     pesoGramas: 15_000,
     alturaCm: null,

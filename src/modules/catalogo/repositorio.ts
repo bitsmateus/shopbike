@@ -8,6 +8,7 @@ import { and, asc, count, desc, eq, ilike, isNull, lt, notInArray, or, sql, type
 import { banco, schema } from "@/db";
 import { registrar } from "@/modules/auditoria";
 import { apagarSoltas } from "@/modules/midia/servidor";
+import { precoVigente } from "@/modules/precos/promocao";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import { dadosDoCadastro, notaCadastro, LIMITE_CADASTRO_FRACO } from "./qualidade";
 import { errosPorCampo, gerarSlug, normalizarEntrada, ProdutoEntrada, problemasParaPublicar, ROTULO_STATUS } from "./regras";
@@ -80,6 +81,8 @@ export async function listarProdutos(f: FiltroProdutos = {}) {
       estoque: sql<number>`(select coalesce(sum(v.estoque - v.reservado), 0)::int from ${variacao} v where v.produto_id = ${ID_PRODUTO} and v.ativo)`,
       cor: sql<string | null>`(select v.cor_hex from ${variacao} v where v.produto_id = ${ID_PRODUTO} and v.cor_hex is not null order by v.ordem limit 1)`,
       fotos: sql<number>`(select count(*)::int from ${produtoFoto} f where f.produto_id = ${ID_PRODUTO})`,
+      promo: sql<number | null>`(select pi.preco_promocional_centavos from ${schema.promocaoItem} pi join ${schema.promocao} pr on pr.id = pi.promocao_id where pi.produto_id = ${ID_PRODUTO} and pi.removido_em is null and pr.cancelada_em is null and pr.inicio <= now() and pr.fim > now() order by pr.criado_em desc limit 1)`,
+      sobConsulta: produto.sobConsulta,
       capa: sql<string | null>`(select f.midia_id from ${produtoFoto} f where f.produto_id = ${ID_PRODUTO} order by f.ordem limit 1)`,
     })
     .from(produto)
@@ -92,12 +95,19 @@ export async function listarProdutos(f: FiltroProdutos = {}) {
   const itens = linhas.map((l) => {
     const dados = dadosDoCadastro({ fotos: l.fotos, videoUrl: l.videoUrl, descricao: l.descricao, ficha: l.ficha, seoDescricao: l.seoDescricao });
     return {
-      id: l.id, nome: l.nome, slug: l.slug, codigo: l.codigo, status: l.status, precoCentavos: l.precoCentavos, precoDeCentavos: l.precoDeCentavos, marca: l.marca, atualizadoEm: l.atualizadoEm,
+      // preço que o cliente vê agora (com a promoção que estiver valendo)
+      ...precoAgora(l),
+      id: l.id, nome: l.nome, slug: l.slug, codigo: l.codigo, status: l.status, sobConsulta: l.sobConsulta, marca: l.marca, atualizadoEm: l.atualizadoEm,
       categoria: l.categoria, variacoes: l.variacoes, estoque: l.estoque, cor: l.cor, capa: l.capa, nota: l.notaCadastro, problemas: problemasDoCadastro(dados),
     };
   });
   const [{ total }] = await db().select({ total: count() }).from(produto).leftJoin(marca, eq(marca.id, produto.marcaId)).where(onde);
   return { itens, total, pagina, porPagina };
+}
+
+function precoAgora(l: { precoCentavos: number; precoDeCentavos: number | null; promo: number | null }) {
+  const v = precoVigente(l, l.promo === null ? null : { precoPromocionalCentavos: l.promo, inicio: new Date(0), fim: new Date(8.64e15), cancelada: false }, new Date());
+  return { precoCentavos: v.precoCentavos, precoDeCentavos: v.precoDeCentavos, emPromocao: v.emPromocao };
 }
 
 function problemasDoCadastro(d: ReturnType<typeof dadosDoCadastro>) {
@@ -210,6 +220,7 @@ export async function salvarProduto(bruto: unknown, u: Quem, ctx: Contexto): Pro
     // ligado ao ERP: preço vem da Bruning
     precoCentavos: doErp ? antes!.precoCentavos : e.precoCentavos,
     precoDeCentavos: e.precoDeCentavos,
+    sobConsulta: e.sobConsulta,
     limiteParcelas: e.limiteParcelas,
     pesoGramas: e.pesoGramas,
     alturaCm: e.alturaCm,
@@ -285,6 +296,7 @@ function descreverMudancas(antes: ProdutoCompleto | null, e: ProdutoEntrada, doE
   if (antes.slug !== e.slug) m.push(`endereço /p/${antes.slug} → /p/${e.slug} (301 criado)`);
   if (antes.status !== e.status) m.push(`status ${ROTULO_STATUS[antes.status as keyof typeof ROTULO_STATUS]} → ${ROTULO_STATUS[e.status]}`);
   if (!doErp && antes.precoCentavos !== e.precoCentavos) m.push(`preço ${reaisTexto(antes.precoCentavos)} → ${reaisTexto(e.precoCentavos)}`);
+  if (antes.sobConsulta !== e.sobConsulta) m.push(e.sobConsulta ? "passou a preço sob consulta" : "deixou de ser sob consulta");
   if (antes.precoDeCentavos !== e.precoDeCentavos) m.push(`preço “de” ${reaisTexto(antes.precoDeCentavos)} → ${reaisTexto(e.precoDeCentavos)}`);
   if (antes.limiteParcelas !== e.limiteParcelas) m.push(`parcelas ${antes.limiteParcelas ?? "regra geral"} → ${e.limiteParcelas ?? "regra geral"}`);
   if (!doErp)
@@ -354,6 +366,7 @@ export function entradaDoProduto(p: ProdutoCompleto): ProdutoEntrada {
     tabelaTamanhos: p.tabelaTamanhos as ProdutoEntrada["tabelaTamanhos"],
     precoCentavos: p.precoCentavos,
     precoDeCentavos: p.precoDeCentavos,
+    sobConsulta: p.sobConsulta,
     limiteParcelas: p.limiteParcelas,
     pesoGramas: p.pesoGramas,
     alturaCm: p.alturaCm,

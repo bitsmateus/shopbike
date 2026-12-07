@@ -63,6 +63,7 @@ export async function carregarCatalogoExemplo(u: Pick<UsuarioSessao, "id" | "nom
           tabelaTamanhos: tabelaDe(p.categoria, p.tipo),
           precoCentavos: p.preco,
           precoDeCentavos: p.precoDe ?? null,
+          sobConsulta: false,
           limiteParcelas: p.limiteParcelas ?? null,
           seoTitulo: `${p.nome} | ShopBike`.slice(0, 70),
           seoDescricao: p.descricao.slice(0, 160),

@@ -16,6 +16,7 @@ const base = (): Entrada => ({
   tabelaTamanhos: null,
   precoCentavos: 449_900,
   precoDeCentavos: null,
+  sobConsulta: false,
   limiteParcelas: null,
   pesoGramas: null,
   alturaCm: null,
@@ -106,11 +107,14 @@ describe("o que falta para publicar", () => {
   });
   it("lista o que falta", () => {
     expect(problemasParaPublicar({ ...base(), precoCentavos: 0, categorias: [], variacoes: [{ ...base().variacoes[0], ativo: false }], descricaoCurta: "" })).toEqual([
-      "Defina o preço.",
+      "Defina o preço (ou marque “sob consulta”).",
       "Escolha pelo menos uma categoria.",
       "Tenha pelo menos uma variação ativa.",
       "Escreva uma descrição.",
     ]);
+  });
+  it("sob consulta publica sem preço", () => {
+    expect(problemasParaPublicar({ ...base(), precoCentavos: 0, sobConsulta: true })).toEqual([]);
   });
 });
 

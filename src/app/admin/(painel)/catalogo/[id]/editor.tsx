@@ -20,7 +20,7 @@ import {
   type ProdutoEntrada,
   type VariacaoEntrada,
 } from "@/modules/catalogo/regras";
-import { parcelasPermitidas, precoAVista } from "@/modules/precos/parcelamento";
+import { parcelamentoDe, precoAVista } from "@/modules/precos/parcelamento";
 import { Icon, type IconName } from "@/ui/icons";
 import { Interruptor, useAviso } from "@/ui/painel/controles";
 import { Botao, CampoPainel, Card, Chip, SelectPainel } from "@/ui/painel/ui";
@@ -34,6 +34,17 @@ type Props = {
   categorias: { id: string; nome: string; ativo: boolean }[];
   marcas: { id: string; nome: string }[];
   historico: { quando: string; quem: string | null; descricao: string }[];
+  precos: InfoPrecos;
+};
+
+/** Regras de preço que valem para o produto (lidas do banco pela página). */
+export type InfoPrecos = {
+  descontoPix: number;
+  /** limite da loja (já travado em 12x se a Rede não confirmou acima) */
+  limiteLoja: number;
+  /** regra herdada (marca, categoria ou loja), sem o limite do próprio produto */
+  herdada: { maxParcelas: number; parcelaMinimaCentavos: number; origemNome: string };
+  promocao: { nome: string; precoCentavos: number; fim: string } | null;
 };
 
 /** Campos numéricos ficam como texto enquanto a pessoa digita; viram número só ao salvar. */
@@ -71,7 +82,7 @@ const variacaoVazia = (): VariacaoEntrada => ({ sku: "", ean: "", tamanho: "", c
 /** "12" → 12, "" → null, "abc" → NaN (o servidor devolve a mensagem certa). */
 const inteiro = (t: string) => (t.trim() === "" ? null : /^\d+$/.test(t.trim()) ? Number(t.trim()) : NaN);
 
-export function EditorProduto({ inicial, meta, categorias, marcas, historico }: Props) {
+export function EditorProduto({ inicial, meta, categorias, marcas, historico, precos }: Props) {
   const novo = !meta;
   const doErp = Boolean(meta?.codigoErp);
   const router = useRouter();
@@ -130,6 +141,12 @@ export function EditorProduto({ inicial, meta, categorias, marcas, historico }: 
   const checklist = checklistCadastro(qualidade);
   const nota = notaCadastro(qualidade);
   const falta = problemasParaPublicar({ ...f, precoCentavos: preco ?? 0 });
+  // parcelas na loja: o limite deste produto (se houver) ou a regra herdada, nunca acima do limite da loja
+  const regraVale = limite && limite > 0 ? { maxParcelas: Math.min(limite, precos.limiteLoja), parcelaMinimaCentavos: precos.herdada.parcelaMinimaCentavos, origemNome: "Limite deste produto" } : precos.herdada;
+  // com promoção valendo (e mais barata que o preço digitado), a loja mostra o preço dela e o normal riscado
+  const emPromo = Boolean(preco && precos.promocao && precos.promocao.precoCentavos < preco);
+  const vitrine = preco ? (emPromo ? { preco: precos.promocao!.precoCentavos, de: preco } : { preco, de: precoDe && precoDe > preco ? precoDe : null }) : null;
+  const parc = vitrine ? parcelamentoDe(vitrine.preco, regraVale) : null;
 
   const salvar = () => {
     const local: Record<string, string> = {};
@@ -453,20 +470,50 @@ export function EditorProduto({ inicial, meta, categorias, marcas, historico }: 
 
           <Card titulo="Preço e parcelamento" ferramentas={doErp ? <Chip tom="info"><Icon name="sync" className="size-3" /> Preço vem da Bruning</Chip> : undefined}>
             <div id="preco" className="grid scroll-mt-28 gap-3 sm:grid-cols-3">
-              <CampoPainel label="Preço de venda (R$)" value={t.preco} onChange={(e) => mudaT("preco", e.target.value)} readOnly={doErp} inputMode="decimal" placeholder="0,00" erro={erro("precoCentavos")} />
+              <CampoPainel label="Preço de venda (R$)" value={t.preco} onChange={(e) => mudaT("preco", e.target.value)} readOnly={doErp} inputMode="decimal" placeholder={f.sobConsulta ? "Opcional" : "0,00"} erro={erro("precoCentavos")} />
               <CampoPainel label="Preço “de” (riscado)" value={t.precoDe} onChange={(e) => mudaT("precoDe", e.target.value)} inputMode="decimal" placeholder="Opcional" erro={erro("precoDeCentavos")} dica="Maior que o preço de venda." />
-              <CampoPainel label="Máximo de parcelas" value={t.parcelas} onChange={(e) => mudaT("parcelas", e.target.value)} inputMode="numeric" placeholder="Regra geral" erro={erro("limiteParcelas")} dica="Vazio = regra geral da loja." />
+              <CampoPainel
+                label="Máximo de parcelas"
+                value={t.parcelas}
+                onChange={(e) => mudaT("parcelas", e.target.value)}
+                inputMode="numeric"
+                placeholder={`${precos.herdada.maxParcelas}x (regra)`}
+                erro={erro("limiteParcelas")}
+                dica={`Vazio = segue a regra: ${precos.herdada.origemNome}`}
+              />
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-sm ring-1 ring-black/5 sm:col-span-3">
+                <span>
+                  <span className="font-medium">Preço sob consulta</span>
+                  <span className="block text-xs text-muted">A loja mostra “Consulte” e chama no WhatsApp, sem botão de comprar.</span>
+                </span>
+                <Interruptor ligado={f.sobConsulta} onChange={(v) => muda("sobConsulta", v)} rotulo="Preço sob consulta" />
+              </div>
+              {precos.promocao && (
+                <div className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm sm:col-span-3">
+                  <Icon name="tag" className="mt-0.5 size-4 shrink-0 text-red" />
+                  <span>
+                    Em promoção <strong>{precos.promocao.nome}</strong> até {precos.promocao.fim}: a loja mostra <strong className="tabular">{reais(precos.promocao.precoCentavos)}</strong>.{" "}
+                    <Link href="/admin/precos" className="font-semibold underline">
+                      Ver promoções
+                    </Link>
+                  </span>
+                </div>
+              )}
               <div className="rounded-xl bg-snow p-3 text-sm ring-1 ring-black/5 sm:col-span-3">
                 <p className="text-xs text-muted">Na loja aparece</p>
-                {preco ? (
+                {f.sobConsulta ? (
+                  <p className="font-semibold">Consulte o preço</p>
+                ) : vitrine && parc ? (
                   <p className="font-semibold tabular">
-                    {precoDe && precoDe > preco ? <span className="mr-1.5 font-normal text-muted line-through">{reais(precoDe)}</span> : null}
-                    {reais(preco)} · até {parcelasPermitidas(preco, limite && limite > 0 ? limite : undefined)}x · {reais(precoAVista(preco))} no Pix
+                    {vitrine.de ? <span className="mr-1.5 font-normal text-muted line-through">{reais(vitrine.de)}</span> : null}
+                    <span className={cn(emPromo && "text-red")}>{reais(vitrine.preco)}</span> · {parc.parcelas > 1 ? `até ${parc.parcelas}x de ${reais(parc.valor)}` : "à vista"} · {reais(precoAVista(vitrine.preco, precos.descontoPix))} no Pix
                   </p>
                 ) : (
                   <p className="text-muted">Defina o preço</p>
                 )}
-                {/* TODO(confirmar): parcelas acima de 12x só depois de a Rede confirmar no PV (regra do CLAUDE.md); a vitrine respeita isso no Passo 10. */}
+                <p className="mt-1 text-xs text-muted">
+                  Parcelas: {regraVale.origemNome} (até {regraVale.maxParcelas}x, parcela mínima {reais(regraVale.parcelaMinimaCentavos)}). Regras em <Link href="/admin/precos?aba=parcelamento" className="underline">Preços e parcelamento</Link>.
+                </p>
               </div>
             </div>
           </Card>

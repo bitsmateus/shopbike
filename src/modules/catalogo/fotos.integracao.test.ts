@@ -28,7 +28,7 @@ async function novoProduto(u: UsuarioSessao) {
     {
       nome: `Bike Foto ${k}`, slug: "", codigo: `F${k}`.toUpperCase(), ean: "", marcaId: null, status: "rascunho", descricaoCurta: "", descricao: "x".repeat(200),
       ficha: [{ nome: "Aro", valor: "29" }, { nome: "Quadro", valor: "Alumínio" }, { nome: "Câmbio", valor: "12v" }, { nome: "Freio", valor: "Hidráulico" }],
-      garantia: "", disponibilidade: "Pronta entrega", tabelaTamanhos: null, precoCentavos: 300_000, precoDeCentavos: null, limiteParcelas: null, pesoGramas: null,
+      garantia: "", disponibilidade: "Pronta entrega", tabelaTamanhos: null, precoCentavos: 300_000, precoDeCentavos: null, sobConsulta: false, limiteParcelas: null, pesoGramas: null,
       alturaCm: null, larguraCm: null, comprimentoCm: null, manuseioDias: 1, seoTitulo: "", seoDescricao: "d".repeat(120), videoUrl: "https://youtu.be/abc", selos: [], tags: [], seminova: null, categorias: [],
       variacoes: [{ sku: `sku-${k}`, ean: "", tamanho: "M", cor: "Preto", corHex: "", aro: "29", estoque: 1, ativo: true }],
     },
