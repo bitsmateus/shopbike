@@ -3,6 +3,7 @@ import { exigirUsuario } from "@/modules/auth";
 import { SENHA_MINIMO } from "@/modules/auth/senha";
 import Link from "next/link";
 import { codigosRestantes, dispositivosDoUsuario, sessoesDoUsuario } from "@/modules/auth/sessao";
+import { CampoSenha } from "@/ui/campo-senha";
 import { Icon } from "@/ui/icons";
 import { InterruptorLocal } from "@/ui/painel/controles";
 import { Botao, Cabecalho, CampoPainel, Card, Chip } from "@/ui/painel/ui";
@@ -54,9 +55,9 @@ export default async function ContaPage({ searchParams }: Props) {
           <form action="/api/auth/senha" method="post" className="grid gap-3">
             <input type="hidden" name="origem" value="conta" />
             <input type="hidden" name="usuario" value={u.email} autoComplete="username" />
-            <CampoPainel label="Senha atual" name="atual" type="password" required autoComplete="current-password" />
-            <CampoPainel label="Senha nova" name="nova" type="password" required minLength={SENHA_MINIMO} autoComplete="new-password" dica={`Mínimo de ${SENHA_MINIMO} caracteres.`} />
-            <CampoPainel label="Repita a senha nova" name="confirmacao" type="password" required minLength={SENHA_MINIMO} autoComplete="new-password" />
+            <CampoSenha label="Senha atual" name="atual" required autoComplete="current-password" className="h-10 w-full rounded-xl bg-white px-3 text-sm campo transition" />
+            <CampoSenha label="Senha nova" name="nova" required minLength={SENHA_MINIMO} autoComplete="new-password" dica={`Mínimo de ${SENHA_MINIMO} caracteres.`} className="h-10 w-full rounded-xl bg-white px-3 text-sm campo transition" />
+            <CampoSenha label="Repita a senha nova" name="confirmacao" required minLength={SENHA_MINIMO} autoComplete="new-password" className="h-10 w-full rounded-xl bg-white px-3 text-sm campo transition" />
             <div>
               <Botao tom="ink">Trocar senha</Botao>
             </div>

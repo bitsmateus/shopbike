@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { exigirUsuario } from "@/modules/auth";
 import { SENHA_MINIMO } from "@/modules/auth/senha";
+import { CampoSenha } from "@/ui/campo-senha";
 import { LogoSistema } from "@/ui/brand";
 import { Icon } from "@/ui/icons";
 
@@ -28,9 +29,9 @@ export default async function TrocarSenhaPage({ searchParams }: { searchParams: 
           )}
           <input type="hidden" name="origem" value="primeiro-acesso" />
           <input type="hidden" name="usuario" value={u.email} autoComplete="username" />
-          <input name="atual" type="password" required autoComplete="current-password" placeholder="Senha inicial" aria-label="Senha inicial" className="h-12 w-full rounded-xl bg-white px-4 campo" />
-          <input name="nova" type="password" required minLength={SENHA_MINIMO} autoComplete="new-password" placeholder="Senha nova" aria-label="Senha nova" className="h-12 w-full rounded-xl bg-white px-4 campo" />
-          <input name="confirmacao" type="password" required minLength={SENHA_MINIMO} autoComplete="new-password" placeholder="Repita a senha nova" aria-label="Repita a senha nova" className="h-12 w-full rounded-xl bg-white px-4 campo" />
+          <CampoSenha name="atual" required autoComplete="current-password" placeholder="Senha inicial" aria-label="Senha inicial" className="h-12 w-full rounded-xl bg-white px-4 campo" />
+          <CampoSenha name="nova" required minLength={SENHA_MINIMO} autoComplete="new-password" placeholder="Senha nova" aria-label="Senha nova" className="h-12 w-full rounded-xl bg-white px-4 campo" />
+          <CampoSenha name="confirmacao" required minLength={SENHA_MINIMO} autoComplete="new-password" placeholder="Repita a senha nova" aria-label="Repita a senha nova" className="h-12 w-full rounded-xl bg-white px-4 campo" />
           <button className="h-12 w-full rounded-full bg-ink font-semibold text-white">Salvar e entrar</button>
         </form>
         <form action="/api/auth/sair" method="post" className="mt-3 text-center">

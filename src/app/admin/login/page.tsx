@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { usuarioAtual } from "@/modules/auth";
 import { destinoSeguro } from "@/modules/auth/http";
+import { CampoSenha } from "@/ui/campo-senha";
 import { botaoAcesso, campoAcesso, TelaAcesso } from "@/ui/painel/tela-acesso";
 
 export const metadata: Metadata = { title: "Entrar · Painel ShopBike", robots: { index: false } };
@@ -34,7 +35,7 @@ export default async function LoginPage({ searchParams }: Props) {
         </label>
         <label className="block">
           <span className="sr-only">Senha</span>
-          <input name="senha" type="password" required autoComplete="current-password" placeholder="Senha" className={campoAcesso} />
+          <CampoSenha name="senha" required autoComplete="current-password" placeholder="Senha" className={campoAcesso} />
         </label>
         <button className={botaoAcesso}>Entrar</button>
       </form>

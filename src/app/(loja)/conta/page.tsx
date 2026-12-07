@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CampoSenha } from "@/ui/campo-senha";
 import type { Metadata } from "next";
 import { Icon } from "@/ui/icons";
 
@@ -24,7 +25,7 @@ export default function ContaPage() {
         </div>
         <div className="space-y-3">
           <input className="h-12 w-full rounded-xl px-4 ring-1 ring-line-2 outline-none focus:ring-2 focus:ring-ink" placeholder="E-mail" aria-label="E-mail" />
-          <input type="password" className="h-12 w-full rounded-xl px-4 ring-1 ring-line-2 outline-none focus:ring-2 focus:ring-ink" placeholder="Senha" aria-label="Senha" />
+          <CampoSenha className="h-12 w-full rounded-xl px-4 ring-1 ring-line-2 outline-none focus:ring-2 focus:ring-ink" placeholder="Senha" aria-label="Senha" autoComplete="current-password" />
           <button className="h-12 w-full rounded-full bg-ink font-semibold text-white">Entrar</button>
         </div>
         <p className="mt-4 text-xs text-muted">Comprou na loja antiga? Use o mesmo e-mail e crie uma nova senha no primeiro acesso.</p>

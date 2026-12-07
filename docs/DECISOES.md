@@ -207,3 +207,12 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Esqueci a senha:** link por e-mail, 30 minutos, uso único, no máximo 3 pedidos por hora por usuário. A tela responde igual com ou sem conta e o e-mail sai depois da resposta (não revela quem tem acesso). O endereço do link vem de `APP_URL`, nunca do cabeçalho da requisição. Redefinir encerra todas as sessões, esquece os computadores e manda um aviso "sua senha foi alterada". Continua pedindo o código do app no login.
 - **SMTP:** nodemailer (JavaScript puro). Configuração só por `SMTP_*`; na porta 587 a criptografia (STARTTLS) é obrigatória. Local: conta `atendimento@nxsystems.com.br` na Hostinger, testada (conexão e autenticação ok). Remetente: `SMTP_REMETENTE` ou, vazio, o próprio usuário do SMTP. **[A CONFIRMAR]** se a ShopBike terá conta de e-mail própria para o servidor novo; a senha do SMTP foi passada no chat e deve ser trocada na virada.
 - **Saúde:** `/api/saude` falha sem `TOTP_CHAVE` válida (ninguém passaria da 2ª etapa) e informa se o e-mail está configurado.
+
+## 07/12/2026 · Senha do painel com no mínimo 8 caracteres
+
+- **Decisão (Mateus):** o mínimo da senha do painel passa de 12 para **8 caracteres** (`SENHA_MINIMO` em `src/modules/auth/senha.ts`; vale para troca, primeiro acesso e redefinição por e-mail).
+- **Por que é aceitável:** todo acesso exige também o código do Google Authenticator, a senha é guardada com Argon2id e 5 erros bloqueiam por 15 minutos. Continuam valendo as outras regras: não pode conter o e-mail, não pode ser um caractere repetido, a nova tem de ser diferente da atual.
+
+## 07/12/2026 · Mostrar a senha ao digitar
+
+- **Decisão (Mateus):** todo campo de senha tem o botão de olho para mostrar ou esconder o que foi digitado: entrar, primeiro acesso, redefinir pelo e-mail, trocar senha em Minha conta e a área do cliente da loja. Componente único `src/ui/campo-senha.tsx`; cada campo tem o seu botão (mostrar a senha nova não revela a repetição). O campo volta escondido ao abrir a tela.

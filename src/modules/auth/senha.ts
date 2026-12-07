@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import { argon2id, argon2Verify } from "hash-wasm";
 
 const PARAMETROS = { memorySize: 19_456, iterations: 2, parallelism: 1, hashLength: 32 } as const;
-export const SENHA_MINIMO = 12;
+export const SENHA_MINIMO = 8;
 
 export async function gerarHash(senha: string) {
   return argon2id({ ...PARAMETROS, password: senha.normalize("NFC"), salt: randomBytes(16), outputType: "encoded" });
