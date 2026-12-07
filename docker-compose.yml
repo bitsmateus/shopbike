@@ -34,6 +34,8 @@ services:
       DATABASE_URL: postgres://shopbike:${BANCO_SENHA:-shopbike-local}@banco:5432/shopbike
       HOMOLOG_USUARIO: ${HOMOLOG_USUARIO:-shopbike}
       HOMOLOG_SENHA: ${HOMOLOG_SENHA:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_SENHA_INICIAL: ${ADMIN_SENHA_INICIAL:-}
     ports:
       - "${PORTA:-3000}:3000"
     volumes:

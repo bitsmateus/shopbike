@@ -1,3 +1,4 @@
+import { exigirUsuarioApi } from "@/modules/auth";
 import { expedicao } from "@/mock/painel";
 import { gerarEtiquetasPdf, type DadosEtiqueta } from "@/modules/expedicao/etiqueta-pdf";
 import { fichaDoPedido } from "../detalhe";
@@ -15,9 +16,11 @@ function rastreioDe(pedido: string, servico: string, atual?: string) {
 /**
  * GET /admin/expedicao/etiquetas?pedidos=48209,48201[&baixar=1]
  * PDF 10 × 15 cm, uma página por pedido. Sem `baixar`, abre no navegador (para imprimir).
- * TODO(etapa1): exigir sessão com permissão "expedicao" e registrar a impressão na auditoria.
+ * Login exigido (Passo 3). TODO(etapa1): permissão "expedicao" e registro na auditoria (Passo 5).
  */
 export async function GET(req: Request) {
+  const u = await exigirUsuarioApi();
+  if (u instanceof Response) return u;
   const sp = new URL(req.url).searchParams;
   const numeros = (sp.get("pedidos") ?? "").split(",").map((x) => x.trim()).filter((x) => /^\d{4,8}$/.test(x));
   const cards = numeros.map((n) => expedicao.find((e) => e.pedido === n)).filter((c) => c !== undefined);

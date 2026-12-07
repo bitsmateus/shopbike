@@ -1,8 +1,11 @@
+import { exigirUsuarioApi } from "@/modules/auth";
 import { executarRelatorio, gerarCsv, gerarXlsx, nomeArquivo, relatorioPorSlug, type Parametros } from "@/modules/relatorios";
 
 /** GET /admin/relatorios/[slug]/exportar?formato=xlsx|csv&periodo=… (mesmos filtros da tela). */
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
-  // TODO(etapa1): exigir sessão do painel com permissão "relatorios" e registrar a exportação na auditoria.
+  // Login exigido (Passo 3). TODO(etapa1): permissão "relatorios" e registro na auditoria (Passo 5).
+  const u = await exigirUsuarioApi();
+  if (u instanceof Response) return u;
   const { slug } = await params;
   const def = relatorioPorSlug(slug);
   if (!def) return new Response("Relatório não encontrado", { status: 404 });

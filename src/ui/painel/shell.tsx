@@ -21,7 +21,8 @@ const dock: { icon: IconName; rotulo: string; href?: string }[] = [
   { icon: "gear", rotulo: "Configurações", href: "/admin/configuracoes" },
 ];
 
-export function PainelShell({ children }: { children: React.ReactNode }) {
+export function PainelShell({ children, usuario }: { children: React.ReactNode; usuario: { nome: string; perfil: string } }) {
+  const iniciais = usuario.nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";
   const path = usePathname();
   const [busca, setBusca] = useState(false);
   const [avisos, setAvisos] = useState(false);
@@ -82,12 +83,17 @@ export function PainelShell({ children }: { children: React.ReactNode }) {
               <span className="absolute top-3 right-3.5 size-2 rounded-full bg-red ring-2 ring-white" />
             </button>
             <Link href="/admin/conta" className="glass flex h-11 items-center gap-2 rounded-full pr-1.5 pl-1.5 2xl:pr-4" aria-label="Minha conta">
-              <span className="grid size-9 place-items-center rounded-full bg-ink text-sm font-bold text-white">GE</span>
+              <span className="grid size-9 place-items-center rounded-full bg-ink text-sm font-bold text-white">{iniciais}</span>
               <span className="hidden text-left text-sm leading-tight 2xl:block">
-                <span className="block font-semibold">Gerência</span>
-                <span className="text-xs text-muted">Administrador</span>
+                <span className="block font-semibold">{usuario.nome}</span>
+                <span className="text-xs text-muted">{usuario.perfil}</span>
               </span>
             </Link>
+            <form action="/api/auth/sair" method="post">
+              <button className="glass grid size-11 place-items-center rounded-full" aria-label="Sair do painel" title="Sair do painel">
+                <Icon name="logout" />
+              </button>
+            </form>
             {avisos && <CentralAvisos fechar={() => setAvisos(false)} />}
           </div>
         </div>

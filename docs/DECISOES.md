@@ -184,3 +184,14 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Como:** `docker-compose.yml` na raiz sobe a aplicação (a mesma imagem do servidor) e o PostgreSQL 16, com volumes para o banco e para os dados da vitrine. Comando único: `docker compose up -d --build`. Guia para Windows em `docs/RODAR-LOCAL.md`.
 - **Efeito:** o mesmo `docker-compose.yml` serve para subir num servidor só com Docker, se a loja não quiser Easypanel. O guia do Easypanel (`docs/DEPLOY.md`) fica para o servidor novo.
 - **Regra mantida:** sem domínio público e sem senha, nada fica exposto; ao rodar local, o painel só é acessível do próprio computador.
+
+## 07/12/2026 · Etapa 1, Passo 3: login real do painel
+
+- **Usuários e sessões no banco** (`usuario`, `sessao`; migração `0001`). Senha com **Argon2id** (19 MiB, 2 iterações, parâmetros mínimos da OWASP) pela biblioteca `hash-wasm`, em WebAssembly: sem binário nativo, para não repetir o problema do `better-sqlite3` no `sbplace`.
+- **Sessão:** token aleatório de 32 bytes num cookie `sb_sessao` (httpOnly, SameSite=Lax, Secure quando o acesso é HTTPS); no banco fica só o SHA-256 do token. Vale 12 horas a partir do login.
+- **Proteções:** 5 senhas erradas seguidas bloqueiam o usuário por 15 minutos; e-mail inexistente leva o mesmo tempo de resposta (não revela quem tem acesso); POST de outro site é recusado (Origin); senha nova com no mínimo 12 caracteres; trocar a senha encerra as outras sessões. Logs em JSON só com o id do usuário, sem e-mail nem senha.
+- **Primeiro administrador:** criado ao subir o servidor quando o banco não tem nenhum usuário, a partir de `ADMIN_EMAIL` e `ADMIN_SENHA_INICIAL`; ele é obrigado a trocar a senha no primeiro acesso. Não existe usuário ou senha padrão no código.
+- **O que exige login:** todo `/admin` (layout do painel), o editor da vitrine e as ações dele (salvar, publicar, enviar imagem), a exportação de relatórios e as etiquetas em PDF. O `proxy.ts` manda direto para o login quem não tem o cookie; a sessão é conferida de verdade no servidor.
+- **Formulários sem JavaScript obrigatório:** entrar, sair, trocar senha e encerrar sessão são POST para `/api/auth/*`.
+- **Banco agora é obrigatório:** sem `DATABASE_URL`, `/api/saude` responde 503.
+- **Fora deste passo:** 2FA (Passo 4); perfis, permissões, cadastro de usuários pelo painel e auditoria em tabela (Passo 5). "Esqueci a senha" por e-mail fica para quando houver envio de e-mail; até lá o administrador redefine.

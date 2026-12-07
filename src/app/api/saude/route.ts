@@ -20,10 +20,10 @@ export async function GET() {
     verificacoes.dados = "pasta de dados sem permissão de escrita";
   }
 
-  // banco de dados (opcional até o login real, Passo 3)
+  // banco de dados (obrigatório desde o Passo 3: o login depende dele)
   const b = banco();
   if (!b) {
-    verificacoes.banco = "não configurado";
+    verificacoes.banco = "não configurado (DATABASE_URL)";
   } else {
     const inicio = Date.now();
     try {
@@ -35,7 +35,7 @@ export async function GET() {
     }
   }
 
-  const ok = Object.values(verificacoes).every((v) => v === "ok" || v === "não configurado");
+  const ok = Object.values(verificacoes).every((v) => v === "ok");
   return Response.json(
     {
       ok,

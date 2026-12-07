@@ -1,10 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /*
- * Senha da homologação (ESPECIFICACAO §9: ambiente de homologação protegido).
- * Liga quando HOMOLOG_SENHA está definida; em produção fica sem a variável.
- * A rota /api/saude fica aberta para o Easypanel e o monitor de uptime.
+ * Porta de entrada de todas as requisições.
+ * 1. Senha da homologação (ESPECIFICACAO §9): liga quando HOMOLOG_SENHA está definida.
+ * 2. Painel: sem o cookie de sessão, /admin vai direto para o login.
+ *    A sessão é conferida de verdade no servidor (exigirUsuario); aqui é só o atalho.
  */
+
+const COOKIE_SESSAO = "sb_sessao"; // mesmo nome de src/modules/auth/sessao.ts
+const ABERTAS_NO_PAINEL = ["/admin/login"];
 
 function iguais(a: string, b: string) {
   // comparação em tempo constante para não vazar o tamanho do acerto
@@ -13,25 +17,41 @@ function iguais(a: string, b: string) {
   return diff === 0;
 }
 
-export function proxy(request: NextRequest) {
+function senhaHomologacaoOk(request: NextRequest) {
   const senha = process.env.HOMOLOG_SENHA;
-  if (!senha) return NextResponse.next();
-
+  if (!senha) return true;
   const usuario = process.env.HOMOLOG_USUARIO || "shopbike";
   const header = request.headers.get("authorization") ?? "";
-  if (header.startsWith("Basic ")) {
-    const [u, ...resto] = atob(header.slice(6)).split(":");
-    if (iguais(u, usuario) && iguais(resto.join(":"), senha)) return NextResponse.next();
+  if (!header.startsWith("Basic ")) return false;
+  const [u, ...resto] = atob(header.slice(6)).split(":");
+  return iguais(u, usuario) && iguais(resto.join(":"), senha);
+}
+
+export function proxy(request: NextRequest) {
+  if (!senhaHomologacaoOk(request)) {
+    return new NextResponse("Acesso restrito à homologação da ShopBike.", {
+      status: 401,
+      headers: { "WWW-Authenticate": 'Basic realm="ShopBike homologacao", charset="UTF-8"' },
+    });
   }
 
-  return new NextResponse("Acesso restrito à homologação da ShopBike.", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="ShopBike homologacao", charset="UTF-8"' },
-  });
+  const { pathname, search } = request.nextUrl;
+  if (pathname.startsWith("/admin") && !ABERTAS_NO_PAINEL.some((p) => pathname === p)) {
+    if (!request.cookies.get(COOKIE_SESSAO)?.value) {
+      const login = new URL("/admin/login", request.url);
+      login.searchParams.set("proximo", pathname + search);
+      return NextResponse.redirect(login);
+    }
+    // o servidor usa para voltar à mesma tela depois do login
+    const headers = new Headers(request.headers);
+    headers.set("x-sb-caminho", pathname + search);
+    return NextResponse.next({ request: { headers } });
+  }
+  return NextResponse.next();
 }
 
 /*
- * Ficam fora da senha: a saúde, os arquivos do build, e imagens/fontes estáticas.
+ * Ficam fora: a saúde, os arquivos do build, e imagens/fontes estáticas.
  * O otimizador de imagem (/_next/image) busca o arquivo no próprio servidor sem repassar
  * a senha; se a imagem pedisse senha, a logo quebraria. Imagens da vitrine idem.
  */

@@ -8,6 +8,7 @@ import { setTimeout as esperar } from "node:timers/promises";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
+import { gerarHash } from "../modules/auth/senha";
 
 const LOCK = 74_271_001; // número fixo do lock de migração da ShopBike
 const TENTATIVAS = 8; // 1s, 2s, 4s, 8s, 10s, 10s, 10s, 10s ≈ 55s
@@ -25,6 +26,7 @@ export async function migrarBanco(url: string) {
         await migrate(drizzle(sql), { migrationsFolder: pasta });
         const [{ total }] = await sql<{ total: number }[]>`select count(*)::int as total from drizzle.__drizzle_migrations`;
         log("info", "banco.migrado", { migracoes: total, ms: Date.now() - inicio });
+        await criarAdminInicial(sql);
         return;
       } finally {
         await sql`select pg_advisory_unlock(${LOCK})`.catch(() => {});
@@ -44,6 +46,24 @@ export async function migrarBanco(url: string) {
       await sql.end({ timeout: 5 }).catch(() => {});
     }
   }
+}
+
+/**
+ * Primeiro administrador: só quando o banco não tem nenhum usuário, a partir de
+ * ADMIN_EMAIL e ADMIN_SENHA_INICIAL. Ele troca a senha no primeiro acesso.
+ */
+async function criarAdminInicial(sql: postgres.Sql) {
+  const [{ total }] = await sql<{ total: number }[]>`select count(*)::int as total from usuario`;
+  if (total > 0) return;
+  const email = (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase();
+  const senha = process.env.ADMIN_SENHA_INICIAL ?? "";
+  if (!email || !senha) return log("aviso", "auth.sem_usuarios", { msg: "Nenhum usuário no painel: defina ADMIN_EMAIL e ADMIN_SENHA_INICIAL" });
+  if (senha.length < 8) return log("aviso", "auth.admin_inicial_recusado", { msg: "ADMIN_SENHA_INICIAL precisa ter pelo menos 8 caracteres" });
+  const [novo] = await sql<{ id: string }[]>`
+    insert into usuario (nome, email, senha_hash, perfil, deve_trocar_senha)
+    values ('Administrador', ${email}, ${await gerarHash(senha)}, 'Administrador', true)
+    on conflict do nothing returning id`;
+  if (novo) log("info", "auth.admin_inicial_criado", { usuario: novo.id });
 }
 
 /** Migra ou encerra o processo (o Docker/Easypanel reinicia o container). */

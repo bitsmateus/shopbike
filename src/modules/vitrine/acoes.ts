@@ -2,12 +2,13 @@
 
 /*
  * Server functions do editor visual: salvar rascunho, publicar e enviar imagem.
- * TODO(etapa1): exigir sessão do painel com permissão "vitrine" e gravar auditoria (quem, quando, o quê).
+ * Toda ação exige login no painel (Passo 3). TODO(etapa1): permissão "vitrine" e auditoria (Passo 5).
  */
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
+import { exigirUsuarioAcao } from "@/modules/auth";
 import { gravarArquivo, lerArquivo, PASTA_MIDIA } from "./armazenamento";
 import type { Site } from "./tipos";
 import { siteSchema } from "./validacao";
@@ -24,6 +25,7 @@ function validar(site: unknown): { ok: true; site: Site } | { ok: false; erro: s
 }
 
 export async function salvarRascunho(site: Site): Promise<Resultado> {
+  await exigirUsuarioAcao();
   const v = validar(site);
   if (!v.ok) return v;
   const a = await lerArquivo();
@@ -33,6 +35,7 @@ export async function salvarRascunho(site: Site): Promise<Resultado> {
 }
 
 export async function publicarSite(site: Site): Promise<Resultado> {
+  await exigirUsuarioAcao();
   const v = validar(site);
   if (!v.ok) return v;
   const a = await lerArquivo();
@@ -47,6 +50,7 @@ export async function publicarSite(site: Site): Promise<Resultado> {
 }
 
 export async function descartarRascunho(): Promise<Site> {
+  await exigirUsuarioAcao();
   const a = await lerArquivo();
   a.rascunho = a.publicado;
   await gravarArquivo(a);
@@ -57,6 +61,7 @@ const TIPOS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png",
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export async function enviarImagem(dados: FormData): Promise<{ ok: true; url: string } | { ok: false; erro: string }> {
+  await exigirUsuarioAcao();
   const arquivo = dados.get("arquivo");
   if (!(arquivo instanceof File)) return { ok: false, erro: "Nenhum arquivo enviado." };
   const ext = TIPOS[arquivo.type];

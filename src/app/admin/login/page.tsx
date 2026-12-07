@@ -1,53 +1,52 @@
-"use client";
-
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { usuarioAtual } from "@/modules/auth";
+import { destinoSeguro } from "@/modules/auth/http";
 import { LogoSistema } from "@/ui/brand";
 import { Icon } from "@/ui/icons";
 
-export default function LoginPage() {
-  const router = useRouter();
-  const [etapa, setEtapa] = useState<"senha" | "2fa">("senha");
+export const metadata: Metadata = { title: "Entrar · Painel ShopBike", robots: { index: false } };
+
+const mensagens: Record<string, string> = {
+  credenciais: "E-mail ou senha incorretos.",
+  inativo: "Este acesso está desativado. Fale com o administrador.",
+  indisponivel: "Não foi possível entrar agora (banco indisponível). Tente de novo em instantes.",
+};
+
+type Props = { searchParams: Promise<{ erro?: string; minutos?: string; proximo?: string; saiu?: string }> };
+
+export default async function LoginPage({ searchParams }: Props) {
+  const { erro, minutos, proximo, saiu } = await searchParams;
+  const destino = destinoSeguro(proximo);
+  if (await usuarioAtual()) redirect(destino);
+
+  const texto = erro === "bloqueado" ? `Muitas tentativas erradas. Acesso bloqueado por ${Number(minutos) || 15} minutos.` : erro ? mensagens[erro] ?? mensagens.credenciais : null;
+
   return (
     <div className="painel-bg grid min-h-dvh place-items-center p-4">
       <div className="glass-strong rise w-full max-w-md rounded-[28px] p-7 md:p-9">
         <LogoSistema />
-        {etapa === "senha" ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setEtapa("2fa");
-            }}
-            className="mt-8 space-y-3"
-          >
-            <h1 className="text-2xl font-bold tracking-tight">Entrar no painel</h1>
-            <p className="text-sm text-muted">Use o seu acesso da equipe ShopBike.</p>
-            <input autoComplete="username" placeholder="E-mail" aria-label="E-mail" className="h-12 w-full rounded-xl bg-white px-4 campo" />
-            <input type="password" autoComplete="current-password" placeholder="Senha" aria-label="Senha" className="h-12 w-full rounded-xl bg-white px-4 campo" />
-            <button className="h-12 w-full rounded-full bg-ink font-semibold text-white">Continuar</button>
-          </form>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              router.push("/admin");
-            }}
-            className="mt-8 space-y-4"
-          >
-            <div className="grid size-12 place-items-center rounded-full bg-danger-50 text-danger">
-              <Icon name="lock" />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight">Verificação em duas etapas</h1>
-            <p className="text-sm text-muted">Digite o código de 6 dígitos do seu app autenticador.</p>
-            <div className="flex justify-between gap-2">
-              {Array.from({ length: 6 }, (_, i) => (
-                <input key={i} inputMode="numeric" maxLength={1} aria-label={`Dígito ${i + 1}`} className="h-14 w-full rounded-xl bg-white text-center text-xl font-bold campo" />
-              ))}
-            </div>
-            <button className="h-12 w-full rounded-full bg-ink font-semibold text-white">Entrar</button>
-            <p className="text-center text-xs text-muted">Acesso registrado no log de auditoria.</p>
-          </form>
-        )}
+        <form action="/api/auth/entrar" method="post" className="mt-8 space-y-3">
+          <h1 className="text-2xl font-bold tracking-tight">Entrar no painel</h1>
+          <p className="text-sm text-muted">Use o seu acesso da equipe ShopBike.</p>
+          {texto && (
+            <p role="alert" className="flex items-start gap-2 rounded-xl bg-danger-50 p-3 text-sm font-medium text-danger">
+              <Icon name="alert" className="mt-0.5 size-4 shrink-0" /> {texto}
+            </p>
+          )}
+          {saiu && !texto && <p className="rounded-xl bg-ok-50 p-3 text-sm font-medium text-ok">Você saiu do painel.</p>}
+          <input type="hidden" name="proximo" value={destino} />
+          <label className="block">
+            <span className="sr-only">E-mail</span>
+            <input name="email" type="email" required autoComplete="username" placeholder="E-mail" autoFocus className="h-12 w-full rounded-xl bg-white px-4 campo" />
+          </label>
+          <label className="block">
+            <span className="sr-only">Senha</span>
+            <input name="senha" type="password" required autoComplete="current-password" placeholder="Senha" className="h-12 w-full rounded-xl bg-white px-4 campo" />
+          </label>
+          <button className="h-12 w-full rounded-full bg-ink font-semibold text-white">Entrar</button>
+          <p className="pt-1 text-center text-xs text-muted">Esqueceu a senha? Peça ao administrador para redefinir.</p>
+        </form>
       </div>
     </div>
   );

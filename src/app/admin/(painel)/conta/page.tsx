@@ -1,67 +1,98 @@
-"use client";
-
+import type { Metadata } from "next";
+import { exigirUsuario } from "@/modules/auth";
+import { SENHA_MINIMO } from "@/modules/auth/senha";
+import { sessoesDoUsuario } from "@/modules/auth/sessao";
 import { Icon } from "@/ui/icons";
-import { InterruptorLocal, useAviso } from "@/ui/painel/controles";
+import { InterruptorLocal } from "@/ui/painel/controles";
 import { Botao, Cabecalho, CampoPainel, Card, Chip } from "@/ui/painel/ui";
-import { QrFalso } from "@/ui/qr-falso";
 
-export default function ContaPage() {
-  const { avisar, aviso } = useAviso();
+export const metadata: Metadata = { title: "Minha conta" };
+
+const quando = (d: Date) => d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function aparelho(ua: string | null) {
+  if (!ua) return "Navegador desconhecido";
+  const nav = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "Navegador";
+  const so = /iPhone|iPad/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
+  return so ? `${nav} · ${so}` : nav;
+}
+
+type Props = { searchParams: Promise<{ erro?: string; senha?: string }> };
+
+export default async function ContaPage({ searchParams }: Props) {
+  const u = await exigirUsuario();
+  const { erro, senha } = await searchParams;
+  const sessoes = await sessoesDoUsuario(u.id);
+  const iniciais = u.nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
+
   return (
     <>
       <Cabecalho titulo="Minha conta" />
       <div className="grid gap-4 xl:grid-cols-3">
         <Card titulo="Perfil">
           <div className="mb-4 flex items-center gap-3">
-            <span className="grid size-14 place-items-center rounded-full bg-ink text-lg font-bold text-white">GE</span>
+            <span className="grid size-14 place-items-center rounded-full bg-ink text-lg font-bold text-white">{iniciais}</span>
             <div>
-              <p className="font-bold">Gerência</p>
-              <Chip tom="ink">Administrador</Chip>
+              <p className="font-bold">{u.nome}</p>
+              <Chip tom="ink">{u.perfil}</Chip>
             </div>
           </div>
           <div className="grid gap-3">
-            <CampoPainel label="Nome" defaultValue="Gerência" />
-            <CampoPainel label="E-mail" defaultValue="gerencia@shopbike.com.br" />
-            <CampoPainel label="WhatsApp para alertas" defaultValue="(48) 90000-0000" />
+            <CampoPainel label="Nome" defaultValue={u.nome} readOnly />
+            <CampoPainel label="E-mail" defaultValue={u.email} readOnly dica="Nome e e-mail são alterados pelo administrador em Usuários e perfis (Passo 5)." />
           </div>
-          <Botao tom="ink" className="mt-4" onClick={() => avisar("Perfil salvo")}>
-            Salvar
-          </Botao>
         </Card>
-        <Card titulo="Segurança">
-          <div className="flex items-center gap-2 text-sm">
-            <Icon name="shield" className="size-5 text-ok" />
-            <span className="font-semibold">Verificação em duas etapas ativa</span>
-          </div>
-          <div className="mt-4 flex items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-black/5">
-            <QrFalso seed={3} className="size-24 shrink-0" />
-            <p className="text-sm text-muted">Para trocar de celular, leia o QR Code no app autenticador (Google Authenticator, Authy) e confirme com o código.</p>
-          </div>
-          <div className="mt-4 grid gap-3">
-            <CampoPainel label="Senha atual" type="password" />
-            <CampoPainel label="Nova senha" type="password" dica="Mínimo de 12 caracteres." />
-          </div>
-          <Botao tom="ghost" className="mt-3" onClick={() => avisar("Senha alterada · outras sessões encerradas")}>
-            Trocar senha
-          </Botao>
+
+        <Card titulo="Trocar senha">
+          {senha === "ok" && <p className="mb-3 rounded-xl bg-ok-50 p-3 text-sm font-medium text-ok">Senha trocada. As outras sessões foram encerradas.</p>}
+          {erro && (
+            <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl bg-danger-50 p-3 text-sm font-medium text-danger">
+              <Icon name="alert" className="mt-0.5 size-4 shrink-0" /> {erro}
+            </p>
+          )}
+          <form action="/api/auth/senha" method="post" className="grid gap-3">
+            <input type="hidden" name="origem" value="conta" />
+            <input type="hidden" name="usuario" value={u.email} autoComplete="username" />
+            <CampoPainel label="Senha atual" name="atual" type="password" required autoComplete="current-password" />
+            <CampoPainel label="Senha nova" name="nova" type="password" required minLength={SENHA_MINIMO} autoComplete="new-password" dica={`Mínimo de ${SENHA_MINIMO} caracteres.`} />
+            <CampoPainel label="Repita a senha nova" name="confirmacao" type="password" required minLength={SENHA_MINIMO} autoComplete="new-password" />
+            <div>
+              <Botao tom="ink">Trocar senha</Botao>
+            </div>
+          </form>
+          <p className="mt-4 flex items-center gap-2 rounded-xl bg-white/70 p-3 text-xs text-muted ring-1 ring-black/5">
+            <Icon name="shield" className="size-4 shrink-0" /> Verificação em duas etapas (app autenticador) chega no Passo 4.
+          </p>
         </Card>
+
         <div className="space-y-4">
           <Card titulo="Sessões abertas">
             <ul className="space-y-2 text-sm">
-              {[
-                ["Chrome · Windows", "Tubarão/SC · agora", true],
-                ["Safari · iPhone", "Tubarão/SC · há 2 h", false],
-              ].map(([d, l, atual]) => (
-                <li key={d as string} className="tile flex items-center gap-3 p-3">
-                  <Icon name={(d as string).includes("iPhone") ? "device" : "store"} className="size-5 text-muted" />
-                  <span className="flex-1">
-                    <span className="block font-medium">{d}</span>
-                    <span className="text-xs text-muted">{l}</span>
+              {sessoes.map((s) => (
+                <li key={s.id} className="tile flex items-center gap-3 p-3">
+                  <Icon name={/iPhone|Android/.test(s.navegador ?? "") ? "device" : "store"} className="size-5 text-muted" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{aparelho(s.navegador)}</span>
+                    <span className="text-xs text-muted">
+                      entrou {quando(s.criadaEm)} · usado {quando(s.ultimoUso)}
+                    </span>
                   </span>
-                  {atual ? <Chip tom="ok">Esta</Chip> : <button className="text-xs font-semibold text-danger">Encerrar</button>}
+                  {s.id === u.sessaoId ? (
+                    <Chip tom="ok">Esta</Chip>
+                  ) : (
+                    <form action="/api/auth/sessoes" method="post">
+                      <input type="hidden" name="sessao" value={s.id} />
+                      <button className="text-xs font-semibold text-danger">Encerrar</button>
+                    </form>
+                  )}
                 </li>
               ))}
             </ul>
+            <form action="/api/auth/sair" method="post" className="mt-3">
+              <Botao tom="ghost">
+                <Icon name="logout" className="size-4" /> Sair deste computador
+              </Botao>
+            </form>
           </Card>
           <Card titulo="Meus alertas">
             {[
@@ -74,10 +105,10 @@ export default function ContaPage() {
                 {t} <InterruptorLocal inicial={on as boolean} rotulo={t as string} />
               </label>
             ))}
+            <p className="mt-2 text-xs text-muted">Alertas ainda de exemplo: ligam junto com as notificações.</p>
           </Card>
         </div>
       </div>
-      {aviso}
     </>
   );
 }

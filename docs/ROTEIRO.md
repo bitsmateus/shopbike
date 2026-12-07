@@ -15,8 +15,8 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 |---|---|---|---|
 | 1 | **Container e homologação no ar** | Imagem de produção (`Dockerfile`), `/api/saude`, senha na homologação, volume da vitrine; `docker-compose.yml` para rodar local | ✅ testado · rodar local |
 | 2 | **Banco de dados** | Postgres, Drizzle com migrações rodando ao subir, `/api/saude` checa o banco | ✅ testado · rodar local |
-| 3 | **Login real do painel** | Usuários no banco, senha Argon2id, sessão em cookie seguro, sair, trocar senha; primeiro administrador criado por variável de ambiente | 🔜 |
-| 4 | **2FA obrigatório** | TOTP (app autenticador) para todo usuário do painel, com códigos de recuperação | |
+| 3 | **Login real do painel** | Usuários no banco, senha Argon2id, sessão em cookie seguro, sair, trocar senha; primeiro administrador criado por variável de ambiente | ✅ testado · rodar local |
+| 4 | **2FA obrigatório** | TOTP (app autenticador) para todo usuário do painel, com códigos de recuperação | 🔜 |
 | 5 | **Perfis, permissões e auditoria** | As telas respeitam o perfil; ações sensíveis gravam quem, quando e o quê; `/admin/usuarios` e `/admin/auditoria` com dados reais | |
 | 6 | **CI e testes** | GitHub Actions roda lint, tipos, testes (Vitest) e build a cada envio; regras de parcelamento e nota de risco com testes | |
 | 7 | **Monitoramento e backup** | Logs estruturados, erros no Sentry, Uptime Kuma fora da VPS com alerta no WhatsApp da NX, backup diário do banco com restauração testada | |

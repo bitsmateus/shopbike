@@ -28,7 +28,18 @@ cd $HOME\Documents\shopbike
 docker compose up -d --build
 ```
 
-A primeira vez leva alguns minutos (baixa as imagens e monta o sistema). Depois abra:
+A primeira vez leva alguns minutos (baixa as imagens e monta o sistema).
+
+**Acesso ao painel:** antes de subir pela primeira vez, crie um arquivo `.env` na pasta do projeto com o primeiro administrador:
+
+```
+ADMIN_EMAIL=seu-email@exemplo.com
+ADMIN_SENHA_INICIAL=uma-senha-provisoria
+```
+
+No primeiro login o painel pede para trocar essa senha por uma sua (mínimo de 12 caracteres). O `.env` não vai para o Git.
+
+Depois abra:
 
 - **Saúde:** http://localhost:3000/api/saude → precisa mostrar `"ok":true` e `"banco":"ok"`
 - **Loja:** http://localhost:3000
@@ -55,6 +66,7 @@ O banco e os dados da vitrine continuam: só o sistema é atualizado. As mudanç
 | Ver os logs | `docker compose logs -f app` |
 | Parar (os dados ficam) | `docker compose down` |
 | Apagar tudo e começar do zero | `docker compose down -v` |
+| Esqueci a senha do painel (local) | `docker compose exec banco psql -U shopbike -d shopbike -c "truncate usuario cascade"` e depois `docker compose restart app`: o administrador do `.env` é criado de novo |
 | Usar outra porta | crie um arquivo `.env` com `PORTA=3001` |
 
 ## Se der errado
