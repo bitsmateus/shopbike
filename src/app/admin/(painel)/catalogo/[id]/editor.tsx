@@ -1,58 +1,101 @@
 "use client";
 
-import { checklistCadastro, notaCadastro } from "@/modules/catalogo/qualidade";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { categorias, marcas, produtos, type Produto } from "@/mock/catalogo";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { cn, reais } from "@/lib/format";
-import { parcelasPermitidas } from "@/modules/precos/parcelamento";
+import * as acoes from "@/modules/catalogo/acoes";
+import { checklistCadastro, dadosDoCadastro, notaCadastro } from "@/modules/catalogo/qualidade";
+import {
+  centavosDeTexto,
+  DISPONIBILIDADES,
+  ESTADOS_SEMINOVA,
+  gerarSlug,
+  problemasParaPublicar,
+  ROTULO_STATUS,
+  SELOS,
+  STATUS,
+  TABELAS_TAMANHO,
+  textoDeCentavos,
+  type ProdutoEntrada,
+  type VariacaoEntrada,
+} from "@/modules/catalogo/regras";
+import { parcelasPermitidas, precoAVista } from "@/modules/precos/parcelamento";
 import { Icon, type IconName } from "@/ui/icons";
-import { ProductArt } from "@/ui/product-art";
 import { Interruptor, useAviso } from "@/ui/painel/controles";
 import { Botao, CampoPainel, Card, Chip, SelectPainel } from "@/ui/painel/ui";
 
+type Meta = { codigoErp: string | null; reservado: Record<string, number>; statusSalvo: string; slugSalvo: string } | null;
+type Props = {
+  inicial: ProdutoEntrada;
+  meta: Meta;
+  categorias: { id: string; nome: string; ativo: boolean }[];
+  marcas: { id: string; nome: string }[];
+  historico: { quando: string; quem: string | null; descricao: string }[];
+};
+
+/** Campos numéricos ficam como texto enquanto a pessoa digita; viram número só ao salvar. */
+type Textos = { preco: string; precoDe: string; parcelas: string; peso: string; altura: string; largura: string; comprimento: string; manuseio: string; tags: string };
+
+const textosDe = (p: ProdutoEntrada): Textos => ({
+  preco: p.precoCentavos ? textoDeCentavos(p.precoCentavos) : "",
+  precoDe: textoDeCentavos(p.precoDeCentavos),
+  parcelas: p.limiteParcelas?.toString() ?? "",
+  peso: p.pesoGramas?.toString() ?? "",
+  altura: p.alturaCm?.toString() ?? "",
+  largura: p.larguraCm?.toString() ?? "",
+  comprimento: p.comprimentoCm?.toString() ?? "",
+  manuseio: String(p.manuseioDias),
+  tags: p.tags.join(", "),
+});
+
 const secoes: [string, string, IconName][] = [
   ["dados", "Dados gerais", "doc"],
-  ["midia", "Fotos e vídeos", "imagem"],
+  ["midia", "Fotos e vídeo", "imagem"],
   ["variacoes", "Variações e estoque", "box"],
   ["descricao", "Descrição", "doc"],
   ["ficha", "Ficha técnica", "wrench"],
-  ["faq", "Perguntas frequentes", "users"],
   ["preco", "Preço e parcelamento", "card"],
   ["frete", "Frete", "truck"],
   ["seo", "SEO", "search"],
-  ["relacionados", "Relacionados", "link"],
   ["seminova", "Seminova (laudo)", "shield"],
   ["historico", "Histórico", "clock"],
 ];
 
-const vazio: Produto = {
-  ...produtos[0],
-  id: "novo",
-  slug: "",
-  nome: "",
-  selos: [],
-  variacoes: [],
-  tamanhos: [],
-  caracteristicas: [],
-  descricao: "",
-  qualidade: { fotos: 0, video: false, descricao: false },
-};
+const dataHora = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
-export function EditorProduto({ p: original }: { p: Produto | null }) {
-  const p = original ?? vazio;
-  const novo = !original;
-  const [status, setStatus] = useState("Ativo");
-  const [titulo, setTitulo] = useState(p.nome);
-  const [slug, setSlug] = useState(p.slug);
-  const [seoDesc, setSeoDesc] = useState(p.descricao.slice(0, 150));
-  const [ficha, setFicha] = useState<[string, string][]>(p.caracteristicas.length ? p.caracteristicas : [["Quadro", ""], ["Aro", ""]]);
-  const [selos, setSelos] = useState<string[]>(p.selos);
-  const [seminova, setSeminova] = useState(!!p.seminova);
+const variacaoVazia = (): VariacaoEntrada => ({ sku: "", ean: "", tamanho: "", cor: "", corHex: "", aro: "", estoque: 0, ativo: true });
+
+/** "12" → 12, "" → null, "abc" → NaN (o servidor devolve a mensagem certa). */
+const inteiro = (t: string) => (t.trim() === "" ? null : /^\d+$/.test(t.trim()) ? Number(t.trim()) : NaN);
+
+export function EditorProduto({ inicial, meta, categorias, marcas, historico }: Props) {
+  const novo = !meta;
+  const doErp = Boolean(meta?.codigoErp);
+  const router = useRouter();
   const { avisar, aviso } = useAviso();
-  const [alterado, setAlterado] = useState(false);
-  const [versao, setVersao] = useState(0); // muda para "descartar" (remonta o formulário)
+  const [pendente, iniciar] = useTransition();
+  const [f, setF] = useState(inicial);
+  const [t, setT] = useState(() => textosDe(inicial));
+  const [erros, setErros] = useState<Record<string, string>>({});
+  const [slugManual, setSlugManual] = useState(!novo);
   const [secaoAtiva, setSecaoAtiva] = useState("dados");
+
+  // depois de salvar, o servidor manda o produto gravado: o formulário passa a refletir o banco
+  const [base, setBase] = useState(inicial);
+  if (base !== inicial) {
+    setBase(inicial);
+    setF(inicial);
+    setT(textosDe(inicial));
+  }
+
+  const original = useMemo(() => JSON.stringify([inicial, textosDe(inicial)]), [inicial]);
+  const alterado = JSON.stringify([f, t]) !== original;
+
+  const muda = <K extends keyof ProdutoEntrada>(k: K, v: ProdutoEntrada[K]) => setF((x) => ({ ...x, [k]: v }));
+  const mudaT = (k: keyof Textos, v: string) => setT((x) => ({ ...x, [k]: v }));
+  const mudaVar = (i: number, v: Partial<VariacaoEntrada>) => setF((x) => ({ ...x, variacoes: x.variacoes.map((y, j) => (j === i ? { ...y, ...v } : y)) }));
+  const erro = (k: string) => erros[k];
 
   // Aviso do navegador ao sair com alterações não salvas
   useEffect(() => {
@@ -62,7 +105,8 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
     return () => window.removeEventListener("beforeunload", sair);
   }, [alterado]);
 
-  // Seção visível marcada no menu lateral
+  // Seção visível marcada no índice lateral
+  const comSeminova = f.seminova !== null;
   useEffect(() => {
     const alvos = secoes.map(([id]) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
     const obs = new IntersectionObserver(
@@ -74,23 +118,69 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
     );
     alvos.forEach((a) => obs.observe(a));
     return () => obs.disconnect();
-  }, [versao, seminova]);
+  }, [comSeminova]);
+
+  const preco = centavosDeTexto(t.preco);
+  const precoDe = centavosDeTexto(t.precoDe);
+  const limite = inteiro(t.parcelas);
+  const qualidade = dadosDoCadastro({ fotos: 0, videoUrl: f.videoUrl || null, descricao: f.descricao, ficha: f.ficha, seoDescricao: f.seoDescricao });
+  const checklist = checklistCadastro(qualidade);
+  const nota = notaCadastro(qualidade);
+  const falta = problemasParaPublicar({ ...f, precoCentavos: preco ?? 0 });
 
   const salvar = () => {
-    setAlterado(false);
-    avisar("Alterações salvas · registradas na auditoria");
+    const local: Record<string, string> = {};
+    if (preco === null) local.precoCentavos = "Valor inválido. Use o formato 4.499,90.";
+    if (precoDe === null) local.precoDeCentavos = "Valor inválido. Use o formato 4.999,90.";
+    if (Object.keys(local).length) {
+      setErros(local);
+      avisar("Confira os campos marcados");
+      return;
+    }
+    const entrada: ProdutoEntrada = {
+      ...f,
+      precoCentavos: preco ?? 0,
+      precoDeCentavos: precoDe || null,
+      limiteParcelas: limite,
+      pesoGramas: inteiro(t.peso),
+      alturaCm: inteiro(t.altura),
+      larguraCm: inteiro(t.largura),
+      comprimentoCm: inteiro(t.comprimento),
+      manuseioDias: inteiro(t.manuseio) ?? 0,
+      tags: t.tags
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean),
+    };
+    iniciar(async () => {
+      const r = await acoes.salvarProduto(entrada);
+      if (!r.ok) {
+        setErros(r.erros);
+        avisar(r.erros._ ?? "Confira os campos marcados");
+        return;
+      }
+      setErros({});
+      avisar(r.avisos[0] ?? (novo ? "Produto criado · registrado na auditoria" : "Alterações salvas · registradas na auditoria"));
+      if (novo) router.replace(`/admin/catalogo/${r.id}`);
+      else router.refresh();
+    });
   };
-  const fotos = p.qualidade.fotos;
 
-  const dados = {
-    fotos,
-    video: p.qualidade.video,
-    descricaoCompleta: p.qualidade.descricao,
-    itensFicha: ficha.filter(([, v]) => v).length,
-    tamanhoDescricaoSeo: seoDesc.length,
+  const descartar = () => {
+    setF(inicial);
+    setT(textosDe(inicial));
+    setErros({});
   };
-  const checklist = checklistCadastro(dados);
-  const nota = notaCadastro(dados);
+
+  const duplicar = () =>
+    iniciar(async () => {
+      const r = await acoes.duplicarProduto(inicial.id!);
+      if (r.ok) router.push(`/admin/catalogo/${r.id}`);
+      else avisar(r.erro);
+    });
+
+  const listaErros = Object.entries(erros);
+  const temCategoria = (id: string) => f.categorias.some((c) => c.id === id);
 
   return (
     <>
@@ -99,34 +189,52 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
           <Icon name="chevronLeft" className="size-4" /> Produtos
         </Link>
         <span className="flex-1" />
-        {!novo && (
-          <Link href={`/p/${p.slug}`} target="_blank" className="inline-flex h-10 items-center gap-2 rounded-full bg-snow px-4 text-sm font-semibold ring-1 ring-black/10">
+        {meta?.statusSalvo === "ativo" && (
+          <Link href={`/p/${meta.slugSalvo}`} target="_blank" className="inline-flex h-10 items-center gap-2 rounded-full bg-snow px-4 text-sm font-semibold ring-1 ring-black/10">
             <Icon name="eye" className="size-4" /> Ver na loja
           </Link>
         )}
-        <Botao tom="ghost" onClick={() => avisar("Produto duplicado como rascunho")}>
-          <Icon name="copy" className="size-4" /> Duplicar
-        </Botao>
-        <Botao tom="ink" onClick={salvar}>
-          <Icon name="check" className="size-4" /> Salvar
+        {!novo && (
+          <Botao tom="ghost" onClick={duplicar} disabled={pendente || alterado} title={alterado ? "Salve antes de duplicar" : undefined}>
+            <Icon name="copy" className="size-4" /> Duplicar
+          </Botao>
+        )}
+        <Botao tom="ink" onClick={salvar} disabled={pendente}>
+          <Icon name="check" className="size-4" /> {pendente ? "Salvando…" : "Salvar"}
         </Botao>
       </div>
 
       <div className="flex flex-wrap items-center gap-4">
-        <span className="grid size-20 place-items-center rounded-[20px] bg-snow ring-1 ring-black/5">{!novo && <ProductArt kind={p.art} color={p.cores[0].hex} className="size-[72px]" />}</span>
+        <span className="grid size-20 place-items-center rounded-[20px] bg-snow ring-1 ring-black/5">
+          <Icon name="imagem" className="size-7 text-faint" />
+        </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl leading-tight font-bold tracking-tight">{titulo || "Novo produto"}</h1>
-          <p className="text-sm text-muted">{novo ? "Preencha os dados e salve como rascunho." : `${p.marca} · ${p.variacoes.length} variações · código ERP ${p.variacoes[0]?.sku.split("-")[0]}`}</p>
+          <h1 className="text-2xl leading-tight font-bold tracking-tight">{f.nome || "Novo produto"}</h1>
+          <p className="text-sm text-muted">
+            {novo
+              ? "Preencha os dados e salve. Começa como rascunho, fora da loja."
+              : `${marcas.find((m) => m.id === f.marcaId)?.nome ?? "Sem marca"} · ${f.variacoes.length} ${f.variacoes.length === 1 ? "variação" : "variações"} · código ${inicial.codigo}${meta?.codigoErp ? ` · ERP ${meta.codigoErp}` : ""}`}
+          </p>
         </div>
       </div>
 
-      {/* qualquer digitação ou troca no formulário marca "alterações não salvas" */}
-      <div key={versao} className="mt-5 grid gap-4 pb-20 xl:grid-cols-[200px_1fr_320px]" onInput={() => setAlterado(true)} onChange={() => setAlterado(true)} onClickCapture={(e) => (e.target as HTMLElement).closest("[role=switch],[aria-pressed]") && setAlterado(true)}>
+      {listaErros.length > 0 && (
+        <div role="alert" className="mt-4 rounded-[var(--radius-tile)] bg-danger-50 px-4 py-3 text-sm text-ink">
+          <p className="font-semibold text-danger">Não foi possível salvar</p>
+          <ul className="mt-1 list-disc pl-5">
+            {listaErros.map(([k, m]) => (
+              <li key={k}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="mt-5 grid gap-4 pb-20 xl:grid-cols-[200px_1fr_320px]">
         {/* Índice */}
         <nav aria-label="Seções do produto" className="hidden xl:block">
           <ul className="glass sticky top-[96px] space-y-0.5 rounded-[var(--radius-card)] p-2">
             {secoes
-              .filter(([id]) => id !== "seminova" || seminova)
+              .filter(([id]) => (id !== "seminova" || comSeminova) && (id !== "historico" || !novo))
               .map(([id, rotulo, i]) => (
                 <li key={id}>
                   <a
@@ -143,357 +251,408 @@ export function EditorProduto({ p: original }: { p: Produto | null }) {
 
         {/* Formulário */}
         <div className="min-w-0 space-y-4">
-          <Card titulo="Dados gerais" className="scroll-mt-24" >
+          <Card titulo="Dados gerais">
             <div id="dados" className="grid scroll-mt-28 gap-3 sm:grid-cols-2">
-              <CampoPainel label="Nome do produto" value={titulo} onChange={(e) => setTitulo(e.target.value)} className="sm:col-span-2" placeholder="Ex.: Oggi Big Wheel 7.0" />
               <CampoPainel
-                label="Slug (URL)"
-                value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-                dica={novo ? "Gerado a partir do nome." : "Mudar o slug cria um redirecionamento 301 automático."}
+                label="Nome do produto"
+                value={f.nome}
+                onChange={(e) => setF((x) => ({ ...x, nome: e.target.value, slug: slugManual ? x.slug : gerarSlug(e.target.value) }))}
+                className="sm:col-span-2"
+                placeholder="Ex.: Oggi Big Wheel 7.0"
+                erro={erro("nome")}
+                maxLength={200}
               />
-              <CampoPainel label="Código interno" defaultValue={p.variacoes[0]?.sku.split("-")[0] ?? ""} />
-              <CampoPainel label="Código no ERP (Bruning)" defaultValue={novo ? "" : "BRN-" + p.id.toUpperCase() + "0091"} readOnly dica="Vem da integração." />
-              <CampoPainel label="EAN (produto pai)" defaultValue={novo ? "" : "7891234567890"} />
-              <SelectPainel label="Marca" opcoes={marcas} defaultValue={p.marca} />
-              <SelectPainel label="Garantia" opcoes={["Quadro vitalício, componentes 1 ano", "Quadro 5 anos, componentes 1 ano", "1 ano", "90 dias (oficina ShopBike)", "Contra defeito de fabricação"]} defaultValue={p.garantia} />
-              <SelectPainel label="Disponibilidade" opcoes={["Pronta entrega", "Sob encomenda (15 dias)", "Pré-venda", "Produção própria (5 dias)"]} />
-              <SelectPainel label="Tabela de tamanhos" opcoes={["Quadro MTB (15 a 21)", "Quadro speed (50 a 58)", "Vestuário P a GG", "Capacete P/M/G", "Nenhuma"]} />
+              <CampoPainel
+                label="Endereço na loja (slug)"
+                value={f.slug}
+                onChange={(e) => {
+                  setSlugManual(true);
+                  muda("slug", e.target.value.toLowerCase());
+                }}
+                erro={erro("slug")}
+                dica={novo ? `shopbike.com.br/p/${f.slug || "…"}` : "Mudar o endereço cria um redirecionamento 301 do antigo."}
+              />
+              <CampoPainel label="Código interno" value={f.codigo} onChange={(e) => muda("codigo", e.target.value)} erro={erro("codigo")} maxLength={60} />
+              <CampoPainel label="Código no ERP (Bruning)" value={meta?.codigoErp ?? ""} readOnly placeholder="Ainda não ligado" dica="Preenchido pela integração (Passo 11)." />
+              <CampoPainel label="EAN (produto pai)" value={f.ean} onChange={(e) => muda("ean", e.target.value.replace(/\D/g, ""))} erro={erro("ean")} inputMode="numeric" maxLength={14} />
+              <SelectPainel
+                label="Marca"
+                opcoes={[{ valor: "", rotulo: "Sem marca" }, ...marcas.map((m) => ({ valor: m.id, rotulo: m.nome }))]}
+                value={f.marcaId ?? ""}
+                onChange={(e) => muda("marcaId", e.target.value || null)}
+                erro={erro("marcaId")}
+              />
+              <CampoPainel label="Garantia" value={f.garantia} onChange={(e) => muda("garantia", e.target.value)} placeholder="Ex.: Quadro vitalício, componentes 1 ano" erro={erro("garantia")} maxLength={120} />
+              <SelectPainel label="Disponibilidade" opcoes={[...DISPONIBILIDADES]} value={f.disponibilidade} onChange={(e) => muda("disponibilidade", e.target.value as ProdutoEntrada["disponibilidade"])} />
+              <SelectPainel
+                label="Tabela de tamanhos"
+                opcoes={[{ valor: "", rotulo: "Nenhuma" }, ...TABELAS_TAMANHO.map((x) => ({ valor: x, rotulo: x }))]}
+                value={f.tabelaTamanhos ?? ""}
+                onChange={(e) => muda("tabelaTamanhos", (e.target.value || null) as ProdutoEntrada["tabelaTamanhos"])}
+              />
             </div>
           </Card>
 
-          <Card titulo="Fotos e vídeos" ferramentas={<Botao tom="ghost"><Icon name="plus" className="size-4" /> Enviar</Botao>}>
-            <div id="midia" className="grid scroll-mt-28 grid-cols-3 gap-3 sm:grid-cols-5">
-              {Array.from({ length: Math.max(fotos, 1) }, (_, i) => (
-                <div key={i} className="group relative">
-                  <div className={cn("grid aspect-square place-items-center rounded-2xl bg-white ring-1 ring-black/5", i === 0 && "ring-2 ring-ink")}>
-                    {!novo && <ProductArt kind={p.art} color={p.cores[i % p.cores.length].hex} angle={i} className="size-full p-2" />}
-                  </div>
-                  {i === 0 && <span className="absolute top-2 left-2 rounded-full bg-ink px-2 py-0.5 text-[10px] font-bold text-white">Capa</span>}
-                  <input defaultValue={novo ? "" : `${p.nome} ${i === 0 ? "vista lateral" : `detalhe ${i}`}`} aria-label={`Texto alternativo da foto ${i + 1}`} className="campo mt-1.5 h-8 w-full rounded-lg px-2 text-xs" />
-                </div>
-              ))}
-              <label className="grid aspect-square cursor-pointer place-items-center rounded-2xl border-2 border-dashed border-black/15 text-center text-xs text-muted hover:bg-white/60">
-                <span>
-                  <Icon name="plus" className="mx-auto size-5" />
-                  Arraste fotos
-                  <br />
-                  ou vídeo
-                </span>
-                <input type="file" multiple className="sr-only" />
-              </label>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-              <Icon name="link" className="size-4 text-muted" />
-              <input placeholder="Link do vídeo (YouTube ou Vimeo)" defaultValue={p.qualidade.video ? "https://youtube.com/watch?v=exemplo" : ""} className="h-10 min-w-[240px] flex-1 rounded-xl bg-white px-3 campo" aria-label="Link do vídeo" />
-            </div>
-            <p className="mt-2 text-xs text-muted">Arraste para ordenar. A primeira é a capa. Fotos viram WebP/AVIF em vários tamanhos automaticamente.</p>
-          </Card>
-
-          <Card titulo="Variações e estoque" ferramentas={<Chip tom="info"><Icon name="sync" className="size-3" /> Estoque e preço vêm da Bruning</Chip>}>
-            <div id="variacoes" className="scroll-mt-28">
-              <div className="mb-3 flex flex-wrap gap-2 text-sm">
-                <span className="text-muted">Atributos:</span>
-                <Chip>Tamanho do quadro: {p.tamanhos.join(", ") || "—"}</Chip>
-                <Chip>Cor: {p.cores.map((c) => c.nome).join(", ")}</Chip>
-                {p.aro && <Chip>Aro: {p.aro}</Chip>}
-                <button className="text-xs font-semibold text-ink underline">Editar atributos</button>
+          <Card titulo="Fotos e vídeo">
+            <div id="midia" className="scroll-mt-28">
+              <div className="grid place-items-center rounded-2xl border-2 border-dashed border-black/15 px-4 py-8 text-center text-sm text-muted">
+                <Icon name="imagem" className="size-6" />
+                <p className="mt-2 font-semibold text-ink">O envio de fotos chega no próximo passo</p>
+                <p>Fotos vão para o armazenamento de mídia e viram WebP/AVIF em vários tamanhos.</p>
               </div>
-              <div className="-mx-5 overflow-x-auto">
-                <table className="tabela min-w-[720px]">
+              <div className="mt-3">
+                <CampoPainel label="Link do vídeo (YouTube ou Vimeo)" value={f.videoUrl} onChange={(e) => muda("videoUrl", e.target.value)} placeholder="https://youtube.com/watch?v=…" erro={erro("videoUrl")} />
+              </div>
+            </div>
+          </Card>
+
+          <Card
+            titulo="Variações e estoque"
+            ferramentas={
+              doErp ? (
+                <Chip tom="info">
+                  <Icon name="sync" className="size-3" /> Estoque vem da Bruning
+                </Chip>
+              ) : (
+                <Botao tom="ghost" onClick={() => muda("variacoes", [...f.variacoes, variacaoVazia()])}>
+                  <Icon name="plus" className="size-4" /> Variação
+                </Botao>
+              )
+            }
+          >
+            <div id="variacoes" className="scroll-mt-28">
+              {erro("variacoes") && <p className="mb-2 text-sm font-medium text-danger">{erro("variacoes")}</p>}
+              <div className="-mx-4 overflow-x-auto">
+                <table className="tabela min-w-[700px]">
                   <thead>
                     <tr>
-                      <th>Variação</th>
                       <th>SKU</th>
+                      <th>Tamanho</th>
+                      <th>Cor</th>
+                      <th>Aro</th>
                       <th>EAN</th>
                       <th className="text-right">Estoque</th>
-                      <th className="text-right">Reservado</th>
-                      <th>Fotos próprias</th>
                       <th>Ativa</th>
+                      <th className="w-10" />
                     </tr>
                   </thead>
                   <tbody>
-                    {p.variacoes.map((v, i) => (
-                      <tr key={v.sku}>
-                        <td className="font-medium">
-                          <span className="inline-flex items-center gap-2">
-                            <span className="size-3 rounded-full ring-1 ring-black/10" style={{ background: p.cores.find((c) => c.nome === v.cor)?.hex }} />
-                            {v.tamanho} · {v.cor}
-                          </span>
-                        </td>
-                        <td className="text-xs">{v.sku}</td>
-                        <td className="text-xs text-muted">789123456{String(7890 + i).slice(-4)}</td>
-                        <td className={cn("text-right font-bold tabular", v.estoque === 0 && "text-danger")}>
-                          <span className="inline-flex items-center gap-1">
-                            <Icon name="lock" className="size-3 text-faint" />
-                            {v.estoque}
-                          </span>
-                        </td>
-                        <td className="text-right text-muted tabular">{i === 0 ? 1 : 0}</td>
-                        <td>{i % 2 === 0 ? <Chip tom="ok">3 fotos</Chip> : <Chip tom="apagado">usa as do produto</Chip>}</td>
-                        <td>
-                          <Interruptor ligado={v.estoque > 0 || i % 3 !== 0} onChange={() => avisar("Variação atualizada")} rotulo={`Ativar ${v.sku}`} />
-                        </td>
-                      </tr>
-                    ))}
-                    {p.variacoes.length === 0 && (
+                    {f.variacoes.map((v, i) => {
+                      const reservado = v.id ? (meta?.reservado[v.id] ?? 0) : 0;
+                      const e = (k: string) => erro(`variacoes.${i}.${k}`);
+                      const cel = "campo h-9 w-full rounded-lg px-2 text-sm";
+                      return (
+                        <tr key={v.id ?? `nova-${i}`}>
+                          <td>
+                            <input value={v.sku} onChange={(x) => mudaVar(i, { sku: x.target.value.toUpperCase() })} aria-label={`SKU da variação ${i + 1}`} aria-invalid={e("sku") ? true : undefined} title={e("sku")} className={cn(cel, "min-w-[110px]", e("sku") && "ring-2 ring-danger")} />
+                          </td>
+                          <td>
+                            <input value={v.tamanho} onChange={(x) => mudaVar(i, { tamanho: x.target.value })} aria-label={`Tamanho da variação ${i + 1}`} className={cn(cel, "w-14")} placeholder="17" />
+                          </td>
+                          <td>
+                            <span className="flex items-center gap-1.5">
+                              <input type="color" value={v.corHex || "#1a1917"} onChange={(x) => mudaVar(i, { corHex: x.target.value })} aria-label={`Amostra de cor da variação ${i + 1}`} className="size-7 shrink-0 cursor-pointer rounded-md" />
+                              <input value={v.cor} onChange={(x) => mudaVar(i, { cor: x.target.value })} aria-label={`Cor da variação ${i + 1}`} className={cn(cel, "min-w-[72px]")} placeholder="Preto" />
+                            </span>
+                          </td>
+                          <td>
+                            <input value={v.aro} onChange={(x) => mudaVar(i, { aro: x.target.value })} aria-label={`Aro da variação ${i + 1}`} className={cn(cel, "w-12")} placeholder="29" />
+                          </td>
+                          <td>
+                            <input value={v.ean} onChange={(x) => mudaVar(i, { ean: x.target.value.replace(/\D/g, "") })} aria-label={`EAN da variação ${i + 1}`} aria-invalid={e("ean") ? true : undefined} title={e("ean")} inputMode="numeric" maxLength={14} className={cn(cel, "w-32", e("ean") && "ring-2 ring-danger")} />
+                          </td>
+                          <td className="text-right">
+                            {doErp ? (
+                              <span className="inline-flex items-center gap-1 font-bold tabular">
+                                <Icon name="lock" className="size-3 text-faint" />
+                                {v.estoque}
+                              </span>
+                            ) : (
+                              <input
+                                type="number"
+                                min={0}
+                                value={v.estoque}
+                                onChange={(x) => mudaVar(i, { estoque: Math.max(0, Math.trunc(Number(x.target.value) || 0)) })}
+                                aria-label={`Estoque da variação ${i + 1}`}
+                                className={cn(cel, "w-16 text-right tabular", v.estoque === 0 && "text-danger")}
+                              />
+                            )}
+                            {reservado > 0 && <span className="block text-xs text-muted tabular">{reservado} reservado{reservado > 1 ? "s" : ""}</span>}
+                          </td>
+                          <td>
+                            <Interruptor ligado={v.ativo} onChange={(ativo) => mudaVar(i, { ativo })} rotulo={`Variação ${v.sku || i + 1} ativa`} />
+                          </td>
+                          <td>
+                            {!doErp && (
+                              <button
+                                type="button"
+                                onClick={() => muda("variacoes", f.variacoes.filter((_, j) => j !== i))}
+                                disabled={v.estoque > 0 || reservado > 0}
+                                title={v.estoque > 0 || reservado > 0 ? "Zere o estoque antes de remover (ou desative a variação)" : "Remover variação"}
+                                className="grid size-9 place-items-center rounded-full hover:bg-white disabled:opacity-30"
+                                aria-label={`Remover variação ${v.sku || i + 1}`}
+                              >
+                                <Icon name="close" className="size-4" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {f.variacoes.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="py-8 text-center text-muted">
-                          Defina os atributos (tamanho, cor, aro) para gerar as variações.
+                        <td colSpan={8} className="py-8 text-center text-muted">
+                          Nenhuma variação. Toda bike, peça ou roupa vendida precisa de pelo menos uma (o SKU que vai no pedido).
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
+              <p className="mt-2 text-xs text-muted">Reservado = em pedidos aguardando pagamento (sai do estoque disponível). Variação com estoque ou reserva não pode ser removida, só desativada.</p>
             </div>
           </Card>
 
-          <Card titulo="Descrição" ferramentas={<Botao tom="ghost" onClick={() => avisar("Sugestão de descrição pela IA: chega em breve")}><Icon name="star" className="size-4" /> Sugerir com IA</Botao>}>
+          <Card titulo="Descrição">
             <div id="descricao" className="scroll-mt-28">
-              <CampoPainel label="Descrição curta" defaultValue={p.descricao.split(".")[0]} />
-              <p className="mt-4 mb-1.5 text-sm font-medium text-ink-2">Descrição completa</p>
-              <div className="campo overflow-hidden rounded-xl">
-                <div className="flex flex-wrap gap-1 border-b border-black/5 p-1.5">
-                  {["B", "I", "H2", "• Lista", "1. Lista", "Link", "Imagem", "Tabela"].map((b) => (
-                    <button key={b} className="rounded-lg px-2.5 py-1 text-xs font-semibold text-ink-2 hover:bg-snow">
-                      {b}
-                    </button>
-                  ))}
-                </div>
-                <textarea defaultValue={p.descricao} className="h-36 w-full resize-y p-3 text-sm" aria-label="Descrição completa" />
-              </div>
+              <CampoPainel label="Descrição curta" value={f.descricaoCurta} onChange={(e) => muda("descricaoCurta", e.target.value)} erro={erro("descricaoCurta")} maxLength={300} dica="Aparece perto do preço e nos cards." />
+              <label className="mt-4 block">
+                <span className="mb-1.5 block text-sm font-medium text-ink-2">Descrição completa</span>
+                <textarea value={f.descricao} onChange={(e) => muda("descricao", e.target.value)} className="campo h-44 w-full resize-y rounded-xl bg-white p-3 text-sm" />
+                <span className={cn("text-xs", f.descricao.trim().length >= 150 ? "text-muted" : "text-warn")}>{f.descricao.trim().length} caracteres · bom a partir de 150</span>
+              </label>
             </div>
           </Card>
 
-          <Card titulo="Ficha técnica" ferramentas={<Botao tom="ghost" onClick={() => setFicha([...ficha, ["", ""]])}><Icon name="plus" className="size-4" /> Linha</Botao>}>
+          <Card
+            titulo="Ficha técnica"
+            ferramentas={
+              <Botao tom="ghost" onClick={() => muda("ficha", [...f.ficha, { nome: "", valor: "" }])}>
+                <Icon name="plus" className="size-4" /> Linha
+              </Botao>
+            }
+          >
             <ul id="ficha" className="scroll-mt-28 space-y-2">
-              {ficha.map(([k, v], i) => (
+              {f.ficha.map((l, i) => (
                 <li key={i} className="flex gap-2">
-                  <input value={k} onChange={(e) => setFicha(ficha.map((f, j) => (j === i ? [e.target.value, f[1]] : f)))} placeholder="Característica" aria-label="Característica" className="h-10 w-40 rounded-xl bg-white px-3 text-sm font-medium campo sm:w-52" />
-                  <input value={v} onChange={(e) => setFicha(ficha.map((f, j) => (j === i ? [f[0], e.target.value] : f)))} placeholder="Valor" aria-label="Valor" className="h-10 min-w-0 flex-1 rounded-xl bg-white px-3 text-sm campo" />
-                  <button onClick={() => setFicha(ficha.filter((_, j) => j !== i))} className="grid size-10 place-items-center rounded-full hover:bg-white" aria-label="Remover linha">
+                  <input value={l.nome} onChange={(e) => muda("ficha", f.ficha.map((x, j) => (j === i ? { ...x, nome: e.target.value } : x)))} placeholder="Característica" aria-label={`Característica ${i + 1}`} maxLength={60} className="campo h-10 w-40 rounded-xl bg-white px-3 text-sm font-medium sm:w-52" />
+                  <input value={l.valor} onChange={(e) => muda("ficha", f.ficha.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))} placeholder="Valor" aria-label={`Valor de ${l.nome || `característica ${i + 1}`}`} maxLength={200} className="campo h-10 min-w-0 flex-1 rounded-xl bg-white px-3 text-sm" />
+                  <button type="button" onClick={() => muda("ficha", f.ficha.filter((_, j) => j !== i))} className="grid size-10 place-items-center rounded-full hover:bg-white" aria-label={`Remover linha ${i + 1}`}>
                     <Icon name="close" className="size-4" />
                   </button>
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-xs text-muted">Quadro, aro, câmbio, freio e suspensão viram filtros na loja.</p>
+            <p className="mt-2 text-xs text-muted">Linhas sem valor não são salvas. Quadro, aro, câmbio, freio e suspensão viram filtros na loja.</p>
           </Card>
 
-          <Card titulo="Perguntas frequentes do produto" ferramentas={<Botao tom="ghost"><Icon name="plus" className="size-4" /> Pergunta</Botao>}>
-            <ul id="faq" className="scroll-mt-28 space-y-2 text-sm">
-              {[
-                ["Vem montada?", "Sim. A oficina monta e regula antes de despachar."],
-                ["Aceita bike usada na troca?", "Sim, mande fotos pelo WhatsApp para avaliação."],
-              ].map(([q, r]) => (
-                <li key={q} className="tile p-3">
-                  <p className="font-semibold">{q}</p>
-                  <p className="text-muted">{r}</p>
-                </li>
-              ))}
-            </ul>
-          </Card>
-
-          <Card titulo="Preço e parcelamento">
+          <Card titulo="Preço e parcelamento" ferramentas={doErp ? <Chip tom="info"><Icon name="sync" className="size-3" /> Preço vem da Bruning</Chip> : undefined}>
             <div id="preco" className="grid scroll-mt-28 gap-3 sm:grid-cols-3">
-              <CampoPainel label="Preço (Bruning)" defaultValue={reais(p.precoDe ?? p.preco)} readOnly dica="Atualizado pelo ERP." />
-              <CampoPainel label="Preço promocional" defaultValue={p.precoDe ? reais(p.preco) : ""} placeholder="R$ 0,00" />
-              <CampoPainel label="Promoção até" type="date" defaultValue={p.precoDe ? "2026-11-30" : ""} />
-              <SelectPainel label="Parcelamento" opcoes={["Regra geral (até 21x)", "Regra da marca", "Até 12x neste produto", "Até 6x neste produto"]} defaultValue={p.limiteParcelas ? "Até 12x neste produto" : "Regra geral (até 21x)"} />
-              <SelectPainel label="Exibição" opcoes={["Preço normal", "Preço sob consulta", "Só vitrine (sem compra)"]} />
-              <div className="rounded-xl bg-snow p-3 text-sm ring-1 ring-black/5">
+              <CampoPainel label="Preço de venda (R$)" value={t.preco} onChange={(e) => mudaT("preco", e.target.value)} readOnly={doErp} inputMode="decimal" placeholder="0,00" erro={erro("precoCentavos")} />
+              <CampoPainel label="Preço “de” (riscado)" value={t.precoDe} onChange={(e) => mudaT("precoDe", e.target.value)} inputMode="decimal" placeholder="Opcional" erro={erro("precoDeCentavos")} dica="Maior que o preço de venda." />
+              <CampoPainel label="Máximo de parcelas" value={t.parcelas} onChange={(e) => mudaT("parcelas", e.target.value)} inputMode="numeric" placeholder="Regra geral" erro={erro("limiteParcelas")} dica="Vazio = regra geral da loja." />
+              <div className="rounded-xl bg-snow p-3 text-sm ring-1 ring-black/5 sm:col-span-3">
                 <p className="text-xs text-muted">Na loja aparece</p>
-                <p className="font-semibold tabular">
-                  até {parcelasPermitidas(p.preco, p.limiteParcelas)}x · {reais(Math.round(p.preco * 0.9))} no Pix
-                </p>
+                {preco ? (
+                  <p className="font-semibold tabular">
+                    {precoDe && precoDe > preco ? <span className="mr-1.5 font-normal text-muted line-through">{reais(precoDe)}</span> : null}
+                    {reais(preco)} · até {parcelasPermitidas(preco, limite && limite > 0 ? limite : undefined)}x · {reais(precoAVista(preco))} no Pix
+                  </p>
+                ) : (
+                  <p className="text-muted">Defina o preço</p>
+                )}
+                {/* TODO(confirmar): parcelas acima de 12x só depois de a Rede confirmar no PV (regra do CLAUDE.md); a vitrine respeita isso no Passo 10. */}
               </div>
             </div>
           </Card>
 
           <Card titulo="Frete">
             <div id="frete" className="grid scroll-mt-28 gap-3 sm:grid-cols-5">
-              <CampoPainel label="Peso (kg)" defaultValue={p.categoria === "pecas" || p.categoria === "acessorios" || p.categoria === "vestuario" ? "0,4" : "16,0"} />
-              <CampoPainel label="Altura (cm)" defaultValue="80" />
-              <CampoPainel label="Largura (cm)" defaultValue="25" />
-              <CampoPainel label="Comprimento (cm)" defaultValue="150" />
-              <CampoPainel label="Manuseio (dias)" defaultValue="1" dica="Montagem e embalagem." />
+              <CampoPainel label="Peso (gramas)" value={t.peso} onChange={(e) => mudaT("peso", e.target.value)} inputMode="numeric" placeholder="16000" erro={erro("pesoGramas")} />
+              <CampoPainel label="Altura (cm)" value={t.altura} onChange={(e) => mudaT("altura", e.target.value)} inputMode="numeric" erro={erro("alturaCm")} />
+              <CampoPainel label="Largura (cm)" value={t.largura} onChange={(e) => mudaT("largura", e.target.value)} inputMode="numeric" erro={erro("larguraCm")} />
+              <CampoPainel label="Comprimento (cm)" value={t.comprimento} onChange={(e) => mudaT("comprimento", e.target.value)} inputMode="numeric" erro={erro("comprimentoCm")} />
+              <CampoPainel label="Manuseio (dias)" value={t.manuseio} onChange={(e) => mudaT("manuseio", e.target.value)} inputMode="numeric" erro={erro("manuseioDias")} dica="Montagem e embalagem." />
             </div>
           </Card>
 
           <Card titulo="SEO">
             <div id="seo" className="grid scroll-mt-28 gap-3">
-              <CampoPainel label="Título da página" defaultValue={`${p.nome} | ShopBike`} dica={`${(p.nome + " | ShopBike").length} de 60 caracteres`} />
+              <CampoPainel label="Título da página" value={f.seoTitulo} onChange={(e) => muda("seoTitulo", e.target.value)} placeholder={`${f.nome || "Nome do produto"} | ShopBike`} maxLength={70} erro={erro("seoTitulo")} dica={`${f.seoTitulo.length} de 60 caracteres recomendados · vazio usa o nome`} />
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-ink-2">Descrição para o Google</span>
-                <textarea value={seoDesc} onChange={(e) => setSeoDesc(e.target.value)} className="h-20 w-full resize-none rounded-xl bg-white p-3 text-sm campo" />
-                <span className="text-xs text-muted">{seoDesc.length} de 160 caracteres</span>
+                <textarea value={f.seoDescricao} onChange={(e) => muda("seoDescricao", e.target.value)} maxLength={170} className="campo h-20 w-full resize-none rounded-xl bg-white p-3 text-sm" />
+                <span className="text-xs text-muted">{f.seoDescricao.length} de 160 caracteres</span>
               </label>
-              <CampoPainel label="URL canônica" defaultValue={`https://shopbike.com.br/p/${slug}`} />
               <div className="rounded-xl bg-white p-4 ring-1 ring-black/5">
                 <p className="text-xs text-muted">Prévia no Google</p>
-                <p className="mt-1 text-xs text-ok">shopbike.com.br › p › {slug || "…"}</p>
-                <p className="text-lg leading-snug text-[#1a0dab]">{p.nome || "Título do produto"} | ShopBike</p>
-                <p className="line-clamp-2 text-sm text-muted">{seoDesc || "Descrição…"}</p>
+                <p className="mt-1 text-xs text-ok">shopbike.com.br › p › {f.slug || "…"}</p>
+                <p className="text-lg leading-snug text-google">{f.seoTitulo || `${f.nome || "Título do produto"} | ShopBike`}</p>
+                <p className="line-clamp-2 text-sm text-muted">{f.seoDescricao || f.descricaoCurta || "Descrição…"}</p>
               </div>
             </div>
           </Card>
 
-          <Card titulo="Relacionados e compre junto">
-            <div id="relacionados" className="grid scroll-mt-28 gap-4 sm:grid-cols-2">
-              {[
-                ["Produtos relacionados", produtos.filter((x) => x.categoria === p.categoria && x.id !== p.id).slice(0, 3)],
-                ["Compre junto", produtos.filter((x) => ["acessorios", "pecas"].includes(x.categoria)).slice(0, 2)],
-              ].map(([t, lista]) => (
-                <div key={t as string}>
-                  <p className="mb-2 text-sm font-medium">{t as string}</p>
-                  <ul className="space-y-1.5">
-                    {(lista as Produto[]).map((x) => (
-                      <li key={x.id} className="tile flex items-center gap-2 p-2 text-sm">
-                        <ProductArt kind={x.art} color={x.cores[0].hex} className="size-9" />
-                        <span className="flex-1 truncate">{x.nome}</span>
-                        <Icon name="close" className="size-4 text-faint" />
-                      </li>
-                    ))}
-                    <li>
-                      <button className="text-sm font-semibold">+ Adicionar</button>
-                    </li>
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          {seminova && (
+          {f.seminova && (
             <Card titulo="Seminova · laudo" tom="red">
               <div id="seminova" className="grid scroll-mt-28 gap-3 sm:grid-cols-2">
-                <SelectPainel label="Estado" opcoes={["Excelente", "Muito bom", "Bom", "Regular"]} defaultValue={p.seminova?.estado} />
-                <CampoPainel label="Ano do modelo" defaultValue="2023" />
+                <SelectPainel label="Estado" opcoes={[...ESTADOS_SEMINOVA]} value={f.seminova.estado} onChange={(e) => muda("seminova", { ...f.seminova!, estado: e.target.value as (typeof ESTADOS_SEMINOVA)[number] })} />
+                <CampoPainel label="Ano do modelo" value={f.seminova.ano} onChange={(e) => muda("seminova", { ...f.seminova!, ano: e.target.value })} maxLength={10} />
                 <label className="block sm:col-span-2">
                   <span className="mb-1.5 block text-sm font-medium text-ink-2">Laudo técnico da oficina</span>
-                  <textarea defaultValue={p.seminova?.laudo} className="h-24 w-full resize-none rounded-xl bg-white p-3 text-sm campo" />
+                  <textarea value={f.seminova.laudo} onChange={(e) => muda("seminova", { ...f.seminova!, laudo: e.target.value })} maxLength={2000} className="campo h-24 w-full resize-none rounded-xl bg-white p-3 text-sm" />
                 </label>
-                <CampoPainel label="Revisado por" defaultValue="Oficina ShopBike · Juliano" />
-                <CampoPainel label="Garantia da seminova" defaultValue="90 dias" />
+                <CampoPainel label="Revisado por" value={f.seminova.revisadoPor} onChange={(e) => muda("seminova", { ...f.seminova!, revisadoPor: e.target.value })} maxLength={80} />
+                <CampoPainel label="Garantia da seminova" value={f.seminova.garantia} onChange={(e) => muda("seminova", { ...f.seminova!, garantia: e.target.value })} maxLength={60} placeholder="90 dias" />
               </div>
             </Card>
           )}
 
-          <Card titulo="Histórico de alterações">
-            <ol id="historico" className="scroll-mt-28 space-y-3 text-sm">
-              {[
-                ["25/11, 12:10", "Priscila", "Preço promocional R$ 4.699,00 → R$ 4.499,00 até 30/11"],
-                ["25/11, 08:10", "Importação", "Etiqueta “Promoção” aplicada (tags-black-friday.xlsx)"],
-                ["24/11, 13:58", "Bruning", "Estoque 17·Preto 2 → 3"],
-                ["20/11, 16:30", "Priscila", "3 fotos novas e vídeo adicionados"],
-              ].map(([q, quem, o]) => (
-                <li key={q + o} className="flex gap-3">
-                  <span className="w-24 shrink-0 text-xs text-muted tabular">{q}</span>
-                  <span>
-                    <strong>{quem}</strong> · {o}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </Card>
+          {!novo && (
+            <Card titulo="Histórico de alterações">
+              <ol id="historico" className="scroll-mt-28 space-y-3 text-sm">
+                {historico.map((h, i) => (
+                  <li key={i} className="flex gap-3">
+                    <span className="w-28 shrink-0 text-xs text-muted tabular">{dataHora.format(new Date(h.quando))}</span>
+                    <span>
+                      <strong>{h.quem ?? "Sistema"}</strong> · {h.descricao}
+                    </span>
+                  </li>
+                ))}
+                {historico.length === 0 && <li className="text-muted">Nada registrado ainda.</li>}
+              </ol>
+              <p className="mt-3 text-xs text-muted">Últimas 30. O histórico completo fica em Auditoria.</p>
+            </Card>
+          )}
         </div>
 
         {/* Lateral */}
         <aside className="space-y-4 xl:sticky xl:top-[96px] xl:self-start">
           <Card titulo="Publicação">
-            <SelectPainel label="Status" opcoes={["Ativo", "Inativo", "Rascunho"]} value={status} onChange={(e) => setStatus(e.target.value)} />
+            <SelectPainel
+              label="Situação"
+              opcoes={STATUS.map((s) => ({ valor: s, rotulo: ROTULO_STATUS[s] }))}
+              value={f.status}
+              onChange={(e) => muda("status", e.target.value as ProdutoEntrada["status"])}
+              erro={erro("status")}
+            />
             <p className="mt-2 flex items-center gap-1.5 text-sm">
-              <span className={cn("size-2 rounded-full", status === "Ativo" ? "bg-ok" : "bg-line-2")} />
-              {status === "Ativo" ? "Visível na loja e para a IA" : "Fora da loja"}
+              <span className={cn("size-2 rounded-full", f.status === "ativo" ? "bg-ok" : "bg-line-2")} />
+              {f.status === "ativo" ? "Visível na loja e para a IA" : "Fora da loja"}
             </p>
+            {f.status === "ativo" && falta.length > 0 && (
+              <ul className="mt-2 space-y-1 text-xs text-warn">
+                {falta.map((x) => (
+                  <li key={x} className="flex gap-1.5">
+                    <Icon name="alert" className="mt-px size-3.5 shrink-0" /> {x}
+                  </li>
+                ))}
+              </ul>
+            )}
             <label className="mt-4 flex items-center justify-between text-sm">
-              Marcar como seminova
-              <Interruptor ligado={seminova} onChange={setSeminova} rotulo="Seminova" />
+              Seminova (com laudo)
+              <Interruptor
+                ligado={f.seminova !== null}
+                onChange={(on) => muda("seminova", on ? (inicial.seminova ?? { estado: "Muito bom", laudo: "", ano: "", revisadoPor: "", garantia: "90 dias" }) : null)}
+                rotulo="Seminova"
+              />
             </label>
           </Card>
-          <Card titulo="Organização">
-            <p className="mb-2 text-sm font-medium">Categorias</p>
-            <div className="flex flex-wrap gap-1.5">
-              {categorias
-                .filter((c) => c.slug === p.categoria || (c.slug === "seminovas" && seminova))
-                .map((c) => (
-                  <Chip key={c.slug} tom="ink">
-                    {c.nome} <Icon name="close" className="size-3" />
-                  </Chip>
-                ))}
-              <button className="rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-dashed ring-black/20">+ categoria</button>
-            </div>
-            <p className="mt-4 mb-2 text-sm font-medium">Etiquetas (selos)</p>
-            <div className="flex flex-wrap gap-1.5">
-              {["Lançamento", "Promoção", "Seminova", "Exclusivo", "Sob encomenda"].map((s) => (
-                <button
-                  key={s}
-                  aria-pressed={selos.includes(s)}
-                  onClick={() => setSelos(selos.includes(s) ? selos.filter((x) => x !== s) : [...selos, s])}
-                  className={cn("rounded-full px-2.5 py-1 text-xs font-semibold ring-1", selos.includes(s) ? "bg-ink text-white ring-ink" : "bg-white ring-black/10")}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-            <p className="mt-4 mb-2 text-sm font-medium">Tags</p>
-            <input defaultValue="black-friday, aro-29, trilha" className="h-10 w-full rounded-xl bg-white px-3 text-sm campo" aria-label="Tags" />
+
+          <Card titulo="Categorias">
+            {erro("categorias") && <p className="mb-2 text-sm font-medium text-danger">{erro("categorias")}</p>}
+            {categorias.length === 0 ? (
+              <p className="text-sm text-muted">
+                Nenhuma categoria criada. <Link href="/admin/categorias" className="font-semibold text-ink underline">Criar categorias</Link>
+              </p>
+            ) : (
+              <ul className="max-h-72 space-y-0.5 overflow-y-auto pr-1 text-sm">
+                {categorias.map((c) => {
+                  const marcada = temCategoria(c.id);
+                  const principal = f.categorias.find((x) => x.id === c.id)?.principal;
+                  return (
+                    <li key={c.id} className="flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-white/70">
+                      <input
+                        type="checkbox"
+                        id={`cat-${c.id}`}
+                        checked={marcada}
+                        onChange={(e) =>
+                          muda(
+                            "categorias",
+                            e.target.checked ? [...f.categorias, { id: c.id, principal: f.categorias.length === 0 }] : f.categorias.filter((x) => x.id !== c.id),
+                          )
+                        }
+                        className="size-4 cursor-pointer"
+                      />
+                      <label htmlFor={`cat-${c.id}`} className={cn("flex-1 cursor-pointer", !c.ativo && "text-muted")}>
+                        {c.nome}
+                        {!c.ativo && " (inativa)"}
+                      </label>
+                      {marcada &&
+                        (principal ? (
+                          <Chip tom="ink">principal</Chip>
+                        ) : (
+                          <button type="button" onClick={() => muda("categorias", f.categorias.map((x) => ({ ...x, principal: x.id === c.id })))} className="text-xs font-semibold text-muted hover:text-ink">
+                            tornar principal
+                          </button>
+                        ))}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <p className="mt-2 text-xs text-muted">A principal define a trilha (breadcrumb) e o endereço canônico.</p>
           </Card>
+
+          <Card titulo="Etiquetas e tags">
+            <p className="mb-2 text-sm font-medium">Selos</p>
+            <div className="flex flex-wrap gap-1.5">
+              {SELOS.map((s) => {
+                const on = f.selos.includes(s);
+                return (
+                  <button
+                    type="button"
+                    key={s}
+                    aria-pressed={on}
+                    onClick={() => muda("selos", on ? f.selos.filter((x) => x !== s) : [...f.selos, s])}
+                    className={cn("rounded-full px-2.5 py-1 text-xs font-semibold ring-1", on ? "bg-ink text-white ring-ink" : "bg-white ring-black/10")}
+                  >
+                    {s}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-4">
+              <CampoPainel label="Tags (separadas por vírgula)" value={t.tags} onChange={(e) => mudaT("tags", e.target.value)} placeholder="aro-29, trilha" erro={erro("tags")} dica="Usadas em promoções e na busca." />
+            </div>
+          </Card>
+
           <Card titulo="Qualidade do cadastro">
             <div className="flex items-center gap-3">
               <span className={cn("grid size-14 place-items-center rounded-full text-lg font-bold tabular", nota >= 80 ? "bg-ok-50 text-ok" : nota >= 50 ? "bg-warn-50 text-warn" : "bg-danger-50 text-danger")}>{nota}</span>
               <p className="text-sm text-muted">Cadastro completo vende mais e aparece melhor no Google.</p>
             </div>
             <ul className="mt-3 space-y-1.5 text-sm">
-              {checklist.map(([ok, t]) => (
-                <li key={t} className="flex items-center gap-2">
+              {checklist.map(([ok, txt]) => (
+                <li key={txt} className="flex items-center gap-2">
                   <Icon name={ok ? "check" : "alert"} className={cn("size-4", ok ? "text-ok" : "text-danger")} />
-                  {t}
+                  {txt}
                 </li>
               ))}
             </ul>
           </Card>
-          {!novo && (
-            <Card titulo="Desempenho (30 dias)">
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                {[
-                  ["Vendas", String(p.vendidos30d)],
-                  ["Visitas", String(p.vendidos30d * 41 + 120)],
-                  ["Conversão", `${((p.vendidos30d / (p.vendidos30d * 41 + 120)) * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`],
-                  ["Avise-me", "4"],
-                ].map(([k, v]) => (
-                  <div key={k}>
-                    <dt className="text-xs text-muted">{k}</dt>
-                    <dd className="text-lg font-bold tabular">{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            </Card>
-          )}
         </aside>
       </div>
-      {/* PE1: barra fixa de alterações não salvas */}
+
       {alterado && (
         <div role="region" aria-label="Alterações não salvas" className="rise fixed bottom-24 left-1/2 z-50 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full bg-ink py-2 pr-2 pl-5 text-sm text-white shadow-[0_12px_32px_-12px_rgb(26_25_23/0.5)] md:bottom-6">
           <Icon name="alert" className="size-4 shrink-0 text-warn-400" />
           <strong className="mr-2 font-semibold whitespace-nowrap">Alterações não salvas</strong>
-          <button
-            onClick={() => {
-              setVersao((v) => v + 1);
-              setTitulo(p.nome);
-              setSlug(p.slug);
-              setSeoDesc(p.descricao.slice(0, 150));
-              setFicha(p.caracteristicas.length ? p.caracteristicas : [["Quadro", ""], ["Aro", ""]]);
-              setSelos(p.selos);
-              setSeminova(!!p.seminova);
-              setAlterado(false);
-            }}
-            className="h-9 rounded-full px-3 font-semibold text-white ring-1 ring-white/25 hover:bg-white/10"
-          >
+          <button type="button" onClick={descartar} disabled={pendente} className="h-9 rounded-full px-3 font-semibold text-white ring-1 ring-white/25 hover:bg-white/10">
             Descartar
           </button>
-          <button onClick={salvar} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 font-semibold text-ink hover:bg-snow">
-            <Icon name="check" className="size-4" /> Salvar
+          <button type="button" onClick={salvar} disabled={pendente} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 font-semibold text-ink hover:bg-snow">
+            <Icon name="check" className="size-4" /> {pendente ? "Salvando…" : "Salvar"}
           </button>
         </div>
       )}

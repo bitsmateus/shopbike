@@ -36,6 +36,13 @@
       "when": 1796656506865,
       "tag": "0004_erros_do_sistema",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796658292455,
+      "tag": "0005_catalogo",
+      "breakpoints": true
     }
   ]
 }

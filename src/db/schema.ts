@@ -6,7 +6,8 @@
  * Convenções: nomes em português e snake_case; dinheiro em centavos (integer/bigint);
  * datas com fuso (timestamptz).
  */
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, check, type AnyPgColumn, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /** Parâmetros da loja (dados da loja, parcelas, faixas do antifraude…), chave → valor. */
 export const configuracao = pgTable("configuracao", {
@@ -184,3 +185,145 @@ export const erroSistema = pgTable(
   },
   (t) => [index("erro_sistema_ultima_vez").on(t.ultimaVez)],
 );
+
+/* ===================================================================== catálogo (Etapa 2, Passo 8) */
+
+export const marca = pgTable("marca", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nome: text("nome").notNull().unique(),
+  slug: text("slug").notNull().unique(),
+  ativo: boolean("ativo").notNull().default(true),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Categorias em árvore (pai → filhas). A ordem vale para o menu da loja. */
+export const categoria = pgTable(
+  "categoria",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nome: text("nome").notNull(),
+    slug: text("slug").notNull().unique(),
+    paiId: uuid("pai_id").references((): AnyPgColumn => categoria.id, { onDelete: "restrict" }),
+    ordem: integer("ordem").notNull().default(0),
+    ativo: boolean("ativo").notNull().default(true),
+    noMenu: boolean("no_menu").notNull().default(true),
+    descricao: text("descricao"),
+    seoTitulo: text("seo_titulo"),
+    seoDescricao: text("seo_descricao"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("categoria_pai").on(t.paiId)],
+);
+
+/**
+ * Produto (o "pai" das variações). Dinheiro em centavos.
+ * Preço e estoque passam a vir da Bruning na integração (Passo 11); até lá são editados no painel.
+ */
+export const produto = pgTable(
+  "produto",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    codigo: text("codigo").notNull().unique(),
+    codigoErp: text("codigo_erp").unique(),
+    nome: text("nome").notNull(),
+    slug: text("slug").notNull().unique(),
+    marcaId: uuid("marca_id").references(() => marca.id, { onDelete: "restrict" }),
+    /** rascunho | ativo | inativo */
+    status: text("status").notNull().default("rascunho"),
+    descricaoCurta: text("descricao_curta").notNull().default(""),
+    descricao: text("descricao").notNull().default(""),
+    /** ficha técnica: [{ nome, valor }] */
+    ficha: jsonb("ficha").$type<{ nome: string; valor: string }[]>().notNull().default([]),
+    garantia: text("garantia").notNull().default(""),
+    disponibilidade: text("disponibilidade").notNull().default("Pronta entrega"),
+    tabelaTamanhos: text("tabela_tamanhos"),
+    ean: text("ean"),
+    precoCentavos: integer("preco_centavos").notNull().default(0),
+    /** preço "de" (riscado), quando há promoção */
+    precoDeCentavos: integer("preco_de_centavos"),
+    /** limite de parcelas deste produto (null = regra geral) */
+    limiteParcelas: integer("limite_parcelas"),
+    pesoGramas: integer("peso_gramas"),
+    alturaCm: integer("altura_cm"),
+    larguraCm: integer("largura_cm"),
+    comprimentoCm: integer("comprimento_cm"),
+    manuseioDias: integer("manuseio_dias").notNull().default(1),
+    seoTitulo: text("seo_titulo").notNull().default(""),
+    seoDescricao: text("seo_descricao").notNull().default(""),
+    videoUrl: text("video_url"),
+    selos: jsonb("selos").$type<string[]>().notNull().default([]),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    /** laudo da seminova (null = produto novo) */
+    seminova: jsonb("seminova").$type<{ estado: string; laudo: string; ano: string; revisadoPor: string; garantia: string } | null>(),
+    /** qualidade do cadastro 0–100, recalculada a cada gravação (aba "Revisão do cadastro") */
+    notaCadastro: integer("nota_cadastro").notNull().default(0),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("produto_status").on(t.status),
+    index("produto_nota_cadastro").on(t.notaCadastro),
+    index("produto_marca").on(t.marcaId),
+    check("produto_preco_positivo", sql`${t.precoCentavos} >= 0 and coalesce(${t.precoDeCentavos}, 0) >= 0`),
+    check("produto_status_valido", sql`${t.status} in ('rascunho', 'ativo', 'inativo')`),
+    check("produto_parcelas_validas", sql`${t.limiteParcelas} is null or ${t.limiteParcelas} between 1 and 21`),
+  ],
+);
+
+/** Um produto pode estar em várias categorias; uma é a principal (trilha de navegação, URL canônica). */
+export const produtoCategoria = pgTable(
+  "produto_categoria",
+  {
+    produtoId: uuid("produto_id")
+      .notNull()
+      .references(() => produto.id, { onDelete: "cascade" }),
+    categoriaId: uuid("categoria_id")
+      .notNull()
+      .references(() => categoria.id, { onDelete: "restrict" }),
+    principal: boolean("principal").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.produtoId, t.categoriaId] }), index("produto_categoria_categoria").on(t.categoriaId)],
+);
+
+/** Variação vendável (tamanho × cor × aro). Estoque nunca negativo (CLAUDE.md). */
+export const variacao = pgTable(
+  "variacao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    produtoId: uuid("produto_id")
+      .notNull()
+      .references(() => produto.id, { onDelete: "cascade" }),
+    sku: text("sku").notNull().unique(),
+    ean: text("ean"),
+    tamanho: text("tamanho").notNull().default(""),
+    cor: text("cor").notNull().default(""),
+    corHex: text("cor_hex"),
+    aro: text("aro"),
+    estoque: integer("estoque").notNull().default(0),
+    reservado: integer("reservado").notNull().default(0),
+    ativo: boolean("ativo").notNull().default(true),
+    ordem: integer("ordem").notNull().default(0),
+  },
+  (t) => [
+    index("variacao_produto").on(t.produtoId),
+    check("variacao_estoque_nao_negativo", sql`${t.estoque} >= 0 and ${t.reservado} >= 0`),
+  ],
+);
+
+/** Endereços antigos de produto: mudou o slug, o antigo responde 301 para o novo (SEO). */
+export const slugAntigoProduto = pgTable("slug_antigo_produto", {
+  slug: text("slug").primaryKey(),
+  produtoId: uuid("produto_id")
+    .notNull()
+    .references(() => produto.id, { onDelete: "cascade" }),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Endereço antigo de categoria → categoria atual (a loja responde 301). */
+export const slugAntigoCategoria = pgTable("slug_antigo_categoria", {
+  slug: text("slug").primaryKey(),
+  categoriaId: uuid("categoria_id")
+    .notNull()
+    .references(() => categoria.id, { onDelete: "cascade" }),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+});

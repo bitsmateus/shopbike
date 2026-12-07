@@ -40,6 +40,8 @@
   --color-danger: #b3000f;
   --color-danger-50: #fde7e9;
   --color-focus: #2c6bc8;
+  /* Azul do título na prévia de resultado do Google (SEO) */
+  --color-google: #1a0dab;
 
   /* Canais de venda (gráficos e legendas) */
   --color-canal-site: #1a1917;

@@ -298,25 +298,34 @@ export function Chip({ tom = "neutro", children }: { tom?: Tom; children: React.
   return <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap", tons[tom])}>{children}</span>;
 }
 
-export function CampoPainel({ label, dica, className, ...rest }: { label: string; dica?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+export function CampoPainel({ label, dica, erro, className, ...rest }: { label: string; dica?: string; erro?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className={cn("block", className)}>
       <span className="mb-1.5 block text-sm font-medium text-ink-2">{label}</span>
-      <input {...rest} className="h-10 w-full rounded-xl bg-white px-3 text-sm campo transition read-only:bg-snow read-only:text-muted" />
-      {dica && <span className="mt-1 block text-xs text-muted">{dica}</span>}
+      <input {...rest} aria-invalid={erro ? true : undefined} className={cn("h-10 w-full rounded-xl bg-white px-3 text-sm campo transition read-only:bg-snow read-only:text-muted", erro && "ring-2 ring-danger")} />
+      {erro ? <span className="mt-1 block text-xs font-medium text-danger">{erro}</span> : dica && <span className="mt-1 block text-xs text-muted">{dica}</span>}
     </label>
   );
 }
 
-export function SelectPainel({ label, opcoes, className, ...rest }: { label: string; opcoes: string[] } & React.SelectHTMLAttributes<HTMLSelectElement>) {
+export type OpcaoSelect = string | { valor: string; rotulo: string };
+
+export function SelectPainel({ label, opcoes, erro, className, ...rest }: { label: string; opcoes: OpcaoSelect[]; erro?: string } & React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <label className={cn("block", className)}>
       <span className="mb-1.5 block text-sm font-medium text-ink-2">{label}</span>
-      <select {...rest} className="h-10 w-full rounded-xl bg-white px-3 text-sm campo">
-        {opcoes.map((o) => (
-          <option key={o}>{o}</option>
-        ))}
+      <select {...rest} aria-invalid={erro ? true : undefined} className={cn("h-10 w-full rounded-xl bg-white px-3 text-sm campo", erro && "ring-2 ring-danger")}>
+        {opcoes.map((o) =>
+          typeof o === "string" ? (
+            <option key={o}>{o}</option>
+          ) : (
+            <option key={o.valor} value={o.valor}>
+              {o.rotulo}
+            </option>
+          ),
+        )}
       </select>
+      {erro && <span className="mt-1 block text-xs font-medium text-danger">{erro}</span>}
     </label>
   );
 }

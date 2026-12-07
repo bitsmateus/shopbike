@@ -27,8 +27,8 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 | # | Passo | Status |
 |---|---|---|
-| 8 | Tabelas de produto, variação, categoria, marca, etiqueta; telas do Catálogo lendo e gravando no banco | |
-| 9 | Fotos: envio para o R2, variantes WebP/AVIF, ordem e texto alternativo | |
+| 8 | Tabelas de produto, variação, categoria, marca, etiqueta; telas do Catálogo lendo e gravando no banco | ✅ |
+| 9 | Fotos: envio para o R2, variantes WebP/AVIF, ordem e texto alternativo | 🔜 |
 | 10 | Preços, promoção em massa e regras de parcelamento no banco | |
 | 11 | API compatível com a Climba V1 para a Bruning + log de integração e reprocessamento | ⏳ documentação da API V1 e log real da Climba |
 | 12 | Importação da planilha de produtos da Climba (7.395 itens) | ⏳ exportação da Climba |
@@ -78,3 +78,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 - **Pix:** provedor que devolve o CPF de quem pagou (Passo 18).
 - **Correios:** contrato, cartão de postagem e credenciais da API (Passo 22).
 - **Climba:** exportação completa (produtos, clientes, pedidos, URLs) e prazo de aviso do contrato (Passos 12 e 28).
+- **Monitoramento (Passo 7, anotado em 07/12/2026, o Mateus ainda não tem):**
+  1. Onde guardar a cópia externa dos backups (Cloudflare R2, AWS S3 ou backup do provedor do servidor).
+  2. Número ou grupo de WhatsApp da NX para os alertas e qual API de envio da NX usar.
+  3. Monitor externo: UptimeRobot (serviço grátis) ou Uptime Kuma numa máquina da NX.

@@ -52,3 +52,14 @@ export function notaDoProduto(p: Parameters<typeof dadosDoProduto>[0]): number {
 export function cadastroFraco(p: Parameters<typeof dadosDoProduto>[0]): boolean {
   return notaDoProduto(p) < LIMITE_CADASTRO_FRACO;
 }
+
+/** Dados do cadastro a partir do produto no banco. Fotos ficam em 0 até o Passo 9 (envio de fotos). */
+export function dadosDoCadastro(p: { fotos: number; videoUrl: string | null; descricao: string; ficha: { nome: string; valor: string }[]; seoDescricao: string }): DadosCadastro {
+  return {
+    fotos: p.fotos,
+    video: Boolean(p.videoUrl),
+    descricaoCompleta: p.descricao.trim().length >= 150,
+    itensFicha: p.ficha.filter((l) => l.valor).length,
+    tamanhoDescricaoSeo: p.seoDescricao.trim().length,
+  };
+}

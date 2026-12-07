@@ -1,22 +1,89 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { produtos } from "@/mock/catalogo";
+import { entradaDoProduto, historicoDoProduto, obterProduto, opcoesCatalogo } from "@/modules/catalogo/repositorio";
+import type { ProdutoEntrada } from "@/modules/catalogo/regras";
 import { EditorProduto } from "./editor";
 
 type Props = { params: Promise<{ id: string }> };
 
-export function generateStaticParams() {
-  return [...produtos.map((p) => ({ id: p.id })), { id: "novo" }];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function carregar(id: string) {
+  if (id === "novo") return null;
+  if (!UUID.test(id)) notFound();
+  const p = await obterProduto(id);
+  if (!p) notFound();
+  return p;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  return { title: id === "novo" ? "Novo produto" : (produtos.find((p) => p.id === id)?.nome ?? "Produto") };
+  const p = await carregar(id);
+  return { title: p?.nome ?? "Novo produto" };
 }
+
+const VAZIO: ProdutoEntrada = {
+  nome: "",
+  slug: "",
+  codigo: "",
+  ean: "",
+  marcaId: null,
+  status: "rascunho",
+  descricaoCurta: "",
+  descricao: "",
+  ficha: [
+    { nome: "Quadro", valor: "" },
+    { nome: "Aro", valor: "" },
+  ],
+  garantia: "",
+  disponibilidade: "Pronta entrega",
+  tabelaTamanhos: null,
+  precoCentavos: 0,
+  precoDeCentavos: null,
+  limiteParcelas: null,
+  pesoGramas: null,
+  alturaCm: null,
+  larguraCm: null,
+  comprimentoCm: null,
+  manuseioDias: 1,
+  seoTitulo: "",
+  seoDescricao: "",
+  videoUrl: "",
+  selos: [],
+  tags: [],
+  seminova: null,
+  categorias: [],
+  variacoes: [],
+};
 
 export default async function ProdutoPage({ params }: Props) {
   const { id } = await params;
-  const p = id === "novo" ? null : produtos.find((x) => x.id === id);
-  if (id !== "novo" && !p) notFound();
-  return <EditorProduto p={p ?? null} />;
+  const [p, opcoes, historico] = await Promise.all([carregar(id), opcoesCatalogo(), id === "novo" ? [] : historicoDoProduto(id)]);
+
+  const nomeCat = (cid: string | null): string => {
+    const c = opcoes.categorias.find((x) => x.id === cid);
+    return c ? (c.paiId ? `${nomeCat(c.paiId)} › ${c.nome}` : c.nome) : "";
+  };
+
+  return (
+    <EditorProduto
+      key={p?.id ?? "novo"}
+      inicial={p ? entradaDoProduto(p) : VAZIO}
+      meta={
+        p
+          ? {
+              codigoErp: p.codigoErp,
+              reservado: Object.fromEntries(p.variacoes.map((v) => [v.id, v.reservado])),
+              statusSalvo: p.status,
+              slugSalvo: p.slug,
+            }
+          : null
+      }
+      categorias={opcoes.categorias
+        .map((c) => ({ id: c.id, nome: nomeCat(c.id), ativo: c.ativo }))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))}
+      marcas={opcoes.marcas.map((m) => ({ id: m.id, nome: m.nome }))}
+      historico={historico.map((h) => ({ quando: h.quando.toISOString(), quem: h.quem, descricao: h.descricao }))}
+    />
+  );
 }

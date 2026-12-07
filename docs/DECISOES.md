@@ -244,3 +244,16 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Achado no teste:** endereço com "%" malformado (ex.: `/p/%E0%A4%A`) derrubava produto, categoria e imagens com erro 500 sem passar pelo código da loja; o proxy agora responde 400.
 - **Logs do Docker com limite** (5 × 10 MB por serviço), para não encher o disco.
 - **Pendente para o servidor novo:** cópia diária dos backups para fora da máquina (**[A CONFIRMAR]** destino), monitor externo (Uptime Kuma noutra máquina ou serviço) e alerta no WhatsApp da NX (**[A CONFIRMAR]** número e API).
+
+## 07/12/2026 · Etapa 2, Passo 8: catálogo no banco
+
+- **Tabelas** (migração `0005`): `marca`, `categoria` (árvore com pai, ordem, ativa, no menu, SEO), `produto`, `produto_categoria` (várias categorias, uma principal), `variacao` (SKU único; estoque e reservado nunca negativos, garantido no banco), `slug_antigo_produto` e `slug_antigo_categoria`. Dinheiro em centavos; o texto digitado ("4.499,90") vira centavos sem passar por float (`centavosDeTexto`, com teste).
+- **SEO:** mudar o endereço de produto ou categoria guarda o antigo para o 301. Endereço que já foi de outro produto não pode ser reusado (não sequestra o redirecionamento). A loja responde o 301 quando passar a ler o banco (Passo 14); até lá ela ainda mostra o protótipo.
+- **Publicar exige** preço, categoria, uma variação ativa e descrição. Ativar em lote ativa só os prontos e conta os recusados.
+- **Produto ligado ao ERP** (`codigo_erp` preenchido) não aceita preço nem estoque pelo painel: vêm da Bruning (Passo 11). O painel avisa que a mudança foi ignorada.
+- **Variação com estoque ou reserva não pode ser removida**, só desativada (pedido antigo continua apontando para o SKU).
+- **Qualidade do cadastro** gravada em `produto.nota_cadastro` a cada gravação, para a aba "Revisão do cadastro" paginar no banco (a Climba tem 7.395 produtos). Hoje conta 0 fotos; o Passo 9 passa a contar.
+- **Auditoria:** criar, alterar (com o que mudou: preço, situação, endereço…), duplicar, ativar/pausar em lote, categorias e marcas. O editor mostra as últimas 30 alterações do produto.
+- **Catálogo de exemplo:** botão no catálogo vazio carrega os 18 produtos do protótipo para testar o painel. Recusado com `APP_AMBIENTE=producao` e quando já existe produto.
+- **Fora deste passo** (as telas não mostram mais dados falsos): perguntas frequentes, relacionados e desempenho do produto; imagem da categoria (Passo 9); edição das tabelas de tamanho (fixas no código por enquanto).
+- **Achados no teste:** a carga de exemplo falhava porque duas seminovas tinham o mesmo código ("SN"); "ativos sem estoque" e as contagens de produtos por categoria e por marca saíam erradas porque o Drizzle escreve `"id"` sem a tabela dentro de subconsulta e o Postgres ligava o nome à tabela de dentro. As duas coisas têm teste agora.
