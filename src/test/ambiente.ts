@@ -13,3 +13,5 @@ process.env.MEILISEARCH_PREFIXO = `teste_${randomBytes(3).toString("hex")}_`;
 for (const k of ["SMTP_HOST", "SMTP_USUARIO", "SMTP_SENHA", "ADMIN_EMAIL", "ADMIN_SENHA_INICIAL"]) delete process.env[k];
 // fotos dos testes numa pasta temporária própria (nunca na pasta de dados do dia a dia)
 process.env.MIDIA_DIR = (await import("node:path")).join((await import("node:os")).tmpdir(), `shopbike-midia-teste-${randomBytes(4).toString("hex")}`);
+// documentos do antifraude dos testes numa pasta temporária própria
+process.env.DOCUMENTOS_DIR = (await import("node:path")).join((await import("node:os")).tmpdir(), `shopbike-documentos-teste-${randomBytes(4).toString("hex")}`);

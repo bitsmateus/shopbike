@@ -5,17 +5,21 @@
  * módulo de pedidos (pedidos/repositorio.ts), que chama estas funções dentro da própria transação.
  */
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, ne, or, sql, type SQL } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { banco, schema } from "@/db";
 import type { EnderecoPedido } from "@/db/schema";
 import { registrar } from "@/modules/auditoria";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
+import { cifrar, decifrar, sha256 } from "@/modules/auth/cripto";
 import { STATUS_VENDIDOS, type StatusPedido } from "@/modules/pedidos";
+import { dataParaApagar, FOTOS_DOCUMENTO, HORAS_LINK_DOCUMENTO, percentual, podeEnviarDocumento, regrasMaisFrequentes, ROTULO_CHARGEBACK, ROTULO_SITUACAO, type AcaoRisco, type ChargebackTipo, type FotoDocumento, type SituacaoChargeback, type StatusDocumento } from "./decisao";
 import { DIAS_CLIENTE_RECORRENTE, detectarSinais } from "./detectar";
+import { apagarFotos, gravarFoto, prepararFoto } from "./documentos";
 import { calcularNota, CONFIG_RISCO_PADRAO, configValida, REGRAS_PADRAO, type ConfigRisco, type Faixa, type Motivo, type RegraRisco, type Sinal } from "./nota";
 import { chaveEndereco, dadosDoPedido, normalizarDado, ROTULO_DADO, rotuloDado, TIPOS_DADO, type Dado, type TipoDado } from "./vinculos";
 
-const { configuracao, regraRisco, bloqueio, vinculo, analiseRisco, pedido, cliente } = schema;
+const { configuracao, regraRisco, bloqueio, vinculo, analiseRisco, pedido, cliente, pedidoHistorico, documentoRisco, chargeback, decisaoRisco } = schema;
 
 function db() {
   const b = banco();
@@ -316,6 +320,11 @@ export async function listarFila() {
       totalCentavos: pedido.totalCentavos,
       formaPagamento: pedido.formaPagamento,
       criadoEm: pedido.criadoEm,
+      pagoEm: pedido.pagoEm,
+      liberadoAte: pedido.riscoLiberadoAte,
+      // colunas qualificadas à mão: dentro do sql``, o Drizzle escreve só "id"
+      documento: sql<StatusDocumento | null>`(select d.status from documento_risco d where d.pedido_id = "pedido"."id" order by d.solicitado_em desc limit 1)`,
+      ultimaDecisao: sql<AcaoRisco | null>`(select x.acao from decisao_risco x where x.pedido_id = "pedido"."id" order by x.criado_em desc limit 1)`,
     })
     .from(pedido)
     .where(cond)
@@ -393,3 +402,285 @@ export async function riscoDoPedido(pedidoId: string) {
     });
   return { nota: p.nota, faixa: p.faixa as Faixa | null, analises, dados };
 }
+
+/* ================================================================ dados do pedido e bloqueio em lote (Passo 21) */
+
+/** Os dados normalizados que um pedido gravou (CPF, e-mail, telefone, endereços, aparelho). */
+export async function dadosGravados(ex: Executor, pedidoId: string): Promise<Dado[]> {
+  const linhas = await ex.select({ tipo: vinculo.tipo, valor: vinculo.valor }).from(vinculo).where(eq(vinculo.pedidoId, pedidoId));
+  return linhas.map((l) => ({ tipo: l.tipo as TipoDado, valor: l.valor }));
+}
+
+/** Põe todos os dados do pedido na lista (os que já estão ficam como estão). Cada inclusão é auditada. */
+export async function bloquearDadosDoPedido(pedidoId: string, motivo: string, origem: "pedido" | "chargeback", u: Quem, ctx: Contexto) {
+  const dados = await dadosGravados(db(), pedidoId);
+  let incluidos = 0;
+  for (const d of dados) {
+    // a chave gravada do endereço é "cep|número|complemento"; a inclusão lê o formato do painel ("cep, número, complemento")
+    const valor = d.tipo === "endereco" ? d.valor.split("|").join(",") : d.valor;
+    const r = await adicionarBloqueio({ tipo: d.tipo, valor, motivo, pedidoId, origem }, u, ctx);
+    if (r.ok) incluidos++;
+  }
+  return { dados, incluidos };
+}
+
+/* ================================================================ documento com selfie (Passo 21) */
+
+export const linkDocumento = (token: string) => `${(process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "")}/documento/${token}`;
+
+/** Novo pedido de documento (substitui o anterior em aberto, cujas fotos somem na próxima limpeza). */
+export async function criarPedidoDocumento(ex: Executor, pedidoId: string, quem: string) {
+  const agora = new Date();
+  await ex
+    .update(documentoRisco)
+    .set({ status: "cancelado", apagarEm: agora })
+    .where(and(eq(documentoRisco.pedidoId, pedidoId), inArray(documentoRisco.status, ["pendente", "enviado"])));
+  const token = randomBytes(24).toString("base64url");
+  const expiraEm = new Date(agora.getTime() + HORAS_LINK_DOCUMENTO * 3_600_000);
+  await ex.insert(documentoRisco).values({ pedidoId, tokenHash: sha256(token), tokenCifrado: cifrar(token), solicitadoPor: quem, expiraEm });
+  return { token, link: linkDocumento(token), expiraEm };
+}
+
+/** Decisão tomada: o pedido de documento em aberto fecha e as fotos entram no prazo de retenção. */
+export async function encerrarDocumentos(ex: Executor, pedidoId: string, aprovado: boolean) {
+  const agora = new Date();
+  await ex
+    .update(documentoRisco)
+    .set({ status: sql`case when ${documentoRisco.status} = 'enviado' then ${aprovado ? "aprovado" : "recusado"} else 'cancelado' end`, apagarEm: dataParaApagar(agora, true) })
+    .where(and(eq(documentoRisco.pedidoId, pedidoId), inArray(documentoRisco.status, ["pendente", "enviado"])));
+}
+
+/** Para a tela do cliente: o pedido de documento pelo token (nada de dado pessoal além do primeiro nome). */
+export async function documentoPorToken(token: string) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+  const [d] = await db()
+    .select({ id: documentoRisco.id, status: documentoRisco.status, recebidos: documentoRisco.recebidos, expiraEm: documentoRisco.expiraEm, numero: pedido.numero, nome: sql<string>`${pedido.contato}->>'nome'` })
+    .from(documentoRisco)
+    .innerJoin(pedido, eq(pedido.id, documentoRisco.pedidoId))
+    .where(eq(documentoRisco.tokenHash, sha256(token)))
+    .limit(1);
+  if (!d) return null;
+  return { ...d, primeiroNome: d.nome.split(/\s+/)[0] ?? "", ativo: podeEnviarDocumento(d, new Date()) };
+}
+
+/** Link do documento em aberto do pedido (para a tela do pedido do cliente). */
+export async function documentoAbertoDoPedido(pedidoId: string) {
+  const [d] = await db()
+    .select({ tokenCifrado: documentoRisco.tokenCifrado, status: documentoRisco.status, expiraEm: documentoRisco.expiraEm })
+    .from(documentoRisco)
+    .where(and(eq(documentoRisco.pedidoId, pedidoId), inArray(documentoRisco.status, ["pendente", "enviado"])))
+    .orderBy(desc(documentoRisco.solicitadoEm))
+    .limit(1);
+  if (!d || d.expiraEm <= new Date()) return null;
+  return { enviado: d.status === "enviado", caminho: `/documento/${decifrar(d.tokenCifrado)}` };
+}
+
+/** O cliente mandou uma foto: confere, refaz sem metadados, cifra e grava. Com as duas, fica "enviado". */
+export async function receberFoto(token: string, foto: FotoDocumento, dados: Buffer): Promise<{ ok: true; completo: boolean } | { ok: false; erro: string }> {
+  const d = await documentoPorToken(token);
+  if (!d) return { ok: false, erro: "Link inválido." };
+  if (!d.ativo.ok) return { ok: false, erro: d.ativo.motivo };
+  const p = await prepararFoto(dados);
+  if (!p.ok) return p;
+  await gravarFoto(d.id, foto, p.jpeg);
+  return db().transaction(async (tx) => {
+    const [atual] = await tx.select().from(documentoRisco).where(eq(documentoRisco.id, d.id)).for("update");
+    const recebidos = [...new Set([...atual.recebidos, foto])].filter((f) => FOTOS_DOCUMENTO.includes(f as FotoDocumento));
+    const completo = FOTOS_DOCUMENTO.every((f) => recebidos.includes(f));
+    const agora = new Date();
+    const virouEnviado = completo && atual.status === "pendente";
+    await tx
+      .update(documentoRisco)
+      .set({ recebidos, ...(virouEnviado ? { status: "enviado", enviadoEm: agora, apagarEm: dataParaApagar(agora, false) } : {}) })
+      .where(eq(documentoRisco.id, d.id));
+    if (virouEnviado) {
+      const [p] = await tx.select({ status: pedido.status }).from(pedido).where(eq(pedido.id, atual.pedidoId));
+      await tx.insert(pedidoHistorico).values({ pedidoId: atual.pedidoId, de: p.status, para: p.status, motivo: "Cliente enviou a foto do documento e a selfie", quem: "cliente" });
+    }
+    return { ok: true as const, completo };
+  });
+}
+
+/** Pedidos de documento de um pedido, para o painel (o link volta a aparecer enquanto vale). */
+export async function documentosDoPedido(pedidoId: string) {
+  const linhas = await db().select().from(documentoRisco).where(eq(documentoRisco.pedidoId, pedidoId)).orderBy(desc(documentoRisco.solicitadoEm)).limit(10);
+  const agora = new Date();
+  return linhas.map((d) => ({
+    id: d.id,
+    status: d.status as StatusDocumento,
+    recebidos: d.recebidos as FotoDocumento[],
+    solicitadoPor: d.solicitadoPor,
+    solicitadoEm: d.solicitadoEm,
+    expiraEm: d.expiraEm,
+    vencido: d.expiraEm <= agora && d.status === "pendente",
+    enviadoEm: d.enviadoEm,
+    apagarEm: d.apagarEm,
+    apagado: d.apagadoEm !== null,
+    link: (d.status === "pendente" || d.status === "enviado") && d.expiraEm > agora ? linkDocumento(decifrar(d.tokenCifrado)) : null,
+  }));
+}
+export type DocumentoDoPedido = Awaited<ReturnType<typeof documentosDoPedido>>[number];
+
+/** Para abrir a foto no painel: de que pedido é e se ainda existe. */
+export async function documentoParaVer(id: string) {
+  const [d] = await db()
+    .select({ id: documentoRisco.id, recebidos: documentoRisco.recebidos, apagadoEm: documentoRisco.apagadoEm, numero: pedido.numero, pedidoId: pedido.id })
+    .from(documentoRisco)
+    .innerJoin(pedido, eq(pedido.id, documentoRisco.pedidoId))
+    .where(eq(documentoRisco.id, id))
+    .limit(1);
+  return d ?? null;
+}
+
+/** Apaga as fotos que passaram do prazo de retenção (roda de hora em hora). Fica só o registro. */
+export async function apagarDocumentosVencidos(agora = new Date()) {
+  const vencidos = await db()
+    .select({ id: documentoRisco.id })
+    .from(documentoRisco)
+    .where(and(lt(documentoRisco.apagarEm, agora), isNull(documentoRisco.apagadoEm)))
+    .limit(200);
+  for (const v of vencidos) {
+    await apagarFotos(v.id);
+    await db().update(documentoRisco).set({ apagadoEm: agora }).where(eq(documentoRisco.id, v.id));
+  }
+  if (vencidos.length) console.log(JSON.stringify({ nivel: "info", evento: "antifraude.documentos_apagados", quantidade: vencidos.length }));
+  return vencidos.length;
+}
+
+/* ================================================================ chargebacks (Passo 21) */
+
+export type EntradaChargeback = { numero: number; tipo: ChargebackTipo; valorCentavos: number; motivo: string; recebidoEm: Date; situacao: SituacaoChargeback | null; bloquear: boolean };
+
+/** Registra chargeback ou fraude confirmada (auditado). Com "bloquear", os dados do pedido vão para a lista. */
+export async function registrarChargeback(e: EntradaChargeback, u: Quem, ctx: Contexto): Promise<{ ok: true; dados: Dado[]; incluidos: number } | { ok: false; erro: string }> {
+  const [p] = await db().select({ id: pedido.id, total: pedido.totalCentavos }).from(pedido).where(eq(pedido.numero, e.numero)).limit(1);
+  if (!p) return { ok: false, erro: `Pedido #${e.numero} não encontrado.` };
+  if (!Number.isInteger(e.valorCentavos) || e.valorCentavos <= 0) return { ok: false, erro: "Informe o valor." };
+  if (e.valorCentavos > p.total) return { ok: false, erro: "O valor passa do total do pedido." };
+  const motivo = e.motivo.trim().slice(0, 300);
+  if (motivo.length < 3) return { ok: false, erro: "Escreva o motivo." };
+  if (e.recebidoEm.getTime() > Date.now() + 86_400_000) return { ok: false, erro: "A data não pode estar no futuro." };
+  const [novo] = await db()
+    .insert(chargeback)
+    .values({ pedidoId: p.id, tipo: e.tipo, valorCentavos: e.valorCentavos, motivo, recebidoEm: e.recebidoEm, situacao: e.tipo === "chargeback" ? (e.situacao ?? "em_disputa") : null, bloqueouDados: e.bloquear, usuarioId: u.id, usuarioNome: u.nome })
+    .returning({ id: chargeback.id });
+  await registrar({
+    categoria: "acao",
+    acao: "antifraude.chargeback",
+    descricao: `Registrou ${ROTULO_CHARGEBACK[e.tipo].toLowerCase()} no pedido #${e.numero} (${(e.valorCentavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}): ${motivo}`,
+    usuario: u,
+    alvo: `pedido:${p.id}`,
+    detalhe: { chargeback: novo.id, bloquear: e.bloquear },
+    ip: ctx.ip,
+  });
+  if (!e.bloquear) return { ok: true, dados: [], incluidos: 0 };
+  const b = await bloquearDadosDoPedido(p.id, `${ROTULO_CHARGEBACK[e.tipo]} do pedido #${e.numero}`, "chargeback", u, ctx);
+  return { ok: true, ...b };
+}
+
+export async function listarChargebacks() {
+  return db()
+    .select({
+      id: chargeback.id,
+      pedidoId: chargeback.pedidoId,
+      numero: pedido.numero,
+      nome: sql<string>`${pedido.contato}->>'nome'`,
+      tipo: chargeback.tipo,
+      valorCentavos: chargeback.valorCentavos,
+      motivo: chargeback.motivo,
+      recebidoEm: chargeback.recebidoEm,
+      situacao: chargeback.situacao,
+      bloqueouDados: chargeback.bloqueouDados,
+      quem: chargeback.usuarioNome,
+    })
+    .from(chargeback)
+    .innerJoin(pedido, eq(pedido.id, chargeback.pedidoId))
+    .orderBy(desc(chargeback.recebidoEm))
+    .limit(300);
+}
+export type ChargebackLista = Awaited<ReturnType<typeof listarChargebacks>>[number];
+
+export async function mudarSituacaoChargeback(id: string, situacao: SituacaoChargeback, u: Quem, ctx: Contexto): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const [c] = await db().update(chargeback).set({ situacao }).where(and(eq(chargeback.id, id), eq(chargeback.tipo, "chargeback"))).returning({ pedidoId: chargeback.pedidoId });
+  if (!c) return { ok: false, erro: "Chargeback não encontrado." };
+  await registrar({ categoria: "acao", acao: "antifraude.chargeback_situacao", descricao: `Mudou a situação de um chargeback para "${ROTULO_SITUACAO[situacao]}"`, usuario: u, alvo: `pedido:${c.pedidoId}`, ip: ctx.ip });
+  return { ok: true };
+}
+
+/* ================================================================ relatório (Passo 21) */
+
+/** Indicadores do antifraude num período: aprovação, revisão, tempo, o que foi barrado e o que escapou. */
+export async function relatorioAntifraude(dias = 30) {
+  const desde = new Date(Date.now() - dias * 86_400_000);
+  const d = desde.toISOString();
+  const [ped] = await db()
+    .select({
+      analisados: sql<number>`(count(*) filter (where ${pedido.notaRisco} is not null))::int`,
+      vendidos: sql<number>`(count(*) filter (where ${pedido.status} in ('pago', 'em_separacao', 'faturado', 'autorizado', 'enviado', 'entregue')))::int`,
+      barrados: sql<number>`(count(*) filter (where ${pedido.status} = 'bloqueado'))::int`,
+      valorBarrado: sql<number>`coalesce(sum(${pedido.totalCentavos}) filter (where ${pedido.status} = 'bloqueado'), 0)::bigint`,
+      estornosPendentes: sql<number>`(count(*) filter (where ${pedido.estorno} = 'pendente'))::int`,
+    })
+    .from(pedido)
+    .where(gte(pedido.criadoEm, desde));
+  const decisoes = await db()
+    .select({ acao: decisaoRisco.acao, n: sql<number>`count(*)::int`, espera: sql<number | null>`avg(${decisaoRisco.esperaMin})::int`, valor: sql<number>`coalesce(sum(${pedido.totalCentavos}), 0)::bigint` })
+    .from(decisaoRisco)
+    .innerJoin(pedido, eq(pedido.id, decisaoRisco.pedidoId))
+    .where(gte(decisaoRisco.criadoEm, desde))
+    .groupBy(decisaoRisco.acao);
+  const porAcao = (a: string) => decisoes.find((x) => x.acao === a);
+  const finais = decisoes.filter((x) => x.acao !== "pedir_documento");
+  const nFinais = finais.reduce((s, x) => s + x.n, 0);
+  const esperaMedia = nFinais ? Math.round(finais.reduce((s, x) => s + (x.espera ?? 0) * x.n, 0) / nFinais) : null;
+  const recusados = (porAcao("recusar")?.n ?? 0) + (porAcao("recusar_bloquear")?.n ?? 0);
+  const valorRecusado = Number(porAcao("recusar")?.valor ?? 0) + Number(porAcao("recusar_bloquear")?.valor ?? 0);
+  const cbs = await db()
+    .select({ tipo: chargeback.tipo, n: sql<number>`count(*)::int`, valor: sql<number>`coalesce(sum(${chargeback.valorCentavos}), 0)::bigint` })
+    .from(chargeback)
+    .where(gte(chargeback.recebidoEm, desde))
+    .groupBy(chargeback.tipo);
+  const cb = (t: string) => cbs.find((x) => x.tipo === t);
+
+  // regras por trás do que foi barrado/recusado e do que escapou (chargeback ou fraude): a última análise de cada pedido
+  const ultimaAnalise = async (cond: SQL) =>
+    (
+      await db()
+        .selectDistinctOn([analiseRisco.pedidoId], { motivos: analiseRisco.motivos })
+        .from(analiseRisco)
+        .where(cond)
+        .orderBy(analiseRisco.pedidoId, desc(analiseRisco.criadoEm))
+    ).map((l) => l.motivos);
+  const barradosIds = sql`select ${pedido.id} from ${pedido} where ${pedido.status} = 'bloqueado' and ${pedido.criadoEm} >= ${d}::timestamptz union select ${decisaoRisco.pedidoId} from ${decisaoRisco} where ${decisaoRisco.acao} in ('recusar', 'recusar_bloquear') and ${decisaoRisco.criadoEm} >= ${d}::timestamptz`;
+  const escaparamIds = sql`select ${chargeback.pedidoId} from ${chargeback} where ${chargeback.recebidoEm} >= ${d}::timestamptz`;
+  const [regrasBarrados, regrasEscaparam] = await Promise.all([ultimaAnalise(sql`${analiseRisco.pedidoId} in (${barradosIds})`), ultimaAnalise(sql`${analiseRisco.pedidoId} in (${escaparamIds})`)]);
+
+  const recentes = await db()
+    .select({ id: decisaoRisco.id, acao: decisaoRisco.acao, motivo: decisaoRisco.motivo, nota: decisaoRisco.nota, esperaMin: decisaoRisco.esperaMin, quem: decisaoRisco.usuarioNome, criadoEm: decisaoRisco.criadoEm, numero: pedido.numero })
+    .from(decisaoRisco)
+    .innerJoin(pedido, eq(pedido.id, decisaoRisco.pedidoId))
+    .orderBy(desc(decisaoRisco.criadoEm))
+    .limit(15);
+
+  return {
+    dias,
+    analisados: ped.analisados,
+    vendidos: ped.vendidos,
+    taxaAprovacao: percentual(ped.vendidos, ped.analisados),
+    revisoes: nFinais,
+    aprovadosNaRevisao: porAcao("aprovar")?.n ?? 0,
+    documentosPedidos: porAcao("pedir_documento")?.n ?? 0,
+    esperaMediaMin: esperaMedia,
+    barrados: ped.barrados,
+    recusados,
+    valorEvitado: Number(ped.valorBarrado) + valorRecusado,
+    estornosPendentes: ped.estornosPendentes,
+    chargebacks: cb("chargeback")?.n ?? 0,
+    valorChargebacks: Number(cb("chargeback")?.valor ?? 0),
+    fraudesConfirmadas: cb("fraude")?.n ?? 0,
+    regrasBarrados: regrasMaisFrequentes(regrasBarrados),
+    regrasEscaparam: regrasMaisFrequentes(regrasEscaparam),
+    recentes: recentes.map((r) => ({ ...r, acao: r.acao as AcaoRisco })),
+  };
+}
+export type RelatorioAntifraude = Awaited<ReturnType<typeof relatorioAntifraude>>;

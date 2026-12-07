@@ -3,7 +3,7 @@
  * A chave vem de TOTP_CHAVE (32 bytes em base64). Quem tiver só uma cópia do banco
  * não consegue gerar os códigos.
  */
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
 
 function chave() {
   const bruta = process.env.TOTP_CHAVE ?? "";
@@ -37,3 +37,24 @@ export function decifrar(guardado: string) {
 }
 
 export const sha256 = (t: string) => createHash("sha256").update(t).digest("hex");
+
+/*
+ * Arquivos sensíveis (documentos do antifraude): AES-256-GCM com uma chave derivada da mesma
+ * TOTP_CHAVE (HKDF, rótulo próprio), para não exigir mais um segredo. Formato: versão (1 byte),
+ * IV (12), tag (16) e os dados.
+ */
+const chaveArquivos = () => Buffer.from(hkdfSync("sha256", chave(), Buffer.alloc(0), "shopbike/documentos/v1", 32));
+
+export function cifrarBytes(dados: Buffer) {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", chaveArquivos(), iv);
+  const corpo = Buffer.concat([c.update(dados), c.final()]);
+  return Buffer.concat([Buffer.from([1]), iv, c.getAuthTag(), corpo]);
+}
+
+export function decifrarBytes(guardado: Buffer) {
+  if (guardado[0] !== 1) throw new Error("formato de arquivo cifrado desconhecido");
+  const d = createDecipheriv("aes-256-gcm", chaveArquivos(), guardado.subarray(1, 13));
+  d.setAuthTag(guardado.subarray(13, 29));
+  return Buffer.concat([d.update(guardado.subarray(29)), d.final()]);
+}

@@ -7,6 +7,7 @@ import type { StatusPedido as RotuloStatus } from "@/mock/operacao";
 import { cn, reais } from "@/lib/format";
 import type { Faixa } from "@/modules/antifraude";
 import { podeCancelar, ROTULO_FORMA, ROTULO_STATUS, STATUS_PEDIDO, type StatusPedido } from "@/modules/pedidos";
+import * as acoesAntifraude from "@/modules/antifraude/acoes-painel";
 import * as acoes from "@/modules/pedidos/acoes-painel";
 import type { PedidoDetalhe, PedidoLista } from "@/modules/pedidos/repositorio";
 import { Icon } from "@/ui/icons";
@@ -18,7 +19,7 @@ const chip = (s: StatusPedido) => <StatusChip status={ROTULO_STATUS[s] as Rotulo
 const documento = (d: string) => (d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5"));
 const fone = (d: string) => d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 
-export function ListaPedidos({ lista, status, q, abrir, podeAlterar }: { lista: PedidoLista[]; status: StatusPedido | "todos"; q: string; abrir?: string; podeAlterar: boolean }) {
+export function ListaPedidos({ lista, status, q, abrir, podeAlterar, podeEstornar }: { lista: PedidoLista[]; status: StatusPedido | "todos"; q: string; abrir?: string; podeAlterar: boolean; podeEstornar: boolean }) {
   const router = useRouter();
   const [busca, setBusca] = useState(q);
   const [aberto, setAberto] = useState<string | null>(abrir ?? null);
@@ -97,12 +98,12 @@ export function ListaPedidos({ lista, status, q, abrir, podeAlterar }: { lista: 
           </div>
         )}
       </Card>
-      {aberto && <DetalhePedido id={aberto} fechar={() => setAberto(null)} podeAlterar={podeAlterar} />}
+      {aberto && <DetalhePedido id={aberto} fechar={() => setAberto(null)} podeAlterar={podeAlterar} podeEstornar={podeEstornar} />}
     </>
   );
 }
 
-function DetalhePedido({ id, fechar, podeAlterar }: { id: string; fechar: () => void; podeAlterar: boolean }) {
+function DetalhePedido({ id, fechar, podeAlterar, podeEstornar }: { id: string; fechar: () => void; podeAlterar: boolean; podeEstornar: boolean }) {
   const router = useRouter();
   const { avisar, aviso } = useAviso();
   const [p, setP] = useState<PedidoDetalhe | null | undefined>(undefined);
@@ -125,6 +126,16 @@ function DetalhePedido({ id, fechar, podeAlterar }: { id: string; fechar: () => 
       if (!r.ok) return setErro(r.erro);
       avisar("Pedido cancelado; o estoque voltou");
       setCancelando(false);
+      setP(await acoes.verPedido(id));
+      router.refresh();
+    });
+
+  const estornar = () =>
+    comecar(async () => {
+      if (!window.confirm("Confirma que o valor já foi devolvido ao cliente (na Rede ou no banco)?")) return;
+      const r = await acoesAntifraude.marcarEstorno(id);
+      if (!r.ok) return avisar(r.erro);
+      avisar("Estorno marcado como feito. Registrado na auditoria.");
       setP(await acoes.verPedido(id));
       router.refresh();
     });
@@ -227,6 +238,25 @@ function DetalhePedido({ id, fechar, podeAlterar }: { id: string; fechar: () => 
               {p.cobranca ? endereco(p.cobranca) : <p className="text-sm text-muted">—</p>}
             </div>
           </section>
+          {p.estorno && (
+            <section className={`tile p-4 ${p.estorno === "pendente" ? "bg-warn-50" : ""}`}>
+              <h3 className="text-sm font-bold">Estorno</h3>
+              {p.estorno === "pendente" ? (
+                <>
+                  <p className="mt-1 text-sm">
+                    Recusado depois de pago: devolver <strong>{reais(p.totalCentavos)}</strong> ao cliente. Por enquanto, faça o estorno na Rede (cartão) ou no banco (Pix) e marque aqui.
+                  </p>
+                  {podeEstornar && (
+                    <Botao tamanho="card" className="mt-3" onClick={estornar} disabled={pendente}>
+                      Marcar estorno como feito
+                    </Botao>
+                  )}
+                </>
+              ) : (
+                <p className="mt-1 text-sm text-muted">Feito{p.estornoEm ? ` em ${dataHora(p.estornoEm)}` : ""}.</p>
+              )}
+            </section>
+          )}
           {p.risco && (
             <section className="tile p-4">
               <div className="mb-2 flex items-center gap-2">

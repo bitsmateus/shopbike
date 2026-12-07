@@ -19,11 +19,16 @@ export async function register() {
   if (process.env.MEILISEARCH_URL) void import("./modules/busca/repositorio").then((m) => m.garantirIndice());
   // pedidos sem pagamento no prazo devolvem o estoque (Passo 16); vai para o worker (pg-boss) quando ele existir
   const { expirarPedidos, limparCarrinhosVelhos } = await import("./modules/pedidos/repositorio");
+  // fotos de documento do antifraude que passaram do prazo de retenção (Passo 21)
+  const { apagarDocumentosVencidos } = await import("./modules/antifraude/repositorio");
   let voltas = 0;
   const rotina = async () => {
     try {
       await expirarPedidos();
-      if (voltas++ % 60 === 0) await limparCarrinhosVelhos();
+      if (voltas++ % 60 === 0) {
+        await limparCarrinhosVelhos();
+        await apagarDocumentosVencidos();
+      }
     } catch (e) {
       console.log(JSON.stringify({ nivel: "erro", evento: "pedido.rotina_falhou", motivo: e instanceof Error ? e.message : String(e) }));
     }

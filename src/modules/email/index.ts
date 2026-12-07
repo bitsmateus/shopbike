@@ -46,12 +46,12 @@ export async function testarSmtp() {
 }
 
 /** Molde visual dos e-mails do painel: branco, preto e o vermelho da marca só no botão. */
-export function moldeEmail({ titulo, paragrafos, botao, rodape }: { titulo: string; paragrafos: string[]; botao?: { texto: string; url: string }; rodape?: string }) {
+export function moldeEmail({ titulo, paragrafos, botao, rodape, painel = true }: { titulo: string; paragrafos: string[]; botao?: { texto: string; url: string }; rodape?: string; painel?: boolean }) {
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#f7f6f5;font-family:Arial,Helvetica,sans-serif;color:#1a1917">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:16px;padding:32px" cellspacing="0" cellpadding="0"><tr><td>
-<p style="margin:0 0 24px;font-weight:bold;font-size:18px">Shop<span style="color:#e30618">Bike</span> <span style="color:#8b8983;font-weight:normal;font-size:13px">· Painel</span></p>
+<p style="margin:0 0 24px;font-weight:bold;font-size:18px">Shop<span style="color:#e30618">Bike</span>${painel ? ' <span style="color:#8b8983;font-weight:normal;font-size:13px">· Painel</span>' : ""}</p>
 <h1 style="margin:0 0 16px;font-size:22px">${esc(titulo)}</h1>
 ${paragrafos.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#2b2a27">${esc(p)}</p>`).join("")}
 ${botao ? `<p style="margin:24px 0"><a href="${esc(botao.url)}" style="background:#e30618;color:#ffffff;text-decoration:none;padding:13px 22px;border-radius:999px;font-weight:bold;display:inline-block">${esc(botao.texto)}</a></p><p style="margin:0 0 14px;font-size:12px;color:#8b8983;word-break:break-all">Se o botão não abrir, copie este endereço: ${esc(botao.url)}</p>` : ""}

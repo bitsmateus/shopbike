@@ -15,7 +15,8 @@ import type { ContatoPedido, EnderecoPedido } from "@/db/schema";
 import { registrar } from "@/modules/auditoria";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import type { Faixa } from "@/modules/antifraude";
-import { analisar, carregarRegras, entradaDoPedido, gravarAnalise, registrarVinculos } from "@/modules/antifraude/repositorio";
+import { acoesPermitidas, conferirMotivo, liberadoNoPagamento, minutosDeEspera, ROTULO_ACAO_FEITA, type AcaoRisco } from "@/modules/antifraude/decisao";
+import { analisar, bloquearDadosDoPedido, carregarRegras, criarPedidoDocumento, documentoAbertoDoPedido, encerrarDocumentos, entradaDoPedido, gravarAnalise, pedidosComDado, registrarVinculos } from "@/modules/antifraude/repositorio";
 import { variacoesParaPedido, type VariacaoParaPedido } from "@/modules/loja/repositorio";
 import { obterConfig } from "@/modules/precos/repositorio";
 import { parcelasPermitidas, valorParcela } from "@/modules/precos/parcelamento";
@@ -46,7 +47,7 @@ import {
   type Totais,
 } from "./regras";
 
-const { carrinho, carrinhoItem, pedido, pedidoItem, pedidoHistorico, cliente, variacao, cupom, analiseRisco } = schema;
+const { carrinho, carrinhoItem, pedido, pedidoItem, pedidoHistorico, cliente, variacao, cupom, analiseRisco, decisaoRisco } = schema;
 
 function db() {
   const b = banco();
@@ -532,14 +533,17 @@ export async function cancelarPedido(id: string, motivo: string, autor: Autor): 
  */
 export async function confirmarPagamento(id: string, motivo: string, autor: Autor): Promise<{ ok: true; status: StatusPedido } | { ok: false; erro: string }> {
   return db().transaction(async (tx) => {
-    const [p] = await tx.select({ id: pedido.id, status: pedido.status }).from(pedido).where(eq(pedido.id, id)).for("update");
+    const [p] = await tx.select({ id: pedido.id, status: pedido.status, liberadoAte: pedido.riscoLiberadoAte }).from(pedido).where(eq(pedido.id, id)).for("update");
     if (!p) return { ok: false, erro: "Pedido não encontrado." };
     const de = p.status as StatusPedido;
     if (de !== "aguardando_pagamento") return { ok: false, erro: `Pedido ${ROTULO_STATUS[de].toLowerCase()} não aguarda pagamento.` };
     const entrada = await entradaDoPedido(tx, p.id);
     const risco = await analisar(tx, entrada!);
     await gravarAnalise(tx, p.id, "pagamento", risco, risco.ms);
-    if (risco.faixa !== "aprova") {
+    // aprovado na fila antes de pagar: passa direto, a não ser que a nota tenha subido
+    const liberado = liberadoNoPagamento(risco.nota, p.liberadoAte);
+    if (liberado && risco.faixa !== "aprova") motivo = `${motivo}. Já aprovado no antifraude antes do pagamento (nota ${risco.nota})`;
+    if (risco.faixa !== "aprova" && !liberado) {
       await tx.update(pedido).set({ status: "em_analise", pagoEm: new Date(), expiraEm: null, atualizadoEm: new Date() }).where(eq(pedido.id, p.id));
       await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de, para: "em_analise", motivo: `${motivo}. Retido para análise do antifraude (nota ${risco.nota})`, quem: nomeAutor(autor), usuarioId: autor.tipo === "usuario" ? autor.u.id : null });
       return { ok: true, status: "em_analise" };
@@ -584,6 +588,104 @@ export async function reavaliarPedidos(ids: string[], quem: string): Promise<{ r
     if (b) barrados++;
   }
   return { reavaliados: ids.length, barrados };
+}
+
+export type ResultadoDecisao =
+  | { ok: true; numero: number; status: StatusPedido; documento?: { link: string; expiraEm: Date; email: string; nome: string }; efeito?: { incluidos: number; reavaliados: number; barrados: number } }
+  | { ok: false; erro: string };
+
+/**
+ * Decisão humana na fila do antifraude (Passo 21). Tudo numa transação, com a decisão gravada
+ * (quem, nota, quanto esperou), histórico do pedido e auditoria:
+ * - Aprovar: pago e retido → baixa o estoque e vira "Pago"; aguardando pagamento → libera (no
+ *   pagamento só volta para a fila se a nota subir).
+ * - Pedir documento: gera o link seguro (o painel mostra e o e-mail leva ao cliente).
+ * - Recusar: devolve a reserva e cancela; se já estava pago, marca o estorno como pendente.
+ * - Recusar e bloquear: o mesmo, e todos os dados do pedido vão para a lista de bloqueio
+ *   (os pedidos ligados têm a nota refeita). Num pedido já barrado, só bloqueia os dados.
+ * TODO(passo 17): no cartão, aprovar captura e recusar cancela a pré-autorização na Rede;
+ * TODO(passo 18): no Pix, o estorno sai pela API do provedor. Até lá, o estorno é manual.
+ */
+export async function decidirPedido(id: string, acao: AcaoRisco, motivoBruto: string, u: Quem, ctx: Contexto): Promise<ResultadoDecisao> {
+  const erroMotivo = conferirMotivo(acao, motivoBruto);
+  if (erroMotivo) return { ok: false, erro: erroMotivo };
+  const motivo = motivoBruto.trim();
+  const r = await db().transaction(async (tx) => {
+    const [p] = await tx
+      .select({ id: pedido.id, numero: pedido.numero, status: pedido.status, nota: pedido.notaRisco, pagoEm: pedido.pagoEm, criadoEm: pedido.criadoEm, contato: pedido.contato })
+      .from(pedido)
+      .where(eq(pedido.id, id))
+      .for("update");
+    if (!p) return { ok: false as const, erro: "Pedido não encontrado." };
+    const de = p.status as StatusPedido;
+    if (!acoesPermitidas(de).includes(acao)) return { ok: false as const, erro: `Pedido ${ROTULO_STATUS[de].toLowerCase()}: "${ROTULO_ACAO_FEITA[acao].toLowerCase()}" não se aplica.` };
+    const agora = new Date();
+    await tx.insert(decisaoRisco).values({ pedidoId: p.id, acao, motivo, nota: p.nota, statusAntes: de, esperaMin: minutosDeEspera(de === "em_analise" && p.pagoEm ? p.pagoEm : p.criadoEm, agora), usuarioId: u.id, usuarioNome: u.nome });
+    const historico = (para: StatusPedido, texto: string) => tx.insert(pedidoHistorico).values({ pedidoId: p.id, de, para, motivo: motivo ? `${texto}: ${motivo}` : texto, quem: u.nome, usuarioId: u.id });
+    let para: StatusPedido = de;
+    let documento: { link: string; expiraEm: Date; email: string; nome: string } | undefined;
+
+    if (acao === "aprovar") {
+      if (de === "em_analise") {
+        await baixarEstoque(tx, p.id);
+        para = "pago";
+        await tx.update(pedido).set({ status: "pago", atualizadoEm: agora }).where(eq(pedido.id, p.id));
+        await historico("pago", `Aprovado no antifraude (nota ${p.nota ?? "—"})`);
+      } else {
+        await tx.update(pedido).set({ riscoLiberadoAte: p.nota ?? 0, atualizadoEm: agora }).where(eq(pedido.id, p.id));
+        await historico(de, `Liberado no antifraude antes do pagamento (nota ${p.nota ?? "—"})`);
+      }
+      await encerrarDocumentos(tx, p.id, true);
+    } else if (acao === "pedir_documento") {
+      const d = await criarPedidoDocumento(tx, p.id, u.nome);
+      documento = { link: d.link, expiraEm: d.expiraEm, email: p.contato.email, nome: p.contato.nome };
+      await historico(de, "Pedido documento com foto e selfie ao cliente");
+    } else {
+      if (de === "em_analise" || de === "aguardando_pagamento") {
+        await devolverReserva(tx, p.id);
+        para = "cancelado";
+        await tx
+          .update(pedido)
+          .set({ status: "cancelado", expiraEm: null, estorno: de === "em_analise" ? "pendente" : null, atualizadoEm: agora })
+          .where(eq(pedido.id, p.id));
+        await historico("cancelado", `Recusado no antifraude${de === "em_analise" ? "; estorno pendente" : ""}`);
+      } else {
+        await historico(de, "Fraude confirmada no antifraude");
+      }
+      await encerrarDocumentos(tx, p.id, false);
+    }
+    return { ok: true as const, numero: p.numero, status: para, de, nota: p.nota, documento };
+  });
+  if (!r.ok) return r;
+  await registrar({
+    categoria: "acao",
+    acao: `antifraude.${acao}`,
+    descricao: `${ROTULO_ACAO_FEITA[acao]} o pedido #${r.numero} no antifraude (nota ${r.nota ?? "—"}, ${ROTULO_STATUS[r.de].toLowerCase()}${r.status !== r.de ? ` → ${ROTULO_STATUS[r.status].toLowerCase()}` : ""})${motivo ? `: ${motivo}` : ""}`,
+    usuario: u,
+    alvo: `pedido:${id}`,
+    ip: ctx.ip,
+  });
+  let efeito: { incluidos: number; reavaliados: number; barrados: number } | undefined;
+  if (acao === "recusar_bloquear") {
+    const b = await bloquearDadosDoPedido(id, `Pedido #${r.numero} recusado: ${motivo}`.slice(0, 200), "pedido", u, ctx);
+    const ligados = (await pedidosComDado(b.dados)).filter((x) => x !== id);
+    const re = await reavaliarPedidos(ligados, u.nome);
+    efeito = { incluidos: b.incluidos, ...re };
+  }
+  return { ok: true, numero: r.numero, status: r.status, documento: r.documento, efeito };
+}
+
+/** O dinheiro voltou ao cliente (feito na Rede ou no banco, até os Passos 17 e 18 fazerem sozinhos). Auditado. */
+export async function marcarEstornoFeito(id: string, u: Quem, ctx: Contexto): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const [p] = await db()
+    .update(pedido)
+    .set({ estorno: "feito", estornoEm: new Date(), atualizadoEm: new Date() })
+    .where(and(eq(pedido.id, id), eq(pedido.estorno, "pendente")))
+    .returning({ numero: pedido.numero, total: pedido.totalCentavos, status: pedido.status });
+  if (!p) return { ok: false, erro: "Este pedido não tem estorno pendente." };
+  await db().insert(pedidoHistorico).values({ pedidoId: id, de: p.status, para: p.status, motivo: "Estorno feito (marcado no painel)", quem: u.nome, usuarioId: u.id });
+  await registrar({ categoria: "acao", acao: "pedido.estorno", descricao: `Marcou o estorno do pedido #${p.numero} como feito (${(p.total / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })})`, usuario: u, alvo: `pedido:${id}`, ip: ctx.ip });
+  return { ok: true };
 }
 
 /** Pedidos sem pagamento no prazo voltam o estoque. Roda a cada minuto (src/instrumentation.ts). */
@@ -641,6 +743,10 @@ export async function pedidoPorToken(token: string) {
     descontoPagamentoCentavos: p.descontoPagamentoCentavos,
     totalCentavos: p.totalCentavos,
     itens: await itensDe(p.id),
+    /** recusado depois de pago: o dinheiro volta */
+    estorno: p.estorno as "pendente" | "feito" | null,
+    /** pedido de documento do antifraude em aberto (link da tela de envio) */
+    documento: p.status === "em_analise" || p.status === "aguardando_pagamento" ? await documentoAbertoDoPedido(p.id) : null,
   };
 }
 export type PedidoPublico = NonNullable<Awaited<ReturnType<typeof pedidoPorToken>>>;
@@ -726,6 +832,8 @@ export async function detalhePedido(id: string) {
     itens,
     historico: historico.map((h) => ({ ...h, quando: h.quando.toISOString() })),
     risco: p.notaRisco === null ? null : { nota: p.notaRisco, faixa: p.faixaRisco as Faixa, motivos: analise?.motivos ?? [] },
+    estorno: p.estorno as "pendente" | "feito" | null,
+    estornoEm: p.estornoEm?.toISOString() ?? null,
   };
 }
 export type PedidoDetalhe = NonNullable<Awaited<ReturnType<typeof detalhePedido>>>;

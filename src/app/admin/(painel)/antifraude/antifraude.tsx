@@ -1,8 +1,8 @@
 "use client";
 
 /*
- * Antifraude (Passo 20): fila com nota, motivos e dados ligados; regras e faixas; lista de bloqueio.
- * As decisões na fila (aprovar, pedir documento, recusar) entram no Passo 21.
+ * Antifraude (Passos 20 e 21): fila com nota, motivos, dados ligados e decisões (aprovar, pedir
+ * documento, recusar, recusar e bloquear); regras e faixas; lista de bloqueio; chargebacks; relatório.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,13 +11,16 @@ import type { StatusPedido as RotuloStatus } from "@/mock/operacao";
 import { cn, reais } from "@/lib/format";
 import * as acoes from "@/modules/antifraude/acoes-painel";
 import { calcularNota, configValida, REGRAS_PENDENTES, ROTULO_FAIXA, type ConfigRisco, type Faixa, type RegraRisco } from "@/modules/antifraude/nota";
-import type { BloqueioLista, ItemFila, RiscoDoPedido } from "@/modules/antifraude/repositorio";
+import type { BloqueioLista, ChargebackLista, DocumentoDoPedido, ItemFila, RelatorioAntifraude, RiscoDoPedido } from "@/modules/antifraude/repositorio";
+import { ROTULO_ACAO_FEITA, ROTULO_STATUS_DOCUMENTO } from "@/modules/antifraude/decisao";
 import { EXEMPLO_DADO, ROTULO_DADO, TIPOS_DADO, type TipoDado } from "@/modules/antifraude/vinculos";
 import { ROTULO_FORMA, ROTULO_STATUS, type FormaPagamento, type StatusPedido } from "@/modules/pedidos";
 import { Icon } from "@/ui/icons";
 import { Abas, Interruptor, useAviso } from "@/ui/painel/controles";
 import { Botao, Card, Chip, NotaRisco, plural, RiscoNumero, StatusChip, Vazio } from "@/ui/painel/ui";
-import { AvisoPrototipo, Chargebacks, Relatorio } from "./prototipo";
+import { Chargebacks } from "./chargebacks";
+import { CartaoDocumentos, PainelDecisao } from "./decisao";
+import { Relatorio } from "./relatorio";
 
 const abas = ["Fila de revisão", "Regras", "Lista de bloqueio", "Chargebacks", "Relatório"] as const;
 type Aba = (typeof abas)[number];
@@ -26,17 +29,24 @@ const dataHora = (d: Date | string) => new Date(d).toLocaleString("pt-BR", { tim
 const data = (d: Date | string) => new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 const chip = (s: string) => <StatusChip status={ROTULO_STATUS[s as StatusPedido] as RotuloStatus} />;
 const ROTULO_MOMENTO: Record<string, string> = { checkout: "No checkout", pagamento: "No pagamento", regras: "Regras mudaram", bloqueio: "Lista de bloqueio mudou" };
+/** Situação do documento na lista da fila. */
+const CHIP_DOCUMENTO: Record<string, { texto: string; tom: "warn" | "ok" | "neutro" | "red" }> = {
+  pendente: { texto: "Aguardando documento", tom: "neutro" },
+  enviado: { texto: "Documento recebido", tom: "warn" },
+};
 
 type Props = {
   fila: ItemFila[];
   regras: RegraRisco[];
   config: ConfigRisco;
   bloqueios: BloqueioLista[];
+  chargebacks: ChargebackLista[];
+  relatorio: RelatorioAntifraude;
   podeRegras: boolean;
   inicial?: string;
 };
 
-export function Antifraude({ fila, regras, config, bloqueios, podeRegras, inicial }: Props) {
+export function Antifraude({ fila, regras, config, bloqueios, chargebacks, relatorio, podeRegras, inicial }: Props) {
   const [aba, setAba] = useState<Aba>("Fila de revisão");
   return (
     <>
@@ -46,18 +56,8 @@ export function Antifraude({ fila, regras, config, bloqueios, podeRegras, inicia
       {aba === "Fila de revisão" && <Fila fila={fila} inicial={inicial} />}
       {aba === "Regras" && <Regras regras={regras} config={config} pode={podeRegras} />}
       {aba === "Lista de bloqueio" && <Bloqueio lista={bloqueios} podeRemover={podeRegras} />}
-      {aba === "Chargebacks" && (
-        <>
-          <AvisoPrototipo />
-          <Chargebacks />
-        </>
-      )}
-      {aba === "Relatório" && (
-        <>
-          <AvisoPrototipo />
-          <Relatorio />
-        </>
-      )}
+      {aba === "Chargebacks" && <Chargebacks lista={chargebacks} />}
+      {aba === "Relatório" && <Relatorio r={relatorio} />}
     </>
   );
 }
@@ -71,6 +71,7 @@ function Fila({ fila, inicial }: { fila: ItemFila[]; inicial?: string }) {
     { titulo: "Aguardando pagamento", dica: "nota alta antes de pagar", itens: fila.filter((f) => f.status === "aguardando_pagamento") },
     { titulo: "Barrados (30 dias)", dica: "não viraram pedido pago", itens: fila.filter((f) => f.status === "bloqueado") },
   ];
+  const atual = fila.find((f) => f.id === sel);
   if (!fila.length)
     return (
       <Card>
@@ -100,6 +101,13 @@ function Fila({ fila, inicial }: { fila: ItemFila[]; inicial?: string }) {
                         <span className="block text-xs text-muted">
                           {reais(x.totalCentavos)} · {ROTULO_FORMA[x.formaPagamento as FormaPagamento]} · {dataHora(x.criadoEm)}
                         </span>
+                        {(x.documento && CHIP_DOCUMENTO[x.documento]) || x.ultimaDecisao === "recusar_bloquear" || (x.liberadoAte !== null && x.status === "aguardando_pagamento") ? (
+                          <span className="mt-1 flex flex-wrap gap-1">
+                            {x.documento && CHIP_DOCUMENTO[x.documento] && <Chip tom={CHIP_DOCUMENTO[x.documento].tom}>{CHIP_DOCUMENTO[x.documento].texto}</Chip>}
+                            {x.ultimaDecisao === "recusar_bloquear" && <Chip tom="red">Dados bloqueados</Chip>}
+                            {x.liberadoAte !== null && x.status === "aguardando_pagamento" && <Chip tom="ok">Já aprovado</Chip>}
+                          </span>
+                        ) : null}
                       </span>
                     </button>
                   </li>
@@ -108,21 +116,32 @@ function Fila({ fila, inicial }: { fila: ItemFila[]; inicial?: string }) {
             </Card>
           ))}
       </div>
-      {sel && <DetalheRisco key={sel} item={fila.find((f) => f.id === sel)!} />}
+      {atual ? (
+        <DetalheRisco key={atual.id} item={atual} />
+      ) : (
+        sel && (
+          <Card>
+            <Vazio titulo="Decisão salva" texto="Este pedido saiu da fila. Ele continua em Pedidos, com o histórico e a decisão." />
+          </Card>
+        )
+      )}
     </div>
   );
 }
 
 function DetalheRisco({ item }: { item: ItemFila }) {
   const [r, setR] = useState<RiscoDoPedido | null>(null);
+  const [docs, setDocs] = useState<DocumentoDoPedido[]>([]);
   const [erro, setErro] = useState("");
   const [bloquear, setBloquear] = useState<{ tipo: TipoDado; valor: string; rotulo: string } | null>(null);
   const router = useRouter();
   const { avisar, aviso } = useAviso();
   const carregar = () =>
-    acoes
-      .verRisco(item.id)
-      .then((x) => setR(x))
+    Promise.all([acoes.verRisco(item.id), acoes.verDocumentos(item.id)])
+      .then(([x, d]) => {
+        setR(x);
+        setDocs(d);
+      })
       .catch(() => setErro("Não foi possível carregar a análise."));
   useEffect(() => {
     carregar();
@@ -168,11 +187,23 @@ function DetalheRisco({ item }: { item: ItemFila }) {
         ) : (
           <p className="text-sm text-muted">Nenhuma regra pontuou: ficou só a base.</p>
         )}
-        <p className="mt-4 rounded-2xl bg-snow p-3 text-sm text-muted">
-          <Icon name="info" className="mr-1.5 inline size-4 align-[-3px]" />
-          Aprovar, pedir documento e recusar entram no Passo 21, junto com a captura do cartão na Rede. Nada é despachado sem aprovação.
-        </p>
+        {item.ultimaDecisao && (
+          <p className="mt-4 text-xs text-muted">
+            Última decisão: {ROTULO_ACAO_FEITA[item.ultimaDecisao].toLowerCase()}
+            {item.documento && ` · documento: ${ROTULO_STATUS_DOCUMENTO[item.documento].toLowerCase()}`}
+          </p>
+        )}
+        <PainelDecisao
+          item={item}
+          feito={(m) => {
+            avisar(m);
+            carregar();
+            router.refresh();
+          }}
+        />
       </Card>
+
+      <CartaoDocumentos documentos={docs} />
 
       <Card titulo="Dados ligados">
         <ul className="space-y-2">

@@ -61,9 +61,18 @@ export default async function PedidoConcluido({ params }: Props) {
           <p className="mt-4 text-sm text-muted">Homologação: o pagamento online (Pix e cartão) entra nas próximas etapas da implantação.</p>
         </div>
       )}
-      {conferindo && (
+      {p.documento && !p.documento.enviado && (
+        <div className="mt-6 rounded-[28px] bg-warn-50 p-6 text-center" role="status">
+          <p className="font-bold">Falta só confirmar que é você</p>
+          <p className="mt-1 text-sm text-ink-2">Para liberar o pedido com segurança, envie uma foto do seu documento e uma selfie segurando o documento.</p>
+          <Link href={p.documento.caminho} className="mt-4 inline-flex h-11 items-center rounded-full bg-red px-6 text-sm font-semibold text-white hover:bg-red-600">
+            Enviar documento
+          </Link>
+        </div>
+      )}
+      {conferindo && !(p.documento && !p.documento.enviado) && (
         <p className="mt-6 rounded-[28px] bg-snow p-6 text-center text-sm text-muted" role="status">
-          Estamos conferindo o pedido antes de separar, como fazemos com parte das compras para a sua segurança. Avisamos assim que ele seguir.
+          {p.documento?.enviado ? "Recebemos o seu documento. Estamos conferindo e avisamos assim que o pedido seguir." : "Estamos conferindo o pedido antes de separar, como fazemos com parte das compras para a sua segurança. Avisamos assim que ele seguir."}
         </p>
       )}
       {barrado && (
@@ -71,7 +80,11 @@ export default async function PedidoConcluido({ params }: Props) {
           Fale com a gente no WhatsApp ou no telefone da loja que finalizamos por lá.
         </p>
       )}
-      {cancelado && !barrado && <p className="mt-6 text-center text-sm text-muted">Os produtos voltaram para o estoque. Se ainda quiser, é só fazer um novo pedido.</p>}
+      {cancelado && !barrado && (
+        <p className="mt-6 text-center text-sm text-muted">
+          {p.estorno === "feito" ? "O valor pago já foi devolvido para você." : p.estorno === "pendente" ? "O valor pago será devolvido na mesma forma de pagamento. Qualquer dúvida, fale com a gente no WhatsApp." : "Os produtos voltaram para o estoque. Se ainda quiser, é só fazer um novo pedido."}
+        </p>
+      )}
 
       {!cancelado && (
         <div className="mt-8 rounded-[28px] bg-snow p-6">

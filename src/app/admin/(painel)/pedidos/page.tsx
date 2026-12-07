@@ -33,7 +33,7 @@ export default async function PedidosPage({ searchParams }: Props) {
           { icon: "check", rotulo: "Pagos (30 dias)", valor: reaisCurto(resumo.pagos30d) },
         ]}
       />
-      <ListaPedidos lista={lista} status={status} q={q} abrir={aberto} podeAlterar={pode(u.permissoes, "pedidos.alterar")} />
+      <ListaPedidos lista={lista} status={status} q={q} abrir={aberto} podeAlterar={pode(u.permissoes, "pedidos.alterar")} podeEstornar={pode(u.permissoes, "pagamentos.estornar")} />
     </>
   );
 }

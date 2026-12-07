@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { chaveConfigurada, cifrar, decifrar, sha256 } from "./cripto";
+import { chaveConfigurada, cifrar, cifrarBytes, decifrar, decifrarBytes, sha256 } from "./cripto";
 
 describe("criptografia do segredo do autenticador", () => {
   beforeEach(() => {
@@ -41,5 +41,27 @@ describe("criptografia do segredo do autenticador", () => {
 
   it("sha256 em hexadecimal", () => {
     expect(sha256("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+});
+
+describe("criptografia de arquivos (documentos do antifraude)", () => {
+  beforeEach(() => {
+    process.env.TOTP_CHAVE = randomBytes(32).toString("base64");
+  });
+
+  it("cifra e decifra bytes, sem deixar o conteúdo à vista", () => {
+    const foto = Buffer.from("conteudo-da-foto-do-documento");
+    const c = cifrarBytes(foto);
+    expect(c.includes(foto)).toBe(false);
+    expect(decifrarBytes(c).equals(foto)).toBe(true);
+  });
+
+  it("recusa arquivo adulterado e não abre com outra chave", () => {
+    const c = cifrarBytes(Buffer.from("abc"));
+    const adulterado = Buffer.from(c);
+    adulterado[adulterado.length - 1] ^= 1;
+    expect(() => decifrarBytes(adulterado)).toThrow();
+    process.env.TOTP_CHAVE = randomBytes(32).toString("base64");
+    expect(() => decifrarBytes(c)).toThrow();
   });
 });

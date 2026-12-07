@@ -664,6 +664,11 @@ export const pedido = pgTable(
     notaRisco: integer("nota_risco"),
     /** aprova | revisao | bloqueia */
     faixaRisco: text("faixa_risco"),
+    /** aprovado na fila antes de pagar: no pagamento, nota até este valor passa sem voltar para a fila (Passo 21) */
+    riscoLiberadoAte: integer("risco_liberado_ate"),
+    /** recusado depois de pago: pendente até o dinheiro voltar ao cliente (Rede/Pix nos Passos 17 e 18; até lá, manual) */
+    estorno: text("estorno"),
+    estornoEm: timestamp("estorno_em", { withTimezone: true }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -680,6 +685,7 @@ export const pedido = pgTable(
     check("pedido_valores", sql`${t.subtotalCentavos} >= 0 and ${t.freteCentavos} >= 0 and ${t.descontoCupomCentavos} >= 0 and ${t.descontoPagamentoCentavos} >= 0 and ${t.totalCentavos} >= 0`),
     check("pedido_total_confere", sql`${t.totalCentavos} = ${t.subtotalCentavos} - ${t.descontoCupomCentavos} - ${t.descontoPagamentoCentavos} + ${t.freteCentavos}`),
     check("pedido_parcelas", sql`${t.parcelas} between 1 and 21`),
+    check("pedido_estorno", sql`${t.estorno} is null or ${t.estorno} in ('pendente', 'feito')`),
   ],
 );
 
@@ -804,4 +810,88 @@ export const analiseRisco = pgTable(
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("analise_risco_pedido").on(t.pedidoId, t.criadoEm), check("analise_risco_nota", sql`${t.nota} between 0 and 100`)],
+);
+
+/* ================================================================ antifraude: decisões, documento e chargeback (Passo 21) */
+
+/** Decisão humana na fila: o que foi feito, por quem, com que nota e quanto tempo o pedido esperou. */
+export const decisaoRisco = pgTable(
+  "decisao_risco",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    /** aprovar | pedir_documento | recusar | recusar_bloquear */
+    acao: text("acao").notNull(),
+    motivo: text("motivo").notNull().default(""),
+    /** nota e status no momento da decisão */
+    nota: integer("nota"),
+    statusAntes: text("status_antes").notNull(),
+    /** minutos desde que o pedido entrou na fila (pago e retido, ou criado) até a decisão */
+    esperaMin: integer("espera_min"),
+    usuarioId: uuid("usuario_id").references(() => usuario.id, { onDelete: "set null" }),
+    usuarioNome: text("usuario_nome").notNull(),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("decisao_risco_pedido").on(t.pedidoId), index("decisao_risco_criado").on(t.criadoEm), check("decisao_risco_acao", sql`${t.acao} in ('aprovar', 'pedir_documento', 'recusar', 'recusar_bloquear')`)],
+);
+
+/**
+ * Pedido de documento com foto e selfie. O cliente envia pelo link (token só em hash para achar,
+ * e cifrado para o painel mostrar de novo). Os arquivos ficam cifrados fora da pasta de mídia
+ * (src/modules/antifraude/documentos.ts) e são apagados no prazo de retenção.
+ */
+export const documentoRisco = pgTable(
+  "documento_risco",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    tokenCifrado: text("token_cifrado").notNull(),
+    /** pendente | enviado | aprovado | recusado | cancelado */
+    status: text("status").notNull().default("pendente"),
+    /** quais fotos já chegaram: documento, selfie */
+    recebidos: jsonb("recebidos").$type<string[]>().notNull().default([]),
+    solicitadoPor: text("solicitado_por").notNull(),
+    solicitadoEm: timestamp("solicitado_em", { withTimezone: true }).notNull().defaultNow(),
+    expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
+    enviadoEm: timestamp("enviado_em", { withTimezone: true }),
+    /** os arquivos somem nesta data (retenção); depois disso só fica o registro */
+    apagarEm: timestamp("apagar_em", { withTimezone: true }),
+    apagadoEm: timestamp("apagado_em", { withTimezone: true }),
+  },
+  (t) => [index("documento_risco_pedido").on(t.pedidoId), index("documento_risco_apagar").on(t.apagarEm), check("documento_risco_status", sql`${t.status} in ('pendente', 'enviado', 'aprovado', 'recusado', 'cancelado')`)],
+);
+
+/** Chargeback (contestação no cartão) ou fraude confirmada por outro meio. Alimenta a lista de bloqueio e o relatório. */
+export const chargeback = pgTable(
+  "chargeback",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    /** chargeback | fraude */
+    tipo: text("tipo").notNull(),
+    valorCentavos: integer("valor_centavos").notNull(),
+    motivo: text("motivo").notNull(),
+    /** data em que a loja foi avisada */
+    recebidoEm: timestamp("recebido_em", { withTimezone: true }).notNull(),
+    /** em_disputa | perdido | ganho (só chargeback; fraude fica null) */
+    situacao: text("situacao"),
+    bloqueouDados: boolean("bloqueou_dados").notNull().default(false),
+    usuarioId: uuid("usuario_id").references(() => usuario.id, { onDelete: "set null" }),
+    usuarioNome: text("usuario_nome").notNull(),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("chargeback_pedido").on(t.pedidoId),
+    index("chargeback_recebido").on(t.recebidoEm),
+    check("chargeback_tipo", sql`${t.tipo} in ('chargeback', 'fraude')`),
+    check("chargeback_valor", sql`${t.valorCentavos} > 0`),
+    check("chargeback_situacao", sql`${t.situacao} is null or ${t.situacao} in ('em_disputa', 'perdido', 'ganho')`),
+  ],
 );
