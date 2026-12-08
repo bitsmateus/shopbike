@@ -136,7 +136,11 @@ describe("pedido e estoque", () => {
     // a lista do painel soma as unidades do pedido
     expect((await listarPedidos({ busca: String(p2.numero) })).find((x) => x.id === p2.id)?.itens).toBe(2);
     // a vitrine "Mais vendidos" passa a contar este pedido pago
-    expect((await vitrinesDaLoja(["mais-vendidos"]))["mais-vendidos"]?.[0]?.id).toBe(produtoId);
+    // (não precisa ser o 1º: outros arquivos de teste também vendem, e a ordem deles muda no CI)
+    const semVenda = await novoProduto(u, { estoque: 5 }); // mais novo, sem venda: sem a contagem viria antes
+    const ids = ((await vitrinesDaLoja(["mais-vendidos"]))["mais-vendidos"] ?? []).map((c) => c.id);
+    expect(ids).toContain(produtoId);
+    if (ids.includes(semVenda.produtoId)) expect(ids.indexOf(produtoId)).toBeLessThan(ids.indexOf(semVenda.produtoId));
 
     const d = await detalhePedido(p.id);
     expect(d?.historico.map((h) => [h.para, h.quem])).toEqual([

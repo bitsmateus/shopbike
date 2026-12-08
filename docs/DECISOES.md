@@ -658,6 +658,7 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
   - **Criar e encerrar continuam em Catálogo → Preços** (permissão `catalogo`): "Nova promoção" leva para lá e só aparece para quem tem essa permissão. Assim não há dois lugares que mudam preço.
   - "Frete grátis" e "Vitrine" do protótipo saíram do card: frete grátis é por cupom ou regra de frete, e a vitrine "Em promoção" entra sozinha com o de/por.
 - **Testes:**
-  - o cache de módulos do Vitest em disco (`fsModuleCache`) às vezes saía corrompido quando vários workers compilavam ao mesmo tempo, e então todo arquivo falhava com "reading 'config'". Ficou desligado em `vitest.config.mts`. Custa um pouco mais de tempo na primeira compilação e evita falha aleatória no GitHub Actions;
+  - de vez em quando, só no Windows local, todos os arquivos falham juntos com "reading 'config'" (nenhum teste roda). Desligar o cache de módulos do Vitest (`fsModuleCache`) parecia resolver, mas a falha voltou com ele desligado, então a mudança foi desfeita. O GitHub Actions (Linux) nunca teve esse erro; rodar de novo resolve. Causa ainda desconhecida;
+  - **o CI estava vermelho desde o Passo 23 (parte 3)** por outro motivo: o teste de "Mais vendidos" esperava o produto do teste em 1º, mas outros arquivos também vendem e, no CI, a ordem deles muda. Agora confere que o produto entra na vitrine e fica à frente de um produto mais novo sem venda;
   - o teste do catálogo de exemplo, que às vezes falhava conforme a ordem dos arquivos (uma troca ainda apontava para um pedido), agora limpa os pedidos com `truncate … cascade`.
 - **Achado no teste:** as caixas de resposta da fila tinham o mesmo rótulo; agora cada uma diz de quem é ("Resposta à pergunta de João T."), para leitor de tela e teclado.

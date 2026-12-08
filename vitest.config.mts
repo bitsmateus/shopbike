@@ -17,9 +17,6 @@ const alias = {
 export default defineConfig({
   resolve: { alias },
   test: {
-    // o cache de módulos em disco (node_modules/.vitest-cache) às vezes sai corrompido quando vários
-    // workers compilam ao mesmo tempo, e aí TODO arquivo falha com "reading 'config'". Desligado (DECISOES 08/12/2026).
-    fsModuleCache: false,
     projects: [
       {
         resolve: { alias },
