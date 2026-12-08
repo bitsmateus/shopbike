@@ -31,7 +31,11 @@ export default async function PedidoConcluido({ params }: Props) {
     ["Nota fiscal", ["faturado", "autorizado", "enviado", "entregue"].includes(p.status)],
     [p.frete.tipo === "retirada" ? "Pronto para retirar" : "Enviado", ["enviado", "entregue"].includes(p.status)],
   ];
-  const expira = p.expiraEm ? new Date(p.expiraEm).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }) : null;
+  // hoje só a hora; outro dia (link de pagamento reserva por até 7 dias) também a data
+  const dia = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  const expira = p.expiraEm
+    ? new Date(p.expiraEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", ...(dia(new Date(p.expiraEm)) !== dia(new Date()) ? { day: "2-digit", month: "2-digit" } : {}) })
+    : null;
 
   return (
     <div className="container-loja max-w-3xl pt-10">
@@ -124,6 +128,12 @@ export default async function PedidoConcluido({ params }: Props) {
             <div className="flex justify-between text-ok">
               <dt>Cupom {p.cupomCodigo}</dt>
               <dd>− {reais(p.descontoCupomCentavos)}</dd>
+            </div>
+          )}
+          {p.descontoVendedorCentavos > 0 && (
+            <div className="flex justify-between text-ok">
+              <dt>Desconto do vendedor</dt>
+              <dd>− {reais(p.descontoVendedorCentavos)}</dd>
             </div>
           )}
           {p.descontoPagamentoCentavos > 0 && (

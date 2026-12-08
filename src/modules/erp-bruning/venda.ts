@@ -15,6 +15,8 @@ export type PedidoParaErp = {
   freteCentavos: number;
   subtotalCentavos: number;
   descontoCupomCentavos: number;
+  /** desconto do vendedor no link de pagamento (Passo 25) */
+  descontoVendedorCentavos?: number;
   descontoPagamentoCentavos: number;
   totalCentavos: number;
   cupomCodigo: string | null;
@@ -86,11 +88,12 @@ export function montarVenda(p: PedidoParaErp, o: { idRepresentante: string; idOr
   // endereço do cliente (nota fiscal): o de cobrança, se houver; senão o de entrega
   const end = p.cobranca ?? p.entrega;
   const entregaDiferente = p.entrega && p.cobranca && JSON.stringify(p.entrega) !== JSON.stringify(p.cobranca);
-  const desconto = p.descontoCupomCentavos + p.descontoPagamentoCentavos;
+  const desconto = p.descontoCupomCentavos + p.descontoPagamentoCentavos + (p.descontoVendedorCentavos ?? 0);
   const obs = [
     `Pedido #${p.numero} do site`,
     p.cupomCodigo ? `cupom ${p.cupomCodigo}` : "",
     p.descontoPagamentoCentavos ? `desconto à vista R$ ${reais(p.descontoPagamentoCentavos)}` : "",
+    p.descontoVendedorCentavos ? `desconto do vendedor R$ ${reais(p.descontoVendedorCentavos)}` : "",
     // a API não tem campo de entrega: quando é outro endereço, vai na observação
     entregaDiferente && p.entrega ? `Entregar a ${p.entrega.destinatario}: ${p.entrega.logradouro}, ${p.entrega.numero}${p.entrega.complemento ? ` ${p.entrega.complemento}` : ""}, ${p.entrega.bairro}, ${p.entrega.cidade}/${p.entrega.uf}, CEP ${p.entrega.cep}` : "",
   ]

@@ -19,6 +19,8 @@ export async function register() {
   if (process.env.MEILISEARCH_URL) void import("./modules/busca/repositorio").then((m) => m.garantirIndice());
   // pedidos sem pagamento no prazo devolvem o estoque (Passo 16); vai para o worker (pg-boss) quando ele existir
   const { expirarPedidos, limparCarrinhosVelhos } = await import("./modules/pedidos/repositorio");
+  // links de pagamento vencidos sem uso devolvem a reserva (Passo 25)
+  const { expirarLinks } = await import("./modules/links/repositorio");
   // fotos de documento do antifraude que passaram do prazo de retenção (Passo 21)
   const { apagarDocumentosVencidos } = await import("./modules/antifraude/repositorio");
   // ERP Bruning (Passo 11): produtos, envio das vendas e situação da nota; sem BRUNING_TOKEN não faz nada
@@ -27,6 +29,7 @@ export async function register() {
   const rotina = async () => {
     try {
       await expirarPedidos();
+      await expirarLinks();
       if (voltas++ % 60 === 0) {
         await limparCarrinhosVelhos();
         await apagarDocumentosVencidos();

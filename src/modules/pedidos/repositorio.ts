@@ -697,7 +697,7 @@ export async function expirarPedidos(agora = new Date()) {
     .orderBy(asc(pedido.expiraEm))
     .limit(200);
   let n = 0;
-  for (const v of vencidos) if ((await cancelarPedido(v.id, `Pagamento não recebido em ${EXPIRA_MINUTOS} minutos`, { tipo: "sistema" })).ok) n++;
+  for (const v of vencidos) if ((await cancelarPedido(v.id, "Pagamento não recebido no prazo", { tipo: "sistema" })).ok) n++;
   if (n) console.log(JSON.stringify({ nivel: "info", evento: "pedido.expirados", quantidade: n }));
   return n;
 }
@@ -741,6 +741,7 @@ export async function pedidoPorToken(token: string) {
     descontoCupomCentavos: p.descontoCupomCentavos,
     cupomCodigo: p.cupomCodigo,
     descontoPagamentoCentavos: p.descontoPagamentoCentavos,
+    descontoVendedorCentavos: p.descontoVendedorCentavos,
     totalCentavos: p.totalCentavos,
     itens: await itensDe(p.id),
     /** recusado depois de pago: o dinheiro volta */
@@ -804,10 +805,11 @@ export async function detalhePedido(id: string) {
   if (!ehUuid(id)) return null;
   const [p] = await db().select().from(pedido).where(eq(pedido.id, id)).limit(1);
   if (!p) return null;
-  const [itens, historico, [analise]] = await Promise.all([
+  const [itens, historico, [analise], [vendedor]] = await Promise.all([
     itensDe(p.id),
     db().select({ de: pedidoHistorico.de, para: pedidoHistorico.para, motivo: pedidoHistorico.motivo, quem: pedidoHistorico.quem, quando: pedidoHistorico.quando }).from(pedidoHistorico).where(eq(pedidoHistorico.pedidoId, p.id)).orderBy(asc(pedidoHistorico.quando)),
     db().select({ motivos: analiseRisco.motivos }).from(analiseRisco).where(eq(analiseRisco.pedidoId, p.id)).orderBy(desc(analiseRisco.criadoEm)).limit(1),
+    p.vendedorId ? db().select({ nome: schema.usuario.nome }).from(schema.usuario).where(eq(schema.usuario.id, p.vendedorId)).limit(1) : Promise.resolve([]),
   ]);
   return {
     id: p.id,
@@ -815,6 +817,8 @@ export async function detalhePedido(id: string) {
     token: p.token,
     status: p.status as StatusPedido,
     canal: p.canal,
+    /** venda atribuída (link de pagamento) */
+    vendedor: vendedor?.nome ?? null,
     criadoEm: p.criadoEm.toISOString(),
     expiraEm: p.expiraEm?.toISOString() ?? null,
     contato: p.contato,
@@ -828,6 +832,7 @@ export async function detalhePedido(id: string) {
     descontoCupomCentavos: p.descontoCupomCentavos,
     cupomCodigo: p.cupomCodigo,
     descontoPagamentoCentavos: p.descontoPagamentoCentavos,
+    descontoVendedorCentavos: p.descontoVendedorCentavos,
     totalCentavos: p.totalCentavos,
     itens,
     historico: historico.map((h) => ({ ...h, quando: h.quando.toISOString() })),

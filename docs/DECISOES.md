@@ -554,3 +554,37 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
 - **Logística reversa:** a equipe digita o código de postagem dos Correios ao aprovar, e o cliente vê o código na área. A geração automática da etiqueta entra com a integração dos Correios.
 - **Fotos do cliente** (peça com defeito) ficaram para depois, porque dependem do R2. Por enquanto a descrição é obrigatória e as fotos vão por WhatsApp.
 - **Permissões:** tudo em `trocas`; o estorno também pede `pagamentos.estornar`.
+
+## 08/12/2026 · Etapa 8, Passo 25 (parte 1): link de pagamento do vendedor
+
+- **O link sai do protótipo para o banco** (`link_pagamento`, `link_pagamento_item`). As duas opções de 03/12/2026 continuam:
+  - **Só o valor:** o vendedor digita o valor final e uma descrição. O pedido leva uma linha sem produto (SKU "LINK") e não mexe no estoque; baixa e nota ficam com a Bruning, como decidido.
+  - **Produtos do catálogo:** busca pelo nome, código ou SKU entre os produtos ativos, com preço e promoção do momento. Quantidade, variação e desconto do perfil.
+- **Preço congelado:** o link guarda o preço do momento em que foi gerado. Se a loja mudar o preço depois, o cliente paga o que o vendedor combinou.
+- **Desconto do vendedor:**
+  - de 0,5 em 0,5%, até o limite do perfil (Vendedor: 5%; Administrador: livre), conferido no servidor;
+  - vai para o pedido numa coluna própria (`desconto_vendedor_centavos`), separado do cupom e do desconto à vista, para os relatórios e a comissão (F2) enxergarem;
+  - rateado nas linhas do pedido, como o cupom.
+- **Estoque (modo produtos):**
+  - **reservado ao gerar o link**, numa transação que trava as variações na mesma ordem do pedido;
+  - quando o cliente confirma, a reserva do link vira a do pedido (não reserva duas vezes);
+  - cancelar ou vencer sem uso devolve a reserva. A rotina de cada minuto que expira pedidos também expira links;
+  - o pedido do link segura o estoque até o fim da validade do link (no mínimo 30 minutos para pagar).
+  - **Motivo:** é o que o protótipo prometia ("estoque reservado por 48 h"). Sem reserva, o vendedor fecha a venda e a peça some no site antes de o cliente pagar.
+- **Validade:** 24 horas, 48 horas (padrão) ou 7 dias. **Uso único:** depois que o cliente confirma, o link mostra "Você já confirmou este pedido" e leva ao pedido. A partir daí o status do link segue o do pedido (ativo, pagamento em andamento, pago, expirado, cancelado).
+- **Cancelar:** se o cliente já confirmou e ainda não pagou, cancela o pedido junto. Depois de pago, o cancelamento passa pelo pedido (estorno).
+- **Parcelas:** o vendedor escolhe o máximo, mas vale o menor entre o do link, o limite da loja (12x até a Rede confirmar 13x a 21x) e a parcela mínima. Cartão sem juros e sem desconto de 1x.
+- **Pix:** o vendedor escolhe se dá o desconto do Pix da loja. Vem marcado em "Produtos do catálogo" e desmarcado em "Só o valor", onde o valor já é o final.
+  - **TODO(confirmar):** se a loja quer o desconto do Pix também no "Só o valor".
+- **Entrega:** retirada na loja ou envio com o frete que o vendedor digita (em branco = grátis). Sem tabela de frete aqui: o vendedor já combinou com o cliente.
+- **O cliente informa** os mesmos dados do checkout (nome, CPF/CNPJ, e-mail, WhatsApp e endereço), com a mesma validação.
+  - A validação saiu do checkout para `src/modules/pedidos/borda.ts`, usada pelos dois.
+  - O pedido passa pelo **mesmo antifraude** do site (nota, vínculos, bloqueio). Pedido barrado não segura estoque, então a reserva do link é devolvida.
+- **Venda atribuída:** o pedido grava `canal = link` e o vendedor (`vendedor_id`). A gaveta do pedido no painel mostra "link de pagamento de Fulano" e o desconto do vendedor; a página do pedido do cliente também mostra o desconto.
+- **Envio pelo WhatsApp:** o botão abre o WhatsApp do vendedor com a mensagem pronta (link `wa.me`). O envio automático pela API oficial da NX entra no Passo 24.
+- **Quem pode o quê:**
+  - permissão `links` para gerar e cancelar;
+  - quem tem "Ver só as próprias vendas" (perfil Vendedor) só vê e cancela os próprios links, e os números do topo contam só os dele;
+  - gerar e cancelar ficam na auditoria (`link.criado`, `link.cancelado`), sem o nome nem o WhatsApp do cliente (LGPD).
+- **Pagamento de verdade:** como no checkout, o pedido nasce "Aguardando pagamento" e a cobrança entra com a Rede e o Pix (Passos 17 e 18).
+- **Achado no teste:** a página do pedido dizia "Reservamos seus produtos até 11:47" para uma reserva de 48 horas. Agora mostra a data quando não é hoje.

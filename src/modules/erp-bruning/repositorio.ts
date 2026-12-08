@@ -312,6 +312,7 @@ export async function enviarVenda(pedidoId: string, quem = "sistema"): Promise<{
       subtotalCentavos: p.subtotalCentavos,
       descontoCupomCentavos: p.descontoCupomCentavos,
       descontoPagamentoCentavos: p.descontoPagamentoCentavos,
+      descontoVendedorCentavos: p.descontoVendedorCentavos,
       totalCentavos: p.totalCentavos,
       cupomCodigo: p.cupomCodigo,
       formaPagamento: p.formaPagamento as "pix" | "cartao",

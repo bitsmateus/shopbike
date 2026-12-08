@@ -157,7 +157,7 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar }: { id: string; 
   return (
     <Gaveta
       titulo={p ? `Pedido #${p.numero}` : "Pedido"}
-      sub={p ? <span className="inline-flex items-center gap-2">{chip(p.status)} {dataHora(p.criadoEm)} · site</span> : undefined}
+      sub={p ? <span className="inline-flex items-center gap-2">{chip(p.status)} {dataHora(p.criadoEm)} · {p.canal === "link" ? `link de pagamento${p.vendedor ? ` de ${p.vendedor}` : ""}` : "site"}</span> : undefined}
       fechar={fechar}
       rodape={
         p && podeAlterar && podeCancelar(p.status) ? (
@@ -214,6 +214,7 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar }: { id: string; 
             <dl className="mt-3 space-y-1 border-t border-line pt-3 text-sm tabular">
               <Linha rotulo="Subtotal" valor={reais(p.subtotalCentavos)} />
               {p.descontoCupomCentavos > 0 && <Linha rotulo={`Cupom ${p.cupomCodigo}`} valor={`− ${reais(p.descontoCupomCentavos)}`} />}
+              {p.descontoVendedorCentavos > 0 && <Linha rotulo={`Desconto do vendedor${p.vendedor ? ` (${p.vendedor})` : ""}`} valor={`− ${reais(p.descontoVendedorCentavos)}`} />}
               {p.descontoPagamentoCentavos > 0 && <Linha rotulo="Desconto à vista" valor={`− ${reais(p.descontoPagamentoCentavos)}`} />}
               <Linha rotulo={`${p.frete.nome} (${p.frete.prazo})`} valor={p.frete.valorCentavos ? reais(p.frete.valorCentavos) : "Grátis"} />
               <Linha rotulo="Total" valor={reais(p.totalCentavos)} forte />

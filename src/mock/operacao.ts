@@ -41,19 +41,7 @@ export const pedidos: Pedido[] = [];
 
 export const filaRevisao = pedidos.filter((p) => p.status === "Em análise");
 
-export type LinkPagamento = {
-  token: string;
-  cliente: string;
-  vendedor: string;
-  itens: string;
-  total: number;
-  parcelas: number;
-  status: "ativo" | "em_uso" | "pago" | "expirado" | "cancelado";
-  validade: string;
-  criado: string;
-};
-
-export const links: LinkPagamento[] = [];
+/* Link de pagamento: no banco desde o Passo 25 (src/modules/links). */
 
 export const integracaoLog: { quando: string; endpoint: string; origem: string; resultado: "ok" | "erro"; detalhe: string }[] = [];
 

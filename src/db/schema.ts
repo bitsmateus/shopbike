@@ -786,6 +786,8 @@ export const pedido = pgTable(
     subtotalCentavos: integer("subtotal_centavos").notNull(),
     descontoCupomCentavos: integer("desconto_cupom_centavos").notNull().default(0),
     descontoPagamentoCentavos: integer("desconto_pagamento_centavos").notNull().default(0),
+    /** desconto dado pelo vendedor no link de pagamento (Passo 25), dentro do limite do perfil */
+    descontoVendedorCentavos: integer("desconto_vendedor_centavos").notNull().default(0),
     totalCentavos: integer("total_centavos").notNull(),
     cupomId: uuid("cupom_id").references(() => cupom.id, { onDelete: "set null" }),
     cupomCodigo: text("cupom_codigo"),
@@ -808,11 +810,14 @@ export const pedido = pgTable(
     /** recusado depois de pago: pendente até o dinheiro voltar ao cliente (Rede/Pix nos Passos 17 e 18; até lá, manual) */
     estorno: text("estorno"),
     estornoEm: timestamp("estorno_em", { withTimezone: true }),
+    /** venda atribuída a um vendedor (link de pagamento) */
+    vendedorId: uuid("vendedor_id").references(() => usuario.id, { onDelete: "set null" }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index("pedido_status").on(t.status),
+    index("pedido_vendedor").on(t.vendedorId),
     index("pedido_faixa_risco").on(t.faixaRisco),
     check("pedido_nota_risco", sql`${t.notaRisco} is null or ${t.notaRisco} between 0 and 100`),
     index("pedido_cliente").on(t.clienteId),
@@ -821,8 +826,8 @@ export const pedido = pgTable(
     index("pedido_cupom").on(t.cupomId),
     check("pedido_status_valido", sql`${t.status} in ('aguardando_pagamento', 'em_analise', 'pago', 'em_separacao', 'faturado', 'autorizado', 'enviado', 'entregue', 'cancelado', 'bloqueado')`),
     check("pedido_forma_valida", sql`${t.formaPagamento} in ('pix', 'cartao')`),
-    check("pedido_valores", sql`${t.subtotalCentavos} >= 0 and ${t.freteCentavos} >= 0 and ${t.descontoCupomCentavos} >= 0 and ${t.descontoPagamentoCentavos} >= 0 and ${t.totalCentavos} >= 0`),
-    check("pedido_total_confere", sql`${t.totalCentavos} = ${t.subtotalCentavos} - ${t.descontoCupomCentavos} - ${t.descontoPagamentoCentavos} + ${t.freteCentavos}`),
+    check("pedido_valores", sql`${t.subtotalCentavos} >= 0 and ${t.freteCentavos} >= 0 and ${t.descontoCupomCentavos} >= 0 and ${t.descontoPagamentoCentavos} >= 0 and ${t.descontoVendedorCentavos} >= 0 and ${t.totalCentavos} >= 0`),
+    check("pedido_total_confere", sql`${t.totalCentavos} = ${t.subtotalCentavos} - ${t.descontoCupomCentavos} - ${t.descontoPagamentoCentavos} - ${t.descontoVendedorCentavos} + ${t.freteCentavos}`),
     check("pedido_parcelas", sql`${t.parcelas} between 1 and 21`),
     check("pedido_estorno", sql`${t.estorno} is null or ${t.estorno} in ('pendente', 'feito')`),
   ],
@@ -1241,4 +1246,79 @@ export const trocaHistorico = pgTable(
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("troca_historico_troca").on(t.trocaId, t.criadoEm)],
+);
+
+/* ---------------------------------------------------------------- link de pagamento (Passo 25) */
+
+/**
+ * Link de pagamento do vendedor: "Só o valor" (valor livre, sem produto) ou "Produtos do catálogo"
+ * (itens reais, desconto do perfil, estoque reservado até vencer). O cliente abre /pagar/<token>,
+ * confirma os dados e o pedido nasce dele (uso único). Depois disso o status segue o do pedido.
+ */
+export const linkPagamento = pgTable(
+  "link_pagamento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    token: text("token").notNull().unique(),
+    /** valor | produtos */
+    modo: text("modo").notNull(),
+    vendedorId: uuid("vendedor_id").references(() => usuario.id, { onDelete: "set null" }),
+    vendedorNome: text("vendedor_nome").notNull(),
+    clienteNome: text("cliente_nome").notNull(),
+    clienteWhatsapp: text("cliente_whatsapp"),
+    /** o que o cliente lê no "Só o valor" */
+    descricao: text("descricao").notNull().default(""),
+    subtotalCentavos: integer("subtotal_centavos").notNull(),
+    /** desconto do vendedor em centésimos de % (50 = 0,5%) */
+    descontoBp: integer("desconto_bp").notNull().default(0),
+    descontoCentavos: integer("desconto_centavos").notNull().default(0),
+    /** retirada | envio */
+    entrega: text("entrega").notNull().default("retirada"),
+    freteCentavos: integer("frete_centavos").notNull().default(0),
+    /** dá o desconto do Pix da loja sobre o total */
+    descontoPix: boolean("desconto_pix").notNull().default(false),
+    parcelasMax: integer("parcelas_max").notNull(),
+    validoAte: timestamp("valido_ate", { withTimezone: true }).notNull(),
+    /** ativo | cancelado | expirado; com pedido, quem manda é o status do pedido */
+    status: text("status").notNull().default("ativo"),
+    pedidoId: uuid("pedido_id")
+      .unique()
+      .references(() => pedido.id, { onDelete: "set null" }),
+    canceladoPor: text("cancelado_por"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("link_pagamento_status").on(t.status),
+    index("link_pagamento_vendedor").on(t.vendedorId),
+    index("link_pagamento_criado").on(t.criadoEm),
+    check("link_pagamento_modo", sql`${t.modo} in ('valor', 'produtos')`),
+    check("link_pagamento_status_valido", sql`${t.status} in ('ativo', 'cancelado', 'expirado')`),
+    check("link_pagamento_entrega", sql`${t.entrega} in ('retirada', 'envio')`),
+    check("link_pagamento_valores", sql`${t.subtotalCentavos} > 0 and ${t.descontoCentavos} >= 0 and ${t.descontoCentavos} < ${t.subtotalCentavos} and ${t.freteCentavos} >= 0 and ${t.descontoBp} between 0 and 10000`),
+    check("link_pagamento_parcelas", sql`${t.parcelasMax} between 1 and 21`),
+  ],
+);
+
+/** Itens do link (modo produtos): preço do momento em que o vendedor gerou. */
+export const linkPagamentoItem = pgTable(
+  "link_pagamento_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    linkId: uuid("link_id")
+      .notNull()
+      .references(() => linkPagamento.id, { onDelete: "cascade" }),
+    produtoId: uuid("produto_id").references(() => produto.id, { onDelete: "set null" }),
+    variacaoId: uuid("variacao_id")
+      .notNull()
+      .references(() => variacao.id, { onDelete: "restrict" }),
+    sku: text("sku").notNull(),
+    nome: text("nome").notNull(),
+    variacaoTexto: text("variacao_texto").notNull().default(""),
+    qtd: integer("qtd").notNull(),
+    precoCentavos: integer("preco_centavos").notNull(),
+    precoDeCentavos: integer("preco_de_centavos"),
+    pesoGramas: integer("peso_gramas"),
+  },
+  (t) => [index("link_pagamento_item_link").on(t.linkId), check("link_pagamento_item_valores", sql`${t.qtd} > 0 and ${t.precoCentavos} > 0`)],
 );

@@ -5,20 +5,15 @@
  * O carrinho é achado pelo cookie httpOnly `sb_carrinho`; tudo que volta já vem calculado no servidor.
  * Entrada validada com Zod (CLAUDE.md: validação nas bordas). Nada de dado de cartão passa por aqui.
  */
-import { randomBytes } from "node:crypto";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { variacaoIdsPorSku } from "@/modules/loja/repositorio";
+import { aparelho, comDestinatario, Contato, contexto, Endereco, type EnderecoEntrada, https, UFS } from "./borda";
 import * as repo from "./repositorio";
-import { cepValido, FORMAS_PAGAMENTO, MAX_QTD_ITEM, soDigitos, telefoneValido, tipoDocumento } from "./regras";
+import { cepValido, FORMAS_PAGAMENTO, MAX_QTD_ITEM, soDigitos } from "./regras";
 
 const COOKIE = "sb_carrinho";
 const DIAS = 60;
-
-async function https() {
-  const h = await headers();
-  return h.get("x-forwarded-proto") === "https" || (process.env.APP_URL ?? "").startsWith("https://");
-}
 
 async function idDoCookie() {
   const id = (await cookies()).get(COOKIE)?.value ?? null;
@@ -33,25 +28,6 @@ async function idOuNovo() {
   (await cookies()).set(COOKIE, novo, { httpOnly: true, secure: await https(), sameSite: "lax", path: "/", maxAge: DIAS * 86_400 });
   await aparelho();
   return novo;
-}
-
-/**
- * Identificação do aparelho para a rede de vínculos do antifraude: um código aleatório num cookie
- * de 2 anos, sem nenhum dado pessoal. Sinal fraco (some ao limpar os cookies), nunca decide sozinho.
- */
-const COOKIE_APARELHO = "sb_aparelho";
-async function aparelho() {
-  const jar = await cookies();
-  const atual = jar.get(COOKIE_APARELHO)?.value;
-  if (atual && /^[A-Za-z0-9_-]{22}$/.test(atual)) return atual;
-  const novo = randomBytes(16).toString("base64url");
-  jar.set(COOKIE_APARELHO, novo, { httpOnly: true, secure: await https(), sameSite: "lax", path: "/", maxAge: 730 * 86_400 });
-  return novo;
-}
-
-async function contexto() {
-  const h = await headers();
-  return { ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined, navegador: h.get("user-agent") ?? undefined };
 }
 
 const Escolha = z
@@ -147,7 +123,6 @@ export async function calcularFrete(cep: string, escolha?: EscolhaEntrada): Prom
 
 /* ---------------------------------------------------------------- CEP → endereço */
 
-const UFS = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"] as const;
 
 /** Endereço pelo CEP (ViaCEP). Fora do ar ou CEP sem rua: o cliente digita. */
 export async function enderecoDoCep(cep: string): Promise<{ logradouro: string; bairro: string; cidade: string; uf: string } | null> {
@@ -165,26 +140,8 @@ export async function enderecoDoCep(cep: string): Promise<{ logradouro: string; 
 
 /* ---------------------------------------------------------------- finalizar */
 
-const texto = (min: number, max: number, msg: string) => z.string().trim().min(min, msg).max(max, msg);
-
-const Endereco = z.object({
-  destinatario: z.string().trim().max(80).default(""),
-  cep: z.string().refine(cepValido, "CEP inválido."),
-  logradouro: texto(2, 120, "Informe a rua."),
-  numero: texto(1, 20, "Informe o número (ou S/N)."),
-  complemento: z.string().trim().max(80).default(""),
-  bairro: texto(2, 80, "Informe o bairro."),
-  cidade: texto(2, 80, "Informe a cidade."),
-  uf: z.enum(UFS, { message: "Escolha o estado." }),
-});
-
 const Finalizar = z.object({
-  contato: z.object({
-    nome: texto(5, 100, "Informe o nome completo.").refine((n) => n.split(/\s+/).length >= 2, "Informe o nome completo."),
-    documento: z.string().refine((d) => tipoDocumento(d) !== null, "CPF ou CNPJ inválido."),
-    email: z.string().trim().toLowerCase().email("E-mail inválido.").max(120),
-    whatsapp: z.string().refine(telefoneValido, "WhatsApp com DDD, por exemplo (48) 99999-0000."),
-  }),
+  contato: Contato,
   aceitaWhatsapp: z.boolean(),
   endereco: Endereco,
   entrega: Endereco.nullable(),
@@ -205,7 +162,7 @@ export async function finalizarPedido(entrada: unknown): Promise<RespostaFinaliz
   const id = await idDoCookie();
   if (!id) return { ok: false, erro: "Seu carrinho está vazio." };
   const e = r.data;
-  const comNome = (x: z.infer<typeof Endereco>) => ({ ...x, cep: soDigitos(x.cep), destinatario: x.destinatario || e.contato.nome });
+  const comNome = (x: EnderecoEntrada) => comDestinatario(x, e.contato.nome);
   const res = await repo.criarPedido(id, { ...e, endereco: comNome(e.endereco), entrega: e.entrega ? comNome(e.entrega) : null }, { ...(await contexto()), aparelho: await aparelho() });
   if (res.ok) return { ok: true, token: res.token };
   return { ok: false, erro: res.erro, visao: res.mudou ? await repo.visaoDoCarrinho(id, { freteFormaId: e.freteFormaId, forma: e.forma, parcelas: e.parcelas }, e.entrega?.cep ?? e.endereco.cep) : undefined };
