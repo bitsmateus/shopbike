@@ -4,11 +4,12 @@ import { bancoConfigurado } from "@/db";
 import { exigirUsuario } from "@/modules/auth";
 import { painelBruning } from "@/modules/erp-bruning/repositorio";
 import { numero } from "@/lib/format";
-import { tokensApi } from "@/mock/painel";
+import { listarTokens, resumoApi } from "@/modules/api/repositorio";
 import { cn } from "@/lib/format";
 import { Icon, type IconName } from "@/ui/icons";
-import { Botao, Cabecalho, Card, Chip, Vazio } from "@/ui/painel/ui";
+import { Cabecalho, Card } from "@/ui/painel/ui";
 import { LogBruning, SaudeBruning, VendasComErro } from "./bruning";
+import { TokensApi } from "./tokens";
 
 export const metadata: Metadata = { title: "Integrações" };
 
@@ -18,7 +19,6 @@ const servicos: { nome: string; uso: string; status: "ok" | "aviso" | "pendente"
   { nome: "Pix", uso: "QR dinâmico e baixa automática", status: "pendente", detalhe: "Provedor a definir", icon: "pix" },
   { nome: "Correios", uso: "Preço, prazo, etiqueta e rastreio", status: "pendente", detalhe: "Aguardando credenciais do contrato", icon: "truck" },
   { nome: "NX · WhatsApp oficial", uso: "Notificações e recuperação", status: "pendente", detalhe: "Aguardando templates aprovados na Meta", icon: "whatsapp" },
-  { nome: "Agente de IA (n8n)", uso: "Catálogo e status de pedido", status: "pendente", detalhe: "Não conectado", icon: "users" },
 ];
 
 const tom = { ok: "bg-ok", aviso: "bg-[#e7a33e]", pendente: "bg-line-2" } as const;
@@ -29,7 +29,15 @@ const dataHora = (d: string) => new Date(d).toLocaleString("pt-BR", { timeZone: 
 export default async function IntegracoesPage() {
   await connection();
   await exigirUsuario();
-  const b = bancoConfigurado() ? await painelBruning() : null;
+  const banco = bancoConfigurado();
+  const [b, tokens, api] = banco ? await Promise.all([painelBruning(), listarTokens(), resumoApi()]) : [null, [], { ativos: 0, ultimoUso: null }];
+  const ia = {
+    nome: "Agente de IA (n8n)",
+    uso: "Catálogo e status de pedido",
+    status: api.ultimoUso ? ("ok" as const) : ("pendente" as const),
+    detalhe: api.ultimoUso ? `Última chamada ${dataHora(api.ultimoUso.toISOString())}` : api.ativos ? "Token criado, ainda sem chamadas" : "Crie um token abaixo",
+    icon: "ia" as IconName,
+  };
   return (
     <>
       <Cabecalho
@@ -43,7 +51,7 @@ export default async function IntegracoesPage() {
       {b && <SaudeBruning p={b} />}
       <div className="mt-4" />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {servicos.map((s) => (
+        {[...servicos, ia].map((s) => (
           <Card key={s.nome} className="p-4">
             <div className="flex items-start gap-3">
               <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white ring-1 ring-black/5">
@@ -65,51 +73,16 @@ export default async function IntegracoesPage() {
       <VendasComErro itens={b?.comErro ?? []} />
       {b && <LogBruning log={b.log} />}
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-        <Card titulo="Tokens de API" ferramentas={<Botao tom="ink"><Icon name="plus" className="size-4" /> Novo token</Botao>} className="overflow-hidden">
-          {tokensApi.length === 0 ? (
-            <Vazio icone="lock" titulo="Nenhum token criado" texto="Crie um token para cada integração que chama a loja (IA, CRM)." />
-          ) : (
-          <div className="-mx-5 overflow-x-auto">
-            <table className="tabela min-w-[720px]">
-              <thead>
-                <tr>
-                  <th>Integração</th>
-                  <th>Pode acessar</th>
-                  <th>Limite</th>
-                  <th>Último uso</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {tokensApi.map((t) => (
-                  <tr key={t.nome}>
-                    <td>
-                      <span className="block font-semibold">{t.nome}</span>
-                      <span className="font-mono text-xs text-muted">sb_live_••••••••{t.nome.length}f2</span>
-                    </td>
-                    <td className="max-w-[260px] text-sm">{t.escopo}</td>
-                    <td>
-                      <Chip>{t.limite}</Chip>
-                    </td>
-                    <td className="text-sm">{t.ultimoUso}</td>
-                    <td className="text-right">
-                      <button className="text-sm font-semibold text-danger">Revogar</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          )}
-          <p className="mt-3 text-xs text-muted">O token aparece uma única vez, na criação. Cada chamada fica no log com data, rota e resultado.</p>
-        </Card>
+        <TokensApi tokens={tokens.map((t) => ({ ...t, criadoEm: t.criadoEm.toISOString(), ultimoUsoEm: t.ultimoUsoEm?.toISOString() ?? null }))} />
         <Card titulo="API para a IA de vendas">
           <ul className="space-y-2 font-mono text-xs">
             {[
+              ["GET", "/api/ia/catalogo (sincronização)"],
               ["GET", "/api/ia/produtos?q=mtb aro 29&max=5000"],
-              ["GET", "/api/ia/produtos/{slug}"],
-              ["GET", "/api/ia/pedidos/{numero}?cpf=…"],
-              ["POST", "/api/ia/links (com aprovação do vendedor)"],
+              ["GET", "/api/ia/produtos/{id}"],
+              ["GET", "/api/ia/categorias"],
+              ["POST", "/api/ia/frete"],
+              ["POST", "/api/ia/pedidos/status (número + CPF)"],
             ].map(([m, r]) => (
               <li key={r} className="tile flex items-center gap-2 p-2.5">
                 <span className={cn("rounded-md px-1.5 py-0.5 font-bold", m === "GET" ? "bg-ok-50 text-ok" : "bg-info-50 text-info")}>{m}</span>
@@ -117,9 +90,9 @@ export default async function IntegracoesPage() {
               </li>
             ))}
           </ul>
-          <Botao tom="ghost" className="mt-3">
+          <a href="/api/ia/openapi.json" target="_blank" rel="noopener" className="mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold ring-1 ring-line hover:bg-snow">
             <Icon name="doc" className="size-4" /> Documentação (OpenAPI)
-          </Botao>
+          </a>
         </Card>
       </div>
     </>

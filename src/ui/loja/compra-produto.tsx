@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cn, reais } from "@/lib/format";
 import { notaTexto } from "@/modules/avaliacoes";
-import { textoEstoque, type FotoLoja, type ProdutoLoja } from "@/modules/loja";
+import { corPeloSlug, textoEstoque, type FotoLoja, type ProdutoLoja } from "@/modules/loja";
 import { precoAVista, tabelaParcelas } from "@/modules/precos/parcelamento";
 import { Icon } from "@/ui/icons";
 import { useCarrinho } from "./carrinho";
@@ -29,6 +29,12 @@ export function CompraProduto({ p, nota }: { p: ProdutoLoja; nota?: { media: num
   const [foto, setFoto] = useState(0);
   const [erro, setErro] = useState("");
   const [verParcelas, setVerParcelas] = useState(false);
+  // link com ?cor= (IA, feed de catálogo): abre na cor pedida; lido no navegador para a página continuar em cache
+  useEffect(() => {
+    const c = corPeloSlug(p.cores, new URLSearchParams(window.location.search).get("cor"));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lê o endereço só no navegador (a página fica em cache)
+    if (c) setCor(c);
+  }, [p.cores]);
 
   const hex = p.cores.find((c) => c.nome === cor)?.hex;
   const fotos = useMemo(() => fotosDaCor(p.fotos, cor), [p.fotos, cor]);

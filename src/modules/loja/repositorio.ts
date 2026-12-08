@@ -19,6 +19,7 @@ import {
   coresDasVariacoes,
   selosDoProduto,
   SLUG_BICICLETAS,
+  slugCor,
   tamanhosDasVariacoes,
   termosDaBusca,
   type CardLoja,
@@ -369,6 +370,86 @@ export async function cardsPorIds(ids: string[]) {
   const cards = await montarCards(await linhas(inArray(produto.id, unicos), undefined, unicos.length));
   const pos = new Map(unicos.map((id, i) => [id, i]));
   return cards.sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
+}
+
+/**
+ * Produtos para a API da IA (Passo 26): da categoria (e de baixo) e/ou dentre os ids achados pela busca.
+ * Sem nenhum dos dois, os atualizados por último. Até 300; os filtros finos (preço, aro, tamanho) vêm depois.
+ * Categoria inexistente ou escondida: lista vazia.
+ */
+export async function cardsParaApi(o: { categoriaSlug?: string; ids?: string[] }): Promise<CardLoja[]> {
+  const conds: SQL[] = [];
+  if (o.categoriaSlug) {
+    const cats = await todasCategorias();
+    const c = cats.find((x) => x.slug === o.categoriaSlug);
+    if (!c || !visivel(cats, c.id)) return [];
+    conds.push(naCategoria(subarvore(cats, c.id)));
+  }
+  if (o.ids) {
+    const ids = [...new Set(o.ids)].filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+    if (!ids.length) return [];
+    conds.push(inArray(produto.id, ids));
+    const cards = await montarCards(await linhas(and(...conds), undefined, ids.length));
+    const pos = new Map(ids.map((id, i) => [id, i]));
+    return cards.sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
+  }
+  return montarCards(await linhas(conds.length ? and(...conds) : undefined, [desc(produto.atualizadoEm)], 300));
+}
+
+/**
+ * Catálogo inteiro para o feed da IA (Passo 26): os ativos, com preço vigente, trilha, descrição e variações.
+ * Uma passada só (sem consulta por produto). "Sob consulta" fica fora: não tem preço para a IA citar.
+ */
+export async function catalogoParaApi() {
+  const ls = await linhas(eq(produto.sobConsulta, false), [asc(produto.nome)], 20_000);
+  if (!ls.length) return [];
+  const ids = ls.map((l) => l.id);
+  const [cards, cats, vs, textos] = await Promise.all([
+    montarCards(ls),
+    todasCategorias(),
+    variacoesDe(ids),
+    db().select({ id: produto.id, descricao: produto.descricao }).from(produto).where(inArray(produto.id, ids)),
+  ]);
+  const porProduto = new Map<string, typeof vs>();
+  for (const v of vs) porProduto.set(v.produtoId, [...(porProduto.get(v.produtoId) ?? []), v]);
+  const descricao = new Map(textos.map((t) => [t.id, t.descricao]));
+  const linha = new Map(ls.map((l) => [l.id, l]));
+  return cards.map((c) => {
+    const l = linha.get(c.id)!;
+    return {
+      card: c,
+      seminova: !!l.seminova,
+      trilha: caminho(cats, l.principalId)
+        .filter((x) => x.ativo)
+        .map((x) => ({ nome: x.nome, slug: x.slug })),
+      descricao: descricao.get(c.id) ?? "",
+      variacoes: (porProduto.get(c.id) ?? []).map((v) => ({ sku: v.sku, tamanho: v.tamanho, cor: v.cor, aro: v.aro ?? "", disponivel: v.disponivel })),
+    };
+  });
+}
+
+/** Categorias visíveis na loja, com a trilha ("Bicicletas > Mountain Bike"), para a IA mandar a página certa. */
+export async function categoriasParaApi() {
+  const cats = await todasCategorias();
+  return cats
+    .filter((c) => visivel(cats, c.id))
+    .map((c) => ({ slug: c.slug, nome: c.nome, trilha: caminho(cats, c.id).map((x) => x.nome).join(" > ") }))
+    .sort((a, b) => a.trilha.localeCompare(b.trilha, "pt-BR"));
+}
+
+/** Variação para o frete da IA: a do tamanho/cor pedidos com estoque; senão a primeira com estoque; senão a primeira. */
+export async function variacaoParaFrete(slug: string, cor: string | null, tamanho: string | null) {
+  const [l] = await linhas(eq(produto.slug, slug), undefined, 1);
+  if (!l) return null;
+  const vs = await db()
+    .select({ id: variacao.id, tamanho: variacao.tamanho, cor: variacao.cor, disponivel: sql<number>`greatest(${variacao.estoque} - ${variacao.reservado}, 0)::int` })
+    .from(variacao)
+    .where(and(eq(variacao.produtoId, l.id), eq(variacao.ativo, true)))
+    .orderBy(asc(variacao.ordem), asc(variacao.sku));
+  const norm = (x: string) => x.trim().toLowerCase();
+  const candidatas = vs.filter((v) => (!cor || slugCor(v.cor) === cor) && (!tamanho || norm(v.tamanho) === norm(tamanho)));
+  const escolha = candidatas.find((v) => v.disponivel > 0) ?? vs.find((v) => v.disponivel > 0) ?? vs[0];
+  return escolha?.id ?? null;
 }
 
 /* ---------------------------------------------------------------- carrinho e pedido (Passo 16) */

@@ -105,6 +105,16 @@ export function coresDasVariacoes(vs: VariacaoBruta[]): CorLoja[] {
 
 const unicos = (xs: string[]) => [...new Set(xs.filter(Boolean))];
 
+/** Cor no endereço do produto (?cor=azul-petroleo): links da IA e do feed de catálogo abrem já na cor certa. */
+export const slugCor = (nome: string) =>
+  semAcento(nome)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** A cor do produto que casa com o ?cor= do endereço, ou null. */
+export const corPeloSlug = (cores: { nome: string }[], valor: string | null) => (valor ? (cores.find((c) => slugCor(c.nome) === valor)?.nome ?? null) : null);
+
 export function tamanhosDasVariacoes(vs: VariacaoBruta[]) {
   return unicos(vs.map((v) => v.tamanho));
 }

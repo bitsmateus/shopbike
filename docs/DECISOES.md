@@ -662,3 +662,46 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
   - **o CI estava vermelho desde o Passo 23 (parte 3)** por outro motivo: o teste de "Mais vendidos" esperava o produto do teste em 1º, mas outros arquivos também vendem e, no CI, a ordem deles muda. Agora confere que o produto entra na vitrine e fica à frente de um produto mais novo sem venda;
   - o teste do catálogo de exemplo, que às vezes falhava conforme a ordem dos arquivos (uma troca ainda apontava para um pedido), agora limpa os pedidos com `truncate … cascade`.
 - **Achado no teste:** as caixas de resposta da fila tinham o mesmo rótulo; agora cada uma diz de quem é ("Resposta à pergunta de João T."), para leitor de tela e teclado.
+
+## 08/12/2026 · Etapa 9, Passo 26 (parte 1): API para a IA (n8n)
+
+- **Contexto:** a Bia (agente de vendas no WhatsApp) roda no n8n do Mateus. As ferramentas dela hoje leem a Climba:
+  - Buscar_Produtos e Consultar_Produto_Atual usam a tabela `shopbike_catalogo` do n8n, que um fluxo enche a cada 2 h com `GET ml.shopbike.com.br/api/v1/products`;
+  - Calcular_Frete raspa a página do produto e o cálculo de frete da Climba.
+  - A Bia não tem acesso a pedidos.
+- **Decisão:** a plataforma oferece uma API própria em `/api/ia/*` para o n8n trocar a fonte na virada. Endpoints:
+  - `GET /api/ia/catalogo`: feed com uma linha por produto + cor em estoque, no formato da tabela atual (produtoId, nome, permalink, preço, estoque, variantes, tipo, categorias, descrição, busca, promo), mais `quadros`, `aros` e `precoPixCentavos`;
+  - `GET /api/ia/produtos?q=&categoria=&min=&max=&aro=&tamanho=`: busca (até 20 resultados);
+  - `GET /api/ia/produtos/{id}`: detalhe no lugar do Consultar_Produto_Atual. O id é o `slug` ou `slug~cor`, e também aceita o link do produto;
+  - `GET /api/ia/categorias`;
+  - `POST /api/ia/frete` `{produto, cep, tamanho?}`: usa as mesmas regras de frete do checkout, sem raspar página;
+  - `POST /api/ia/pedidos/status` `{numero, cpf}`: status do pedido para o cliente. O CPF vai no corpo, nunca na URL, para não cair em log de proxy;
+  - `GET /api/ia/openapi.json`: a documentação (OpenAPI 3.1), pública.
+- **Valores em centavos**, com o texto pronto ("R$ 55,00"). O n8n hoje divide por 100; na virada ele passa a usar os campos `…Centavos` e os textos prontos.
+- **Pix:** vem da configuração da loja (`precoPixCentavos`). O n8n hoje calcula 5% fixo; na virada deve usar o campo, para não divergir se o desconto mudar.
+- **A API não manda instruções para a IA** (os textos `aviso` de hoje). Ela devolve dados; o prompt e os avisos continuam no n8n. Assim, mudar o tom da Bia não exige deploy da loja.
+- **Pedido para a IA:** só o número, o status em linguagem de cliente (`aguardando_pagamento`, `em_conferencia`, `pago`, `em_separacao`, `faturado`, `enviado`, `pronto_para_retirar`, `entregue`, `cancelado`, `nao_concluido`), datas, total, forma de pagamento, frete, rastreio e itens.
+  - Só o primeiro nome do cliente.
+  - Sem endereço, e-mail, telefone ou CPF.
+  - "Em análise" e "bloqueado" do antifraude aparecem como "em conferência" e "não concluído": a IA não conta ao cliente que o pedido caiu no antifraude.
+- **Tokens (Integrações → Tokens de API, permissão `usuarios`):**
+  - formato `sb_live_…`, mostrado **uma vez**. O banco guarda só o hash SHA-256 e o prefixo para identificar;
+  - acessos por token: `catalogo` e `pedidos`;
+  - limite por minuto (1 a 600, padrão 60); acima disso a resposta é 429 com `retry-after`;
+  - criar e revogar ficam na auditoria;
+  - cada chamada grava método, rota, status e tempo em `api_log` (sem corpo, sem CPF), apagado após 30 dias. O painel mostra o uso e os erros de 24 h.
+- **Cor na página do produto:** o link `?cor=<cor>` abre o produto com a cor escolhida, para o link que a IA manda cair na cor certa. A leitura é no navegador, para a página continuar em cache.
+- **Virada no n8n (no go-live, não agora; os fluxos da Bia estão em produção e não foram mexidos):**
+  - sincronizar catálogo: a fonte passa a ser `GET /api/ia/catalogo` com o token, usando `precoCentavos`, `precoPixCentavos` e `quadros`;
+  - Consultar_Produto_Atual: não tirar mais os não-números do id (o id agora é o slug);
+  - Calcular_Frete: `POST /api/ia/frete`, sem raspar página;
+  - nova ferramenta opcional "status do pedido" (token com acesso `pedidos`).
+- **Fica para depois:** a IA criar link de pagamento.
+- **Segurança:** o JSON do fluxo da Bia tem o token da API NX em texto no nó Config. Recomendado passar para uma credencial do n8n. Ele não foi copiado para o projeto.
+- **Teste na prática (imagem Docker):**
+  - token criado no painel e mostrado uma vez;
+  - sem token e token falso dão 401; token sem acesso a pedidos dá 403; acima do limite dá 429 com `retry-after: 60`;
+  - busca, detalhe, 404, feed, categorias, frete (CEP inválido dá 400) e pedido inexistente (404) funcionaram;
+  - contadores do painel e auditoria batem;
+  - os dois tokens de teste foram revogados.
+- **Pendente de testar:** o frete local só devolveu a retirada na loja, porque não há transportadora configurada neste ambiente. O caso de pedido encontrado ficou no teste de integração, porque o banco local não tem pedidos.

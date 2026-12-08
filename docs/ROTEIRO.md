@@ -65,7 +65,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 | 23 | Trocas e devoluções, clientes e área do cliente | ✅ área do cliente, clientes no painel (oportunidades, grupos, cadastro, fila LGPD) e trocas e devoluções (área e painel, vale-compra, estoque); ⏳ preço por grupo (lojista), fotos na troca (R2), etiqueta reversa (Correios) |
 | 24 | Notificações WhatsApp (NX) e e-mail, recuperação de carrinho e Pix | ⏳ templates aprovados na Meta |
 | 25 | Link de pagamento do vendedor, cupons, promoções, leads, avaliações | ✅ link de pagamento (só o valor ou produtos, desconto do perfil, reserva de estoque, antifraude, venda do vendedor); cupom automático e de vendedor; leads (pop-up, rodapé, exportar, revelar, excluir) e avise-me; avaliações nativas (compra verificada) e perguntas, com moderação e aggregateRating; promoções do marketing lidas do banco, com vendas no período |
-| 26 | API para a IA (n8n) e para o CRM NX; relatórios lendo o banco; GA4, Meta Pixel e CAPI | |
+| 26 | API para a IA (n8n) e para o CRM NX; relatórios lendo o banco; GA4, Meta Pixel e CAPI | ✅ API para a IA (`/api/ia`: feed do catálogo, busca, detalhe, frete, status do pedido, OpenAPI; tokens no painel com limite e log); ⏳ virada da Bia no n8n (go-live), CRM NX, relatórios, GA4/Pixel/CAPI |
 | 27 | **Servidor da ShopBike:** Easypanel (ou Docker) no servidor novo, homologação com domínio e HTTPS, restauração do banco e dos arquivos se já houver dados | ⏳ servidor da ShopBike |
 | 28 | Migração da Climba, redirecionamentos 301, testes com a equipe, treinamento e virada | ⏳ exportações da Climba, DNS |
 

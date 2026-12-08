@@ -1449,3 +1449,43 @@ export const pergunta = pgTable(
     check("pergunta_status_valido", sql`${t.status} in ('pendente', 'publicada', 'recusada')`),
   ],
 );
+
+/* ================================================================ API para integrações (Passo 26) */
+
+/**
+ * Token de API por integração (IA no n8n, CRM NX…). O token só aparece na criação; aqui fica o hash.
+ * `escopos` diz o que ele lê (catalogo | pedidos); `limitePorMinuto` segura abuso e varredura.
+ */
+export const tokenApi = pgTable(
+  "token_api",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nome: text("nome").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    /** início do token, para reconhecer no painel (ex.: sb_live_a1b2) */
+    prefixo: text("prefixo").notNull(),
+    escopos: text("escopos").array().notNull(),
+    limitePorMinuto: integer("limite_por_minuto").notNull().default(60),
+    criadoPor: uuid("criado_por").references(() => usuario.id, { onDelete: "set null" }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    ultimoUsoEm: timestamp("ultimo_uso_em", { withTimezone: true }),
+    revogadoEm: timestamp("revogado_em", { withTimezone: true }),
+    revogadoPor: text("revogado_por"),
+  },
+  (t) => [uniqueIndex("token_api_hash").on(t.tokenHash), check("token_api_limite", sql`${t.limitePorMinuto} between 1 and 600`)],
+);
+
+/** Cada chamada à API: rota, resultado e tempo. Sem parâmetros (podem ter CPF). Apagado depois de 30 dias. */
+export const apiLog = pgTable(
+  "api_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenId: uuid("token_id").references(() => tokenApi.id, { onDelete: "cascade" }),
+    metodo: text("metodo").notNull(),
+    rota: text("rota").notNull(),
+    status: integer("status").notNull(),
+    ms: integer("ms"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("api_log_token").on(t.tokenId, t.criadoEm), index("api_log_criado").on(t.criadoEm)],
+);
