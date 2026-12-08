@@ -866,3 +866,26 @@ A exportação da Climba ainda não chegou. Esta parte cuida do que não depende
   - o vínculo exato depende da exportação (o Passo 12 chama `vincularEnderecos`);
   - as 22 páginas institucionais precisam ser criadas no editor ou ganhar destino;
   - **[A CONFIRMAR]** o aviso prévio e a multa do contrato da Climba.
+
+## 08/12/2026 · Etapa 9, Passo 28 (parte 2): páginas institucionais
+
+- **O que mudou:** as 22 páginas da Climba que não tinham par na loja nova agora existem no editor, com o mesmo endereço. As do `/pages/` ficam em `/{slug}`, como a regra de redirecionamento já previa.
+- **Como entram:** no editor, aba Páginas, o botão "Incluir páginas institucionais" põe no rascunho as que faltam, sem tocar em página que já usa o mesmo endereço, e liga os links do rodapé (`Texto | /endereco`; antes todos iam para `#`). A loja só muda ao publicar, e a publicação já fica na auditoria. Código em `src/modules/vitrine/institucionais.ts` (fora do index, para os textos não irem para a loja). Motivo: a vitrine fica no banco, então a mesma ação serve no local, na homologação e no servidor.
+- **Textos:** tirados das páginas atuais da shopbike.com.br (08/12/2026) e ajustados à loja nova:
+  - sem boleto, depósito, dois cartões nem parcelas acima de 12x (regra do projeto até a Rede confirmar). O desconto à vista e as parcelas remetem ao que aparece em cada produto, porque os dois são configuráveis no painel;
+  - os termos tinham "(NÚMERO DO CNPJ)" e "site /" sem preencher; entrou o CNPJ e o endereço do site;
+  - certificados citados (Let's Encrypt, Comodo, Site Seguro) viraram "certificado SSL (HTTPS)";
+  - a privacidade ganhou cookies com consentimento (GA4 e Meta), dados do cartão (não gravados) e direitos da LGPD (Minha conta › Privacidade e Meus dados);
+  - "Como comprar" descreve o checkout novo (sem cadastro prévio, Pix e cartão);
+  - a lista de presentes não existe na loja nova: a página orienta a falar com a equipe.
+- **Vitrines:** destaques, promoções e lançamentos usam blocos de produtos. Ainda não há fonte "lançamentos", então a página usa mais vendidos e MTB (`TODO(confirmar)`).
+- **`/pages/pagina-para-testes`:** destino manual `/`, pela tela Endereços da Climba.
+- **Teste prático (imagem de produção):**
+  - as 22 páginas entraram pelo editor e 12 links do rodapé foram ligados; publicado;
+  - a cobertura de páginas ficou em 24 de 24;
+  - a conferência dos 3.009 endereços deu 0 falhas (antes eram 22). Os provisórios são os produtos e categorias em rascunho no banco local.
+- **[A CONFIRMAR] com a ShopBike antes da virada:**
+  - revisão jurídica da privacidade, dos termos e da troca/garantia (a troca diz "não faz troca de produtos", e os termos falam em troca);
+  - as regras do frete grátis (valores por estado e seminovas para todo o Brasil) iguais às cadastradas no painel;
+  - as condições do seguro grátis de 14 meses das MTB;
+  - o WhatsApp (48) 3632-2030, que hoje é o mesmo número do telefone.

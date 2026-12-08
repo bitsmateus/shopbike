@@ -181,7 +181,7 @@ export const CAMPOS_CABECALHO: Campo[] = [
 ];
 
 export const CAMPOS_RODAPE: Campo[] = [
-  { k: "colunas", l: "Colunas de links", t: "list", it: [{ k: "titulo", l: "Título", t: "text" }, { k: "links", l: "Links (um por linha)", t: "area" }], novo: { titulo: "Nova coluna", links: "Link 1\nLink 2" } },
+  { k: "colunas", l: "Colunas de links", t: "list", it: [{ k: "titulo", l: "Título", t: "text" }, { k: "links", l: "Links (um por linha: Texto | /endereco)", t: "area" }], novo: { titulo: "Nova coluna", links: "Link 1\nLink 2" } },
   { k: "whatsapp", l: "WhatsApp", t: "text" },
   { k: "telefone", l: "Telefone", t: "text" },
   { k: "email", l: "E-mail", t: "text" },

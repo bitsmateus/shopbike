@@ -118,3 +118,10 @@ export function trocarUrls(json: string, mapa: Map<string, string>): string {
   if (!mapa.size) return json;
   return json.replace(/"(\/api\/vitrine\/midia\/[0-9a-f-]{36}\.(?:jpg|png|webp))"/g, (todo, url: string) => (mapa.has(url) ? JSON.stringify(mapa.get(url)) : todo));
 }
+
+/** Uma linha de link do rodapé: "Texto | /endereco" (sem "|", só texto). */
+export function lerLinkRodape(linha: string): { texto: string; link: string } {
+  const i = linha.lastIndexOf("|");
+  if (i < 0) return { texto: linha.trim(), link: "" };
+  return { texto: linha.slice(0, i).trim(), link: linha.slice(i + 1).trim() };
+}

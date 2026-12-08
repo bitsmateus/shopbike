@@ -20,6 +20,7 @@ import {
 } from "@/modules/vitrine";
 import { TIPOS_ACEITOS } from "@/modules/midia";
 import { descartarRascunho, enviarImagem, publicarSite, salvarRascunho } from "@/modules/vitrine/acoes";
+import { incluirInstitucionais, institucionaisFaltando } from "@/modules/vitrine/institucionais";
 import { Icon, type IconName } from "@/ui/icons";
 import type { VitrinesLoja } from "@/modules/loja";
 import { BlocoSite, CabecalhoSite, RodapeSite, ROTULO_BLOCO, varsDoSite, type ModoEditor } from "@/ui/loja/blocos/site";
@@ -263,6 +264,7 @@ export function EditorVisual({ inicial, publicado, revisao, paginaInicial, vitri
   }, [ajustar]);
 
   const avisar = useCallback((msg: string, desfazer = false) => setAviso({ msg, desfazer }), []);
+  const faltando = useMemo(() => institucionaisFaltando(site).length, [site]);
   useEffect(() => {
     if (!aviso) return;
     const t = setTimeout(() => setAviso(null), 4500);
@@ -787,6 +789,26 @@ export function EditorVisual({ inicial, publicado, revisao, paginaInicial, vitri
                   <Icon name="plus" className="ev-ic" />
                   Nova página
                 </button>
+                {faltando > 0 && (
+                  <>
+                    <button
+                      className="ev-btn add"
+                      style={{ marginTop: 8 }}
+                      onClick={() => {
+                        const r = incluirInstitucionais(siteRef.current);
+                        mudar((s) => {
+                          s.paginas = r.site.paginas;
+                          s.rodape = r.site.rodape;
+                        }, `${r.incluidas.length} páginas institucionais incluídas`);
+                        avisar(`${r.incluidas.length} páginas incluídas${r.linksLigados ? ` e ${r.linksLigados} links do rodapé ligados` : ""}. Revise e publique para irem ao ar.`);
+                      }}
+                    >
+                      <Icon name="plus" className="ev-ic" />
+                      Incluir páginas institucionais ({faltando})
+                    </button>
+                    <p className="ev-hint">Políticas, regulamentos, contato e vitrines com os mesmos endereços da loja de hoje, para os links antigos (301) caírem na página certa.</p>
+                  </>
+                )}
                 <p className="ev-hint">Um hotsite pode substituir a página inicial num período (ex.: virada da Black Friday à meia-noite).</p>
               </>
             )}

@@ -6,4 +6,5 @@
  */
 export * from "./tipos";
 export { PROPS_PADRAO, ESTILO_PADRAO, novoBloco, novoId, sitePadrao } from "./padrao";
-export { FONTES, blocosNoAr, duplicarBloco, fontesDosBlocos, inserirBloco, moverBloco, moverPara, paginaInicialVigente, paginaNoAr, paginaPorSlug, precoDoCard, removerBloco, trocarUrls, urlsLegadas } from "./operacoes";
+export { FONTES, blocosNoAr, duplicarBloco, fontesDosBlocos, inserirBloco, lerLinkRodape, moverBloco, moverPara, paginaInicialVigente, paginaNoAr, paginaPorSlug, precoDoCard, removerBloco, trocarUrls, urlsLegadas } from "./operacoes";
+// páginas institucionais (textos grandes): importe de "@/modules/vitrine/institucionais" só no editor

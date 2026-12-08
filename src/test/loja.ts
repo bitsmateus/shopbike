@@ -14,7 +14,8 @@ import { criarUsuario, db } from "./apoio";
 export const ctx = { ip: `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` };
 export const ipUnico = () => `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
 let n = 0;
-export const unico = () => `${Date.now().toString(36)}p${++n}`;
+/** Único entre arquivos que rodam em paralelo (só a hora repetia e um teste via o cliente do outro). */
+export const unico = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}p${++n}`;
 
 export async function admin(): Promise<UsuarioSessao> {
   const u = await criarUsuario();

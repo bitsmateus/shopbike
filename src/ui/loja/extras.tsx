@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/ui/icons";
 
@@ -18,7 +19,7 @@ export function WhatsFlutuante() {
 
 import { CHAVE_CONSENTIMENTO as CHAVE, EVENTO_CONSENTIMENTO } from "./rastreio";
 
-// TODO(confirmar): texto da política de privacidade (a ShopBike/jurídico fornece); o link aponta para ela quando a página existir
+// TODO(confirmar): texto da política de privacidade revisado pela ShopBike/jurídico (página do editor, Passo 28)
 export function AvisoCookies() {
   const [visivel, setVisivel] = useState(false);
   useEffect(() => {
@@ -40,7 +41,7 @@ export function AvisoCookies() {
   return (
     <div className="rise fixed inset-x-4 bottom-20 z-30 mx-auto max-w-xl rounded-3xl bg-white p-4 shadow-[var(--shadow-pop)] ring-1 ring-line sm:bottom-6">
       <p className="text-sm text-muted">
-        Usamos cookies para melhorar sua experiência e medir campanhas. Você escolhe o que aceita. <a className="font-semibold text-ink underline" href="#">Política de privacidade</a>
+        Usamos cookies para melhorar sua experiência e medir campanhas. Você escolhe o que aceita. <Link className="font-semibold text-ink underline" href="/politica-de-privacidade">Política de privacidade</Link>
       </p>
       <div className="mt-3 flex gap-2">
         <button onClick={() => responder("todos")} className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white">

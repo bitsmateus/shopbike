@@ -39,17 +39,13 @@ O parâmetro de campanha (`utm_*`, `gclid`) vai junto para o destino.
 - 2.343 provisórios, porque os produtos ainda estão em rascunho e não há categorias;
 - 22 páginas faltando.
 
+**Depois das páginas institucionais (parte 2):** as 24 páginas da Climba estão cobertas: 22 criadas no editor com o mesmo endereço e `/pages/pagina-para-testes` indo para a home. Na conferência dos 3.009 endereços: 0 falhas.
+
 O vínculo exato vem da exportação: a importação do Passo 12 chama `vincularEnderecos` com o id da Climba de cada produto e categoria.
 
-**Páginas para criar no editor** (ou dar destino na tela):
+**Páginas institucionais:** no editor, aba Páginas, o botão "Incluir páginas institucionais" cria no rascunho as que faltarem (políticas, termos, regulamentos, contato, localização, vitrines e as landing pages do `/pages/`) e liga os links do rodapé. Elas só vão ao ar ao publicar. No banco que for para o servidor, confira que estão publicadas e que `/pages/pagina-para-testes` tem destino `/` (tela Endereços da Climba).
 
-- políticas de troca, privacidade e entrega;
-- termos, formas de pagamento, como comprar, prazo e regulamentos;
-- contato e localização;
-- promoções, lançamentos e destaques;
-- as do `/pages/` (desconto à vista, parcelamento, "ShopBike é confiável", seguro, manutenção, especialista).
-
-A `/pages/pagina-para-testes` pode ir para a home.
+Antes da virada, a ShopBike revisa os textos jurídicos e os regulamentos (ver DECISOES, Passo 28 parte 2).
 
 ## Antes da virada
 

@@ -12,7 +12,7 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { reais } from "@/lib/format";
 import type { VitrinesLoja } from "@/modules/loja";
-import { precoDoCard, type Cabecalho, type Dispositivo, type EstilosGlobais, type QualquerBloco, type Rodape } from "@/modules/vitrine";
+import { lerLinkRodape, precoDoCard, type Cabecalho, type Dispositivo, type EstilosGlobais, type QualquerBloco, type Rodape } from "@/modules/vitrine";
 import { TEXTO_CONSENTIMENTO } from "@/modules/leads";
 import { Icon } from "@/ui/icons";
 import { ProductArt } from "@/ui/product-art";
@@ -158,12 +158,15 @@ export function RodapeSite({ r, editor }: { r: Rodape; editor?: ModoEditor }) {
               <h4>{tx(ed, `colunas.${i}.titulo`, c.titulo)}</h4>
               {c.links
                 .split("\n")
-                .filter(Boolean)
-                .map((l) => (
-                  <a key={l} href="#">
-                    {l}
-                  </a>
-                ))}
+                .filter((l) => l.trim())
+                .map((l) => {
+                  const { texto, link } = lerLinkRodape(l);
+                  return (
+                    <a key={l} href={ed ? "#" : linkSeguro(link)}>
+                      {texto}
+                    </a>
+                  );
+                })}
             </div>
           ))}
           <div>
@@ -533,8 +536,8 @@ function ConteudoBloco({ b, estilos, editor, vitrines }: { b: QualquerBloco; est
       return (
         <div className="s-w">
           <div className="s-tx">
-            <h2>{tx(ed, "titulo", b.props.titulo)}</h2>
-            <p>{tx(ed, "corpo", b.props.corpo, true)}</p>
+            {(ed || b.props.titulo) && <h2>{tx(ed, "titulo", b.props.titulo)}</h2>}
+            {(ed || b.props.corpo) && <p>{tx(ed, "corpo", b.props.corpo, true)}</p>}
           </div>
         </div>
       );
