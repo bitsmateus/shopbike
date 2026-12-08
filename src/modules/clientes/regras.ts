@@ -79,3 +79,6 @@ export function problemaSenhaCliente(senha: string, extras: { email?: string; do
 
 export const ROTULO_CONSENTIMENTO = { marketing_email: "Ofertas por e-mail", marketing_whatsapp: "Ofertas pelo WhatsApp" } as const;
 export type TipoConsentimento = keyof typeof ROTULO_CONSENTIMENTO;
+
+/** Prazo para responder ao titular (LGPD): a fila do painel conta a partir do pedido. */
+export const PRAZO_LGPD_DIAS = 15;

@@ -319,7 +319,7 @@ export function SelectPainel({ label, opcoes, erro, className, ...rest }: { labe
   return (
     <label className={cn("block", className)}>
       <span className="mb-1.5 block text-sm font-medium text-ink-2">{label}</span>
-      <select {...rest} aria-invalid={erro ? true : undefined} className={cn("h-10 w-full rounded-xl bg-white px-3 text-sm campo", erro && "ring-2 ring-danger")}>
+      <select aria-label={label} {...rest} aria-invalid={erro ? true : undefined} className={cn("h-10 w-full rounded-xl bg-white px-3 text-sm campo", erro && "ring-2 ring-danger")}>
         {opcoes.map((o) =>
           typeof o === "string" ? (
             <option key={o}>{o}</option>

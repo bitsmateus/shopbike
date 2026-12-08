@@ -482,16 +482,35 @@ export async function meusFavoritos(clienteId: string) {
 /* ----- LGPD ----- */
 
 /** Tudo o que a loja guarda do cliente, num arquivo. Registra a solicitação como atendida. */
-export async function exportarDados(clienteId: string) {
+/**
+ * Arquivo LGPD com os dados do cliente. Pela área do cliente vão só os pedidos que ele vê (e-mail
+ * confirmado); pelo painel, todos os pedidos do cadastro (a equipe confirmou quem pediu).
+ */
+export async function exportarDados(clienteId: string, pelo: { usuarioId: string } | null = null) {
   const dados = await meusDados(clienteId);
   if (!dados) return null;
+  const todosPedidos = async () => ({
+    pedidos: await db()
+      .select({
+        numero: pedido.numero,
+        criadoEm: pedido.criadoEm,
+        status: pedido.status,
+        totalCentavos: pedido.totalCentavos,
+        itens: sql<number>`(select coalesce(sum(${pedidoItem.qtd}), 0)::int from ${pedidoItem} where ${pedidoItem.pedidoId} = "pedido"."id")`,
+      })
+      .from(pedido)
+      .where(eq(pedido.clienteId, clienteId))
+      .orderBy(desc(pedido.criadoEm)),
+  });
   const [enderecos, consentimentos, pedidos, favoritos] = await Promise.all([
     meusEnderecos(clienteId),
     db().select({ tipo: clienteConsentimento.tipo, aceito: clienteConsentimento.aceito, origem: clienteConsentimento.origem, em: clienteConsentimento.criadoEm }).from(clienteConsentimento).where(eq(clienteConsentimento.clienteId, clienteId)).orderBy(clienteConsentimento.criadoEm),
-    meusPedidos(clienteId),
+    pelo ? todosPedidos() : meusPedidos(clienteId),
     db().select({ nome: produto.nome, slug: produto.slug, em: favorito.criadoEm }).from(favorito).innerJoin(produto, eq(produto.id, favorito.produtoId)).where(eq(favorito.clienteId, clienteId)),
   ]);
-  await db().insert(clienteSolicitacao).values({ clienteId, tipo: "exportar", status: "concluida", concluidoEm: new Date(), observacao: "Baixado pelo cliente na área do cliente" });
+  await db()
+    .insert(clienteSolicitacao)
+    .values({ clienteId, tipo: "exportar", status: "concluida", concluidoEm: new Date(), concluidoPor: pelo?.usuarioId ?? null, observacao: pelo ? "Exportado pela equipe no painel" : "Baixado pelo cliente na área do cliente" });
   return {
     geradoEm: new Date().toISOString(),
     loja: "ShopBike",

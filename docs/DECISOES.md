@@ -488,3 +488,41 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
 - **Fica para a parte 2:**
   - lista de clientes, grupos e aniversariantes no painel;
   - preço por grupo (lojista). **TODO(confirmar):** a regra de preço do lojista, inclusive se o `preco2` da Bruning é o preço de lojista.
+
+## 08/12/2026 · Etapa 7, Passo 23 (parte 2): clientes no painel
+
+- **A tela de clientes lê o banco:**
+  - os dados de exemplo saíram;
+  - busca por nome, e-mail, CPF/CNPJ, WhatsApp ou cidade, mais filtros de grupo, oportunidade e "só quem aceita marketing", ordem e páginas de 50;
+  - os filtros ficam na URL, então dá para mandar o link de uma lista para alguém da equipe.
+- **Oportunidades** (top 20%, recorrentes, sumidos, uma compra, novos, ticket alto, aniversariantes do mês):
+  - mesmos critérios do protótipo, agora com teste;
+  - contam só pedidos pagos (pago, em separação, faturado, autorizado, enviado, entregue);
+  - datas no horário de Brasília.
+  - O cálculo roda em memória sobre números leves da base inteira (sem dado pessoal), porque o "top 20%" depende de todos. Até algumas dezenas de milhares de clientes leva milissegundos; se a base crescer muito, os critérios descem para o SQL.
+- **Grupos de cliente:**
+  - criados no painel (botão Grupos); quem está sem grupo é Varejo;
+  - apagar um grupo devolve os clientes ao Varejo.
+  - **TODO(confirmar):** preço por grupo (lojista). O grupo por enquanto só organiza e filtra.
+- **Cadastro pela equipe** ("Novo cliente"), para loja física, lojistas e equipes. O documento não muda depois.
+  - **Consentimento de marketing:** a equipe não marca. Só o próprio cliente aceita (checkout, cadastro ou área do cliente). **Motivo:** LGPD, o consentimento precisa vir do titular.
+  - **E-mail:** o painel não troca o e-mail de quem tem conta na loja; o cliente troca na área, com código. **Motivo:** ninguém da equipe consegue desviar o login de um cliente.
+- **Observações da equipe** ficam no cadastro com autor e data. Não aparecem para o cliente.
+- **Quem pode o quê:**
+
+  | Ação | Permissão |
+  |---|---|
+  | Ver, cadastrar, editar, grupo, observações | `clientes` |
+  | Exportar a lista em CSV (sai a base com contatos) | `marketing` |
+  | Exportar os dados de um cliente; concluir ou recusar exclusão | `usuarios` (administração) |
+
+  - **Motivo:** a exportação e a exclusão entregam ou apagam o cadastro inteiro.
+  - Abrir um perfil, exportar a lista ou os dados e excluir ficam na auditoria. O registro da exclusão não leva o nome.
+  - O CSV protege contra fórmula do Excel (texto começando com `=`, `+`, `-` ou `@` entra com apóstrofo).
+- **Fila LGPD:** os pedidos de exclusão em aberto aparecem no topo de Clientes, com os dias que faltam dos 15.
+  - **Concluir a exclusão:** confirma digitando o nome do cliente. Apaga nome, documento, contatos, nascimento, senha, endereços, favoritos, sessões e observações; registra a saída das ofertas no histórico de consentimento; avisa por e-mail.
+  - **Os pedidos ficam** (nota fiscal, garantia, antifraude) pelo prazo da lei.
+  - O CPF fica livre: se a pessoa comprar de novo, nasce um cadastro novo.
+  - **Recusar** exige motivo, e o cliente recebe o motivo por e-mail. Exemplo: troca ou garantia em andamento.
+  - A equipe também pode excluir sem pedido da loja, por exemplo a pedido por telefone. Fica registrado.
+- **Achado no teste:** campos de seleção dentro do rótulo levavam o texto da opção escolhida no nome lido pelo leitor de tela ("Grupo Varejo (sem grupo)"). Corrigido no componente do painel e no UF dos endereços da loja.

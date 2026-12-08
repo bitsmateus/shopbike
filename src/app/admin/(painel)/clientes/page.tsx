@@ -1,39 +1,43 @@
 import type { Metadata } from "next";
-import { clientes } from "@/mock/painel";
+import { connection } from "next/server";
+import { exigirUsuario, pode } from "@/modules/auth";
+import { exclusoesAbertas, lerFiltro, listarClientes, listarGrupos, resumoClientes } from "@/modules/clientes/painel";
 import { numero } from "@/lib/format";
 import { Cabecalho } from "@/ui/painel/ui";
 import { ListaClientes } from "./lista";
 
 export const metadata: Metadata = { title: "Clientes" };
 
-const dd = (n: number) => String(n).padStart(2, "0");
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-/** Datas "dd/mm" dos próximos 7 dias (hoje incluso), para contar aniversariantes da semana. */
-function diasDaSemana(hoje: Date) {
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(hoje);
-    d.setDate(hoje.getDate() + i);
-    return `${dd(d.getDate())}/${dd(d.getMonth() + 1)}`;
-  });
-}
-
-// TODO(Passo 23, docs/ROTEIRO.md): contagens vêm do banco quando a tela de clientes ler o Postgres.
-export default function ClientesPage() {
+/*
+ * Clientes (Passo 23): base real do banco. Filtros, ordem e página ficam na URL
+ * (dá para mandar o link de uma lista para alguém da equipe).
+ */
+export default async function ClientesPage({ searchParams }: Props) {
+  await connection();
+  const u = await exigirUsuario();
+  const filtro = lerFiltro(await searchParams);
   const hoje = new Date();
-  const mesAtual = `${dd(hoje.getMonth() + 1)}/${hoje.getFullYear()}`;
-  const nomeMes = hoje.toLocaleDateString("pt-BR", { month: "long" });
-  const semana = diasDaSemana(hoje);
+  const [lista, resumo, lgpd, grupos] = await Promise.all([listarClientes(filtro, hoje), resumoClientes(hoje), exclusoesAbertas(), listarGrupos()]);
+  const nomeMes = hoje.toLocaleDateString("pt-BR", { month: "long", timeZone: "America/Sao_Paulo" });
   return (
     <>
       <Cabecalho
         titulo="Clientes"
         kpis={[
-          { icon: "users", rotulo: "Cadastrados", valor: numero(clientes.length) },
-          { icon: "plus", rotulo: `Novos em ${nomeMes}`, valor: numero(clientes.filter((c) => c.desde === mesAtual).length) },
-          { icon: "star", rotulo: "Aniversariantes da semana", valor: numero(clientes.filter((c) => semana.includes(c.aniversario)).length) },
+          { icon: "users", rotulo: "Cadastrados", valor: numero(resumo.total) },
+          { icon: "plus", rotulo: `Novos em ${nomeMes}`, valor: numero(resumo.novosNoMes) },
+          { icon: "star", rotulo: "Aniversariantes da semana", valor: numero(resumo.aniversariantesSemana) },
         ]}
       />
-      <ListaClientes />
+      <ListaClientes
+        dados={lista}
+        filtro={filtro}
+        grupos={grupos.map((g) => ({ id: g.id, nome: g.nome, descricao: g.descricao }))}
+        lgpd={lgpd.map((s) => ({ id: s.id, clienteId: s.clienteId, nome: s.nome, criadoEm: s.criadoEm.toISOString() }))}
+        podeExportar={pode(u.permissoes, "marketing")}
+      />
     </>
   );
 }

@@ -607,6 +607,17 @@ export const cupom = pgTable(
 );
 
 /**
+ * Grupo de cliente (Lojista, Equipe de pedal...). Sem grupo = Varejo.
+ * TODO(confirmar): preço por grupo (lojista) ainda não tem regra; por enquanto o grupo só organiza.
+ */
+export const clienteGrupo = pgTable("cliente_grupo", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nome: text("nome").notNull().unique(),
+  descricao: text("descricao").notNull().default(""),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * Cliente criado por trás na compra sem cadastro (CPF/CNPJ só com dígitos), ou pelo "Criar conta".
  * A compra seguinte com o mesmo documento não sobrescreve os dados: cada pedido guarda os seus.
  * Área do cliente (Passo 23): entra com e-mail ou documento + senha, ou com código no e-mail.
@@ -632,9 +643,16 @@ export const cliente = pgTable("cliente", {
   marketingWhatsapp: boolean("marketing_whatsapp").notNull().default(false),
   /** dados apagados a pedido do cliente (LGPD): sobra o que a lei manda guardar nos pedidos */
   anonimizadoEm: timestamp("anonimizado_em", { withTimezone: true }),
+  grupoId: uuid("grupo_id").references(() => clienteGrupo.id, { onDelete: "set null" }),
+  /** quem criou pelo painel (null = loja: compra ou "Criar conta") */
+  criadoPor: uuid("criado_por").references(() => usuario.id, { onDelete: "set null" }),
+  /** observações internas da equipe (não aparecem para o cliente) */
+  observacoes: text("observacoes").notNull().default(""),
+  observacoesPor: text("observacoes_por"),
+  observacoesEm: timestamp("observacoes_em", { withTimezone: true }),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("cliente_email").on(sql`lower(${t.email})`)]);
+}, (t) => [index("cliente_email").on(sql`lower(${t.email})`), index("cliente_grupo_id").on(t.grupoId)]);
 
 /** Sessão da área do cliente (cookie sb_cliente). Só o hash do token fica no banco. */
 export const clienteSessao = pgTable(
