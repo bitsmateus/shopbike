@@ -1,0 +1,6 @@
+# HTTPS automático (Let's Encrypt) para servidor sem Easypanel. Usado por docker-compose.https.yml.
+# DOMINIO vem do .env (ex.: homolog.shopbike.com.br). O DNS precisa apontar para o servidor antes de subir.
+{$DOMINIO} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}

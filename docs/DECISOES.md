@@ -797,3 +797,34 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
   - o ID do Pixel e o token da API de Conversões;
   - se o Mailbiz continua (ele tem o próprio script).
   - Também falta a página de política de privacidade: o link no aviso de cookies segue "#" (`TODO(confirmar)`).
+
+## 08/12/2026 · Etapa 9, Passo 27 (parte 1): pronto para o servidor
+
+O servidor da ShopBike ainda não existe. Esta parte deixa a subida reduzida a uma lista de passos, ensaiada (`docs/DEPLOY.md`).
+
+- **Trava de e-mail fora da produção:** com `APP_AMBIENTE` diferente de `producao`, `enviarEmail` só envia para os endereços de `EMAIL_PERMITIDOS` (endereço, `@domínio` ou `*`). Os outros viram `email.bloqueado` no log, sem o endereço.
+  - Motivo: a homologação vai receber backup da produção ou dados da Climba, com clientes de verdade.
+  - Vale também para o ambiente local.
+  - A tela do antifraude mostra "não enviado" quando o e-mail é travado.
+- **Conferência da configuração** (`src/modules/sistema/configuracao.ts`, com teste): mostrada na tela Sistema e nos `alertas` de `/api/saude`. Não derruba a saúde (não vira 503): um container "doente" por causa de uma variável faria o Easypanel reiniciar sem parar. Confere:
+  - homologação sem senha ou liberada para o Google;
+  - `APP_URL` sem https;
+  - senha do banco ou chave da busca de exemplo;
+  - produção sem e-mail ou com a senha da homologação;
+  - homologação ligada na Bruning, no CRM NX ou na Meta sem código de teste.
+- **Cabeçalhos de segurança** em todas as respostas: HSTS (1 ano, sem subdomínios), nosniff, `X-Frame-Options: SAMEORIGIN`, Referrer-Policy e Permissions-Policy.
+  - CSP fica para depois de conferir na homologação o que GA4, Pixel, vídeos e a Rede (3DS) precisam.
+- **HTTPS sem Easypanel:** `docker-compose.https.yml` com Caddy (certificado automático do Let's Encrypt). O app deixa de ter porta aberta para fora. No Easypanel, o HTTPS é dele.
+- **Easypanel:** recomendado o serviço **Compose** com o mesmo `docker-compose.yml`, para não perder o serviço de backup com conferência. A forma exata depende da versão do Easypanel no servidor: conferir na hora.
+- **`scripts/verificar-ambiente.mjs`:** conferência de um ambiente no ar (saúde, certificado, http→https, senha, páginas, cabeçalhos, robots). A senha vai por variável de ambiente, não pela linha de comando. Sai com código 1 se algo obrigatório falhar.
+- **`BANCO_SENHA`** entrou no `.env.example`: o compose já usava, mas faltava a explicação.
+- **Ensaio da mudança de servidor**, num segundo projeto do Docker com HTTPS local:
+  - o backup local (67 tabelas, 1.827 produtos) foi restaurado no ambiente vazio;
+  - as 23 migrações foram reconhecidas e o painel abriu com os mesmos usuários;
+  - o "esqueci a senha" ficou travado;
+  - uma homologação sem senha foi apontada pela saúde e pelo script.
+- **[A CONFIRMAR]:**
+  - o servidor (provedor, Easypanel ou não);
+  - quem administra o DNS;
+  - os e-mails da equipe para `EMAIL_PERMITIDOS`;
+  - onde fica a cópia externa dos backups (já pendente desde o Passo 7).

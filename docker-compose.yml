@@ -62,6 +62,8 @@ services:
         condition: service_started   # sem a busca, a loja usa a busca reserva no banco
     environment:
       APP_AMBIENTE: ${APP_AMBIENTE:-local}
+      APP_VERSAO: ${APP_VERSAO:-dev}
+      EMAIL_PERMITIDOS: ${EMAIL_PERMITIDOS:-}
       DATABASE_URL: postgres://shopbike:${BANCO_SENHA:-shopbike-local}@banco:5432/shopbike
       HOMOLOG_USUARIO: ${HOMOLOG_USUARIO:-shopbike}
       HOMOLOG_SENHA: ${HOMOLOG_SENHA:-}

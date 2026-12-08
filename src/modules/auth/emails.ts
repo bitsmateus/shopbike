@@ -6,9 +6,10 @@ import "server-only";
 import { enviarEmail, moldeEmail } from "@/modules/email";
 import { urlPublica } from "./http";
 
-const logEnvio = (tipo: string, p: Promise<unknown>) =>
+const logEnvio = (tipo: string, p: Promise<{ bloqueado: boolean }>) =>
   p
-    .then(() => console.log(JSON.stringify({ nivel: "info", evento: "email.enviado", tipo })))
+    // bloqueado fora da produção: o próprio enviarEmail já registrou "email.bloqueado"
+    .then((r) => !r.bloqueado && console.log(JSON.stringify({ nivel: "info", evento: "email.enviado", tipo })))
     .catch((e) => console.log(JSON.stringify({ nivel: "erro", evento: "email.falhou", tipo, motivo: e instanceof Error ? e.message : String(e) })));
 
 export function enviarConvite(p: { email: string; nome: string; token: string; convidadoPor: string }) {

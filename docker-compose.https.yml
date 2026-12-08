@@ -1,0 +1,34 @@
+# HTTPS para servidor SEM Easypanel (o Easypanel já tem o próprio). Junta com o docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+#
+# Precisa no .env: DOMINIO=homolog.shopbike.com.br (ou o domínio da loja), com o registro A do DNS
+# já apontando para o IP do servidor e as portas 80 e 443 abertas no firewall.
+# O Caddy pede e renova o certificado sozinho; o app deixa de ficar exposto direto na porta 3000.
+services:
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      DOMINIO: ${DOMINIO:?defina DOMINIO no .env (ex. homolog.shopbike.com.br)}
+    ports:
+      - "${PORTA_HTTP:-80}:80"
+      - "${PORTA_HTTPS:-443}:443"
+    volumes:
+      - ./scripts/https/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificados:/data
+
+  app:
+    # atrás do Caddy: sem porta aberta para fora
+    ports: !reset []
+
+volumes:
+  certificados:

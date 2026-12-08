@@ -4,6 +4,7 @@
  */
 import "server-only";
 import nodemailer, { type Transporter } from "nodemailer";
+import { ambiente, emailLiberado } from "./regras";
 
 let transporte: Transporter | null = null;
 
@@ -34,10 +35,15 @@ export type Email = { para: string; assunto: string; texto: string; html: string
 
 export async function enviarEmail(e: Email) {
   if (!smtpConfigurado()) throw new Error("SMTP não configurado (SMTP_HOST, SMTP_USUARIO, SMTP_SENHA)");
+  // fora da produção, só os endereços de EMAIL_PERMITIDOS (o destinatário não vai para o log)
+  if (!emailLiberado(e.para, process.env)) {
+    console.log(JSON.stringify({ nivel: "info", evento: "email.bloqueado", ambiente: ambiente(process.env), motivo: "fora de EMAIL_PERMITIDOS" }));
+    return { id: null, bloqueado: true };
+  }
   const endereco = process.env.SMTP_REMETENTE || process.env.SMTP_USUARIO!;
   const nome = process.env.SMTP_REMETENTE_NOME || "ShopBike";
   const r = await obterTransporte().sendMail({ from: { name: nome, address: endereco }, to: e.para, subject: e.assunto, text: e.texto, html: e.html });
-  return { id: r.messageId };
+  return { id: r.messageId as string | null, bloqueado: false };
 }
 
 /** Conecta e autentica no SMTP sem enviar nada (usado no teste de configuração). */

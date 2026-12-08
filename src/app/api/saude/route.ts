@@ -3,6 +3,7 @@ import path from "node:path";
 import { banco } from "@/db";
 import { chaveConfigurada } from "@/modules/auth/cripto";
 import { smtpConfigurado } from "@/modules/email";
+import { conferirConfiguracao } from "@/modules/sistema/configuracao";
 import { backupConfigurado, HORAS_ATRASO, lerUltimoBackup, situacaoDoBackup } from "@/modules/sistema/backup";
 
 /*
@@ -59,6 +60,10 @@ export async function GET() {
     if (sit.estado === "nao_conferido") alertas.push("o último backup não passou na conferência");
     if (sit.estado === "atrasado") alertas.push(`último backup há ${sit.horas} h (máximo ${HORAS_ATRASO} h)`);
   }
+
+  // configuração do servidor (senha da homologação, https, valores de exemplo): avisa, não derruba
+  const config = conferirConfiguracao(process.env);
+  if (config.length) alertas.push(...config.map((c) => `configuração: ${c.texto}`));
 
   const ok = Object.values(verificacoes).every((v) => v === "ok");
   return Response.json(

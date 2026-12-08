@@ -4,6 +4,7 @@ import { banco, schema } from "@/db";
 import { cn } from "@/lib/format";
 import { chaveConfigurada } from "@/modules/auth/cripto";
 import { smtpConfigurado } from "@/modules/email";
+import { conferirConfiguracao } from "@/modules/sistema/configuracao";
 import { backupConfigurado, lerUltimoBackup, listarBackups, situacaoDoBackup } from "@/modules/sistema/backup";
 import { Icon } from "@/ui/icons";
 import { Cabecalho, Card, Chip } from "@/ui/painel/ui";
@@ -44,6 +45,7 @@ export default async function SistemaPage({ searchParams }: { searchParams: Prom
   }
   const [ultimo, backups] = await Promise.all([lerUltimoBackup(), listarBackups()]);
   const sit = situacaoDoBackup(ultimo);
+  const config = conferirConfiguracao(process.env);
   const abertos = erros.filter((e) => !e.resolvido).length;
 
   return (
@@ -76,6 +78,24 @@ export default async function SistemaPage({ searchParams }: { searchParams: Prom
             <p className="mt-3 text-xs text-muted">
               Versão {process.env.APP_VERSAO || "dev"} · ambiente {process.env.APP_AMBIENTE || "local"} · o monitor externo lê <code>/api/saude</code>.
             </p>
+          </Card>
+
+          <Card titulo="Configuração do servidor" ferramentas={<Chip tom={config.some((c) => c.nivel === "erro") ? "red" : config.length ? "warn" : "ok"}>{config.length ? `${config.length} ${config.length === 1 ? "ponto" : "pontos"}` : "Em ordem"}</Chip>}>
+            {config.length === 0 ? (
+              <p className="text-sm text-muted">Nada a corrigir nas variáveis deste ambiente.</p>
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {config.map((c) => (
+                  <li key={c.texto} className="tile flex items-start gap-3 p-3">
+                    <span className={cn("mt-1.5 size-2.5 shrink-0 rounded-full", c.nivel === "erro" ? "bg-danger" : "bg-warn")} />
+                    <span>{c.texto}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(process.env.APP_AMBIENTE || "local") !== "producao" && (
+              <p className="mt-3 text-xs text-muted">Fora da produção, e-mail só sai para os endereços de EMAIL_PERMITIDOS.</p>
+            )}
           </Card>
 
           <Card titulo="Backup" ferramentas={backupConfigurado() && <Chip tom={textoBackup[sit.estado].tom}>{textoBackup[sit.estado].texto}</Chip>}>

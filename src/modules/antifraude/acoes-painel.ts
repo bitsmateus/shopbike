@@ -104,7 +104,7 @@ export async function decidir(entrada: unknown) {
       rodape: "Se você não fez este pedido, responda este e-mail ou fale com a gente no WhatsApp.",
     });
     emailEnviado = await enviarEmail({ para: r.documento.email, assunto: `ShopBike · confirme seu pedido #${r.numero}`, texto: m.texto, html: m.html })
-      .then(() => true)
+      .then((r) => !r.bloqueado)
       .catch((err) => {
         console.log(JSON.stringify({ nivel: "aviso", evento: "antifraude.email_documento_falhou", motivo: err instanceof Error ? err.message : String(err) }));
         return false;
