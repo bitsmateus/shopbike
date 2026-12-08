@@ -16,6 +16,9 @@ import { configCrm, oportunidadeDaVenda, oportunidadeDoLead, proximaTentativaCrm
 
 const { lead, pedido, pedidoItem, usuario, crmVenda, integracaoLog } = schema;
 
+/** "Até agora" pelo maior relógio (app ou banco): a fila grava com now() do banco logo antes de ler. */
+const ateAgora = (agora: Date) => sql`greatest(now(), ${agora.toISOString()}::timestamptz)`;
+
 function db() {
   const b = banco();
   if (!b) throw new Error("Banco não configurado (DATABASE_URL)");
@@ -93,7 +96,7 @@ export async function enviarLeadsPendentes(agora = new Date()) {
   const vez = await db()
     .select({ id: lead.id })
     .from(lead)
-    .where(and(inArray(lead.crmStatus, ["pendente", "erro"]), lte(lead.crmProximaTentativa, agora)))
+    .where(and(inArray(lead.crmStatus, ["pendente", "erro"]), lte(lead.crmProximaTentativa, ateAgora(agora))))
     .orderBy(asc(lead.criadoEm))
     .limit(POR_RODADA);
   let enviados = 0;
@@ -185,7 +188,7 @@ export async function enviarVendasCrmPendentes(agora = new Date()) {
   const vez = await db()
     .select({ pedidoId: crmVenda.pedidoId })
     .from(crmVenda)
-    .where(and(inArray(crmVenda.situacao, ["pendente", "erro"]), lte(crmVenda.proximaTentativa, agora)))
+    .where(and(inArray(crmVenda.situacao, ["pendente", "erro"]), lte(crmVenda.proximaTentativa, ateAgora(agora))))
     .orderBy(asc(crmVenda.criadoEm))
     .limit(POR_RODADA);
   let enviados = 0;

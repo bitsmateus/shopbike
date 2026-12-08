@@ -6,6 +6,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
+import { rastreioDosCookies, type RastreioPedido } from "@/modules/rastreio";
 import { cepValido, soDigitos, telefoneValido, tipoDocumento } from "./regras";
 
 export const UFS = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"] as const;
@@ -27,6 +28,12 @@ export async function aparelho() {
   const novo = randomBytes(16).toString("base64url");
   jar.set(COOKIE_APARELHO, novo, { httpOnly: true, secure: await https(), sameSite: "lax", path: "/", maxAge: 730 * 86_400 });
   return novo;
+}
+
+/** Consentimento de cookies e ids de navegador (_fbp, _fbc, _ga) para a compra pelo servidor (Passo 26). */
+export async function rastreio(): Promise<RastreioPedido> {
+  const jar = await cookies();
+  return rastreioDosCookies(Object.fromEntries(jar.getAll().map((c) => [c.name, c.value])));
 }
 
 export async function contexto() {

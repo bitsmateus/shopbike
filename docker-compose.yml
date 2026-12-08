@@ -98,6 +98,12 @@ services:
       NX_CRM_ETAPA_VENDA_ID: ${NX_CRM_ETAPA_VENDA_ID:-}
       NX_CRM_RESPONSAVEL_ID: ${NX_CRM_RESPONSAVEL_ID:-}
       NX_CRM_TAG_SITE_ID: ${NX_CRM_TAG_SITE_ID:-}
+      # GA4 e Meta (Passo 26); tokens são segredo (ver .env.example)
+      GA4_ID: ${GA4_ID:-}
+      GA4_API_SECRET: ${GA4_API_SECRET:-}
+      META_PIXEL_ID: ${META_PIXEL_ID:-}
+      META_CAPI_TOKEN: ${META_CAPI_TOKEN:-}
+      META_CAPI_TESTE: ${META_CAPI_TESTE:-}
       # busca (rede interna do Docker; a porta 7700 não fica aberta para fora)
       MEILISEARCH_URL: http://busca:7700
       MEILISEARCH_CHAVE: ${MEILI_CHAVE:-shopbike-local-chave-da-busca}

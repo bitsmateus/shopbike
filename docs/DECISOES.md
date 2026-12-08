@@ -764,3 +764,36 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
 - **Teste na prática (imagem Docker):**
   - Visão geral, estatísticas de cadastro (1.826 produtos "Sem categoria", 1.029 SKUs zerados), estoque por marca (252 marcas, R$ 2.459.001,92 a preço de venda), vendas, clientes e pesquisas abriram sem erro;
   - a exportação CSV trouxe os mesmos números.
+
+## 08/12/2026 · Etapa 9, Passo 26 (parte 4): GA4, Meta Pixel e API de Conversões
+
+- **Só com consentimento:** o gtag.js e o fbevents.js não carregam até o cliente clicar "Aceitar todos" no aviso de cookies (LGPD). O aviso agora também grava o cookie `sb_cookies` (1 ano), para o servidor saber do consentimento na hora do pedido.
+- **No navegador** (`src/ui/loja/rastreio.tsx`):
+  - eventos page_view (com a troca de rota), view_item, add_to_cart e begin_checkout;
+  - no Pixel, os mesmos eventos se chamam PageView, ViewContent, AddToCart e InitiateCheckout;
+  - eventos disparados antes de os scripts carregarem (o produto aberto direto pelo link) ficam numa fila curta e saem logo depois do page_view. Sem a fila, o view_item se perdia: o efeito do componente filho roda antes do layout.
+- **A compra sai do servidor, não do navegador:**
+  - o envio vai pela API de Conversões (Meta) e pelo Measurement Protocol (GA4), na rotina de saída (a cada 60 s);
+  - assim a compra conta mesmo com o Pix pago depois, em outro aparelho, ou com bloqueador de anúncios.
+- **Dados guardados no pedido:**
+  - o pedido grava em `pedido.rastreio` só o consentimento e os identificadores dos cookies (`_fbp`, `_fbc`, client_id do `_ga`), com o formato conferido;
+  - sem consentimento, o pedido não entra na fila.
+- **Dados pessoais:**
+  - e-mail, telefone, nome, cidade, UF e CEP vão à Meta só em hash SHA-256 (padrão da API);
+  - o GA4 não recebe dado pessoal.
+  - O log (`integracao_log`, serviços "meta" e "ga4") não guarda token, URL nem dado do cliente.
+- **Sem compra em dobro:** o id do evento é `compra-<número do pedido>`. É o mesmo no reenvio e no GA4 (transaction_id).
+- **Id do item:** o slug do produto, igual nos eventos do navegador e na compra.
+- **Janela da fila:** entram os pedidos pagos nas últimas 70 h. A Meta recusa eventos com mais de 7 dias, e o GA4 recomenda até 72 h.
+- **Repetição:** até 5 tentativas com espera crescente. Um 4xx não é repetido, exceto 408/429.
+- **Painel:** os cards Google Analytics 4 e Meta Pixel + API de Conversões, em Integrações, mostram o que está ligado e o que falta.
+- **Teste na prática (imagem Docker, com ids falsos, scripts do Google e da Meta interceptados; nada foi enviado a eles):**
+  - sem aceitar, nenhum script carregou;
+  - depois de "Aceitar todos", carregaram os dois scripts, o cookie ficou "todos" e saíram os eventos do navegador;
+  - os cards de Integrações mostraram "compra não medida" (falta o segredo do servidor).
+  - A compra pelo servidor foi testada com servidor falso no teste de integração.
+- **[A CONFIRMAR]:**
+  - o ID do GA4 e o segredo do Measurement Protocol da ShopBike;
+  - o ID do Pixel e o token da API de Conversões;
+  - se o Mailbiz continua (ele tem o próprio script).
+  - Também falta a página de política de privacidade: o link no aviso de cookies segue "#" (`TODO(confirmar)`).

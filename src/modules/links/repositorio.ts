@@ -489,6 +489,7 @@ export async function pagarLink(token: string, e: EntradaPagar, ctx: ContextoPed
         expiraEm: barrado ? null : expiraEm,
         ip: ctx.ip ?? null,
         navegador: ctx.navegador?.slice(0, 300) ?? null,
+        rastreio: ctx.rastreio ?? null,
         vendedorId: k.vendedorId,
       })
       .returning({ id: pedido.id, numero: pedido.numero });

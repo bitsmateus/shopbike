@@ -8,7 +8,7 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { variacaoIdsPorSku } from "@/modules/loja/repositorio";
-import { aparelho, comDestinatario, Contato, contexto, Endereco, type EnderecoEntrada, https, UFS } from "./borda";
+import { aparelho, comDestinatario, Contato, contexto, Endereco, type EnderecoEntrada, https, rastreio, UFS } from "./borda";
 import * as repo from "./repositorio";
 import { cepValido, FORMAS_PAGAMENTO, MAX_QTD_ITEM, soDigitos } from "./regras";
 
@@ -163,7 +163,7 @@ export async function finalizarPedido(entrada: unknown): Promise<RespostaFinaliz
   if (!id) return { ok: false, erro: "Seu carrinho está vazio." };
   const e = r.data;
   const comNome = (x: EnderecoEntrada) => comDestinatario(x, e.contato.nome);
-  const res = await repo.criarPedido(id, { ...e, endereco: comNome(e.endereco), entrega: e.entrega ? comNome(e.entrega) : null }, { ...(await contexto()), aparelho: await aparelho() });
+  const res = await repo.criarPedido(id, { ...e, endereco: comNome(e.endereco), entrega: e.entrega ? comNome(e.entrega) : null }, { ...(await contexto()), aparelho: await aparelho(), rastreio: await rastreio() });
   if (res.ok) return { ok: true, token: res.token };
   return { ok: false, erro: res.erro, visao: res.mudou ? await repo.visaoDoCarrinho(id, { freteFormaId: e.freteFormaId, forma: e.forma, parcelas: e.parcelas }, e.entrega?.cep ?? e.endereco.cep) : undefined };
 }

@@ -18,6 +18,7 @@ import { CupomCampo, mascaraCep, OpcoesFrete, ResumoValores } from "@/ui/loja/ch
 import { Miniatura } from "@/ui/loja/miniatura";
 import { mascaraDoc, mascaraFone, UFS } from "@/ui/loja/mascaras";
 import { Campo } from "@/ui/loja/pagamento";
+import { rastrear } from "@/ui/loja/rastreio";
 
 type End = { destinatario: string; cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string };
 const vazio: End = { destinatario: "", cep: "", logradouro: "", numero: "", complemento: "", bairro: "", cidade: "", uf: "" };
@@ -37,6 +38,14 @@ export default function CheckoutPage() {
   const ultimoCep = useRef("");
 
   const cepEntrega = (outroEntrega ? entrega.cep : end.cep).replace(/\D/g, "");
+
+  // GA4 begin_checkout / Meta InitiateCheckout, uma vez, quando o carrinho chega (só com o consentimento)
+  const avisouCheckout = useRef(false);
+  useEffect(() => {
+    if (avisouCheckout.current || !visao?.itens.length) return;
+    avisouCheckout.current = true;
+    rastrear("begin_checkout", visao.itens.map((i) => ({ id: i.slug, nome: i.nome, precoCentavos: i.precoCentavos, qtd: i.qtd })));
+  }, [visao]);
 
   // cliente logado (Passo 23): preenche contato e endereço principal, sem apagar o que já foi digitado
   useEffect(() => {

@@ -389,7 +389,7 @@ export type ResultadoPedido = { ok: true; token: string; numero: number } | { ok
 export const MENSAGEM_BLOQUEIO = "Não conseguimos concluir este pedido pelo site. Fale com a gente no WhatsApp que finalizamos por lá.";
 
 /** Dados de quem compra que não estão no formulário (cookie do aparelho). */
-export type ContextoPedido = Contexto & { aparelho?: string | null };
+export type ContextoPedido = Contexto & { aparelho?: string | null; rastreio?: { consentiu: boolean; fbp?: string; fbc?: string; gaCliente?: string } | null };
 
 const novoToken = () => randomBytes(24).toString("base64url");
 
@@ -500,6 +500,7 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
         expiraEm: barrado ? null : new Date(Date.now() + EXPIRA_MINUTOS * 60_000),
         ip: ctx.ip ?? null,
         navegador: ctx.navegador?.slice(0, 300) ?? null,
+        rastreio: ctx.rastreio ?? null,
       })
       .returning({ id: pedido.id, numero: pedido.numero });
     await tx.insert(pedidoItem).values(

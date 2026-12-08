@@ -7,6 +7,8 @@ import { CarrinhoProvider } from "@/ui/loja/carrinho";
 import { PopupCaptacao } from "@/ui/loja/captacao";
 import { AvisoCookies } from "@/ui/loja/extras";
 import { MiniCarrinho } from "@/ui/loja/mini-carrinho";
+import { Rastreio } from "@/ui/loja/rastreio";
+import { configRastreio } from "@/modules/rastreio";
 import { PrototipoBadge } from "@/ui/prototipo-badge";
 
 /* Cabeçalho, rodapé e cores vêm do editor visual (Painel › Vitrine da loja › Editor visual). */
@@ -14,6 +16,8 @@ export default async function LojaLayout({ children }: { children: React.ReactNo
   await connection(); // o site publicado pode mudar a qualquer momento
   const [site, cliente, popup] = await Promise.all([sitePublicado(), clienteLogado(), obterPopup()]);
   const vars = varsDoSite(site.estilos);
+  // ids públicos (vão para o navegador); os segredos da compra pelo servidor ficam em src/modules/rastreio
+  const { ga4Id, pixelId } = configRastreio();
   return (
     <CarrinhoProvider>
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-white">
@@ -29,6 +33,7 @@ export default async function LojaLayout({ children }: { children: React.ReactNo
       <MiniCarrinho />
       {site.estilos.whatsappFlutuante && <WhatsSite numero={site.rodape.whatsapp} />}
       <AvisoCookies />
+      <Rastreio ga4Id={ga4Id} pixelId={pixelId} />
       {popup.ativo && <PopupCaptacao cfg={popup} />}
       <PrototipoBadge destino="painel" />
     </CarrinhoProvider>

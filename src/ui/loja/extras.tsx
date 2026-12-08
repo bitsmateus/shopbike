@@ -16,8 +16,9 @@ export function WhatsFlutuante() {
   );
 }
 
-const CHAVE = "shopbike:cookies";
+import { CHAVE_CONSENTIMENTO as CHAVE, EVENTO_CONSENTIMENTO } from "./rastreio";
 
+// TODO(confirmar): texto da política de privacidade (a ShopBike/jurídico fornece); o link aponta para ela quando a página existir
 export function AvisoCookies() {
   const [visivel, setVisivel] = useState(false);
   useEffect(() => {
@@ -27,10 +28,13 @@ export function AvisoCookies() {
     } catch {}
   }, []);
   if (!visivel) return null;
-  const responder = (v: string) => {
+  const responder = (v: "todos" | "essenciais") => {
     try {
       localStorage.setItem(CHAVE, v);
     } catch {}
+    // o servidor lê o cookie ao criar o pedido (compra pela API de Conversões só com "todos")
+    document.cookie = `sb_cookies=${v}; path=/; max-age=${365 * 86_400}; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
+    window.dispatchEvent(new Event(EVENTO_CONSENTIMENTO));
     setVisivel(false);
   };
   return (

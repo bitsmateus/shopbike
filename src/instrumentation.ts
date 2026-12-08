@@ -32,6 +32,8 @@ export async function register() {
   const { rotinaBruning } = await import("./modules/erp-bruning/repositorio");
   // CRM NX (Passo 26): leads e vendas viram oportunidades; sem NX_CRM_LIGADO=1 não faz nada
   const { rotinaCrm } = await import("./modules/crm-nx/repositorio");
+  // compra pela API de Conversões (Meta) e pelo Measurement Protocol (GA4); sem as chaves não faz nada
+  const { rotinaRastreio } = await import("./modules/rastreio/repositorio");
   let voltas = 0;
   const rotina = async () => {
     try {
@@ -51,21 +53,23 @@ export async function register() {
   };
   setInterval(rotina, 60_000).unref();
   void rotina();
-  // separada: o CRM fora do ar (até 15 s por chamada) não atrasa a expiração dos pedidos
-  let crmRodando = false;
-  const rotinaNx = async () => {
-    if (crmRodando) return;
-    crmRodando = true;
-    try {
-      await rotinaCrm();
-    } catch (e) {
-      console.log(JSON.stringify({ nivel: "erro", evento: "nx_crm.rotina_falhou", motivo: e instanceof Error ? e.message : String(e) }));
-    } finally {
-      crmRodando = false;
+  // separada: CRM, Meta ou GA4 fora do ar (até 15 s por chamada) não atrasam a expiração dos pedidos
+  let saidaRodando = false;
+  const rotinaSaida = async () => {
+    if (saidaRodando) return;
+    saidaRodando = true;
+    // cada uma no seu try: o CRM com erro não segura a compra da Meta/GA4, e vice-versa
+    for (const [evento, fn] of [["nx_crm.rotina_falhou", rotinaCrm], ["rastreio.rotina_falhou", rotinaRastreio]] as const) {
+      try {
+        await fn();
+      } catch (e) {
+        console.log(JSON.stringify({ nivel: "erro", evento, motivo: e instanceof Error ? e.message : String(e) }));
+      }
     }
+    saidaRodando = false;
   };
-  setInterval(rotinaNx, 60_000).unref();
-  setTimeout(rotinaNx, 20_000).unref();
+  setInterval(rotinaSaida, 60_000).unref();
+  setTimeout(rotinaSaida, 20_000).unref();
   // separada: uma leitura longa de produtos da Bruning não atrasa a expiração dos pedidos
   let bruningRodando = false;
   const rotinaErp = async () => {

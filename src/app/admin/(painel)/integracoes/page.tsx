@@ -6,6 +6,7 @@ import { painelBruning } from "@/modules/erp-bruning/repositorio";
 import { numero } from "@/lib/format";
 import { listarTokens, resumoApi } from "@/modules/api/repositorio";
 import { painelCrm } from "@/modules/crm-nx/repositorio";
+import { painelRastreio, type PainelRastreio } from "@/modules/rastreio/repositorio";
 import { cn } from "@/lib/format";
 import { Icon, type IconName } from "@/ui/icons";
 import { Cabecalho, Card } from "@/ui/painel/ui";
@@ -27,12 +28,32 @@ const tom = { ok: "bg-ok", aviso: "bg-[#e7a33e]", pendente: "bg-line-2" } as con
 
 const dataHora = (d: string) => new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
+type Servico = (typeof servicos)[number];
+
+/** GA4 e Meta (Passo 26): navegador (com o consentimento) e compra pelo servidor. */
+function cardsRastreio(r: PainelRastreio): Servico[] {
+  const card = (nome: string, icon: IconName, d: PainelRastreio["ga4"], faltaNav: string, faltaServ: string, extra = ""): Servico => {
+    const erros = d.fila.erro ?? 0;
+    const enviados = d.fila.enviado ?? 0;
+    const status = !d.navegador ? "pendente" : erros || d.ultimo?.resultado === "erro" ? "aviso" : "ok";
+    const partes = [
+      d.navegador ? "Navegador ligado" : faltaNav,
+      d.servidor ? `compra pelo servidor: ${enviados} enviadas${erros ? `, ${erros} com erro` : ""}` : faltaServ,
+    ];
+    return { nome, uso: "Visitas, produtos vistos, carrinho, checkout e compra (com o consentimento)", status, detalhe: partes.join(" · ") + extra, icon };
+  };
+  return [
+    card("Google Analytics 4", "chart", r.ga4, "Falta o GA4_ID", "compra não medida (falta GA4_API_SECRET)"),
+    card("Meta Pixel + API de Conversões", "users", r.meta, "Falta o META_PIXEL_ID", "compra não medida (falta META_CAPI_TOKEN)", r.meta.teste ? " · modo teste (META_CAPI_TESTE)" : ""),
+  ];
+}
+
 /* Integrações: a Bruning lê o banco (Passo 11); as demais entram nos passos delas. */
 export default async function IntegracoesPage() {
   await connection();
   await exigirUsuario();
   const banco = bancoConfigurado();
-  const [b, tokens, api, crm] = banco ? await Promise.all([painelBruning(), listarTokens(), resumoApi(), painelCrm()]) : [null, [], { ativos: 0, ultimoUso: null }, null];
+  const [b, tokens, api, crm, rastreio] = banco ? await Promise.all([painelBruning(), listarTokens(), resumoApi(), painelCrm(), painelRastreio()]) : [null, [], { ativos: 0, ultimoUso: null }, null, null];
   const ia = {
     nome: "Agente de IA (n8n)",
     uso: "Catálogo e status de pedido",
@@ -53,7 +74,7 @@ export default async function IntegracoesPage() {
       {b && <SaudeBruning p={b} />}
       <div className="mt-4" />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {[...servicos, ia].map((s) => (
+        {[...servicos, ia, ...(rastreio ? cardsRastreio(rastreio) : [])].map((s) => (
           <Card key={s.nome} className="p-4">
             <div className="flex items-start gap-3">
               <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white ring-1 ring-black/5">

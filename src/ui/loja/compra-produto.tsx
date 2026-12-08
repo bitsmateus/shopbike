@@ -14,6 +14,7 @@ import { FotoProduto } from "./foto";
 import { Qtd } from "./mini-carrinho";
 import { Preco } from "./preco";
 import { Selo } from "./product-card";
+import { rastrear } from "./rastreio";
 
 /** Fotos da cor escolhida (as sem cor valem para todas); sem nenhuma da cor, todas. */
 function fotosDaCor(fotos: FotoLoja[], cor: string) {
@@ -36,6 +37,11 @@ export function CompraProduto({ p, nota }: { p: ProdutoLoja; nota?: { media: num
     if (c) setCor(c);
   }, [p.cores]);
 
+  // GA4 view_item / Meta ViewContent (só com o consentimento; o id é o slug, igual ao do feed e da compra)
+  useEffect(() => {
+    if (!p.sobConsulta) rastrear("view_item", [{ id: p.slug, nome: p.nome, marca: p.marca, precoCentavos: p.preco, qtd: 1 }]);
+  }, [p.slug, p.nome, p.marca, p.preco, p.sobConsulta]);
+
   const hex = p.cores.find((c) => c.nome === cor)?.hex;
   const fotos = useMemo(() => fotosDaCor(p.fotos, cor), [p.fotos, cor]);
   const atual = fotos[Math.min(foto, fotos.length - 1)] ?? null;
@@ -53,6 +59,7 @@ export function CompraProduto({ p, nota }: { p: ProdutoLoja; nota?: { media: num
     // o servidor confere estoque e preço de novo
     const r = await adicionar(variacao.sku, qtd);
     if (!r.ok) setErro(r.erro ?? "Não deu para adicionar.");
+    else rastrear("add_to_cart", [{ id: p.slug, nome: p.nome, marca: p.marca, precoCentavos: p.preco, qtd }]);
   };
 
   return (

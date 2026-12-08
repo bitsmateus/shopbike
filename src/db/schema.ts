@@ -816,6 +816,8 @@ export const pedido = pgTable(
     estornoEm: timestamp("estorno_em", { withTimezone: true }),
     /** venda atribuída a um vendedor (link de pagamento) */
     vendedorId: uuid("vendedor_id").references(() => usuario.id, { onDelete: "set null" }),
+    /** consentimento de cookies e ids de navegador (_fbp, _fbc, _ga) para a compra pelo servidor (Passo 26); sem dado pessoal */
+    rastreio: jsonb("rastreio").$type<{ consentiu: boolean; fbp?: string; fbc?: string; gaCliente?: string } | null>(),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1516,4 +1518,34 @@ export const crmVenda = pgTable(
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("crm_venda_situacao").on(t.situacao, t.proximaTentativa), check("crm_venda_situacao_valida", sql`${t.situacao} in ('pendente', 'enviado', 'erro', 'ignorado')`)],
+);
+
+/* ===================================================================== Rastreamento (Etapa 9, Passo 26) */
+
+/**
+ * Compra enviada pelo servidor à Meta (API de Conversões) e ao GA4 (Measurement Protocol): uma linha
+ * por pedido pago e destino, só de quem aceitou os cookies de marketing.
+ * pendente → enviado | erro (repete com espera crescente; depois de 5, só pelo painel).
+ */
+export const conversaoEnvio = pgTable(
+  "conversao_envio",
+  {
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    /** meta | ga4 */
+    destino: text("destino").notNull(),
+    situacao: text("situacao").notNull().default("pendente"),
+    tentativas: integer("tentativas").notNull().default(0),
+    ultimoErro: text("ultimo_erro"),
+    proximaTentativa: timestamp("proxima_tentativa", { withTimezone: true }).defaultNow(),
+    enviadoEm: timestamp("enviado_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.pedidoId, t.destino] }),
+    index("conversao_envio_fila").on(t.situacao, t.proximaTentativa),
+    check("conversao_envio_destino", sql`${t.destino} in ('meta', 'ga4')`),
+    check("conversao_envio_situacao", sql`${t.situacao} in ('pendente', 'enviado', 'erro')`),
+  ],
 );
