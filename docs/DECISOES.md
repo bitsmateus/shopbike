@@ -457,3 +457,34 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Achados no teste:**
   - a mensagem de conflito ficava cortada na barra do editor; virou um aviso fixo com Recarregar;
   - a hora da última alteração saía em UTC; corrigido para o horário de Brasília.
+
+## 08/12/2026 · Etapa 7, Passo 23 (parte 1): área do cliente
+
+O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no painel e trocas e devoluções.
+
+- **Entrar:** e-mail ou CPF/CNPJ com senha, ou um código de 6 dígitos por e-mail.
+  - **O código vai por e-mail, não por WhatsApp.** O WhatsApp depende dos templates da NX aprovados na Meta (Passo 24). Quando estiverem prontos, o código passa a poder ir pelos dois.
+  - O código vale 10 minutos e uma vez só. Cinco erros invalidam o código. São no máximo 5 códigos por hora por cliente. Pedir outro invalida o anterior.
+  - O código e o token de sessão ficam só como hash. Nenhum dos dois vai para o log.
+  - Pedir código para um e-mail sem conta dá a mesma resposta de "enviado", para não revelar quem é cliente.
+  - Cinco senhas erradas bloqueiam a senha por 15 minutos. O código por e-mail continua entrando e desbloqueia.
+- **Sessão separada do painel:** cookie `sb_cliente`, httpOnly, 30 dias. Uma pessoa pode estar logada no painel e na loja ao mesmo tempo sem misturar as duas.
+- **Criar conta:** o cadastro só vale depois do código mandado ao e-mail, e só então a senha passa a valer.
+  - CPF/CNPJ que já tem conta ou que já comprou sem cadastro não abre conta nova; a pessoa entra com o código no e-mail da compra e cria a senha depois. **Motivo:** ninguém consegue "tomar" o CPF de outra pessoa.
+  - Cadastro começado e nunca confirmado (sem senha, sem e-mail confirmado, sem pedido) pode ser recomeçado. Achado no teste no navegador: quem digitava o e-mail errado ficava preso com "Você já comprou com este CPF".
+- **Quais pedidos aparecem em Meus pedidos:** só os feitos com um e-mail que a pessoa confirmou por código. A tela avisa quantos outros pedidos do mesmo CPF existem, sem mostrá-los.
+  - **Motivo:** os pedidos sem cadastro estão ligados ao CPF, e o CPF não prova quem é a pessoa. Sem essa regra, quem soubesse o CPF de alguém veria endereço e compras dele.
+  - Para ver os outros, a pessoa confirma o outro e-mail em Meus dados.
+- **Meus dados:** nome, WhatsApp, nascimento e preferências de oferta. Trocar o e-mail exige o código mandado ao e-mail novo. Trocar a senha exige a senha atual.
+- **Consentimento (LGPD):** cada aceite ou recusa de oferta por e-mail ou WhatsApp vira um registro com data e origem (cadastro, meus dados). Só o que muda é registrado.
+- **Endereços:** até 10. O primeiro é o principal. Apagar o principal promove o seguinte.
+- **Checkout preenchido:** logado, o checkout já vem com contato e endereço principal. Não apaga o que a pessoa já digitou. A compra sem cadastro continua igual.
+- **Favoritos:** o coração na página do produto. Sem login, leva para entrar e volta para o produto. O atalho padrão "Lista de Favoritos" do cabeçalho agora aponta para `/conta/favoritos`. O site já publicado mantém o link antigo, que pode ser trocado no editor visual.
+- **Cabeçalho:** logado, o atalho da conta mostra "Olá, Nome / Minha conta".
+- **Privacidade (LGPD):**
+  - "Baixar meus dados" gera um arquivo JSON com cadastro, endereços, consentimentos, pedidos e favoritos, e registra o pedido de exportação como concluído.
+  - "Excluir minha conta" abre um pedido para a equipe. O texto promete conclusão em até 15 dias, que é o prazo da LGPD para resposta ao titular.
+  - A fila desses pedidos no painel entra na parte 2 deste passo. Ao concluir, a equipe anonimiza cadastro, endereços e favoritos; pedidos e notas ficam pelo prazo legal, sem uso para ofertas.
+- **Fica para a parte 2:**
+  - lista de clientes, grupos e aniversariantes no painel;
+  - preço por grupo (lojista). **TODO(confirmar):** a regra de preço do lojista, inclusive se o `preco2` da Bruning é o preço de lojista.

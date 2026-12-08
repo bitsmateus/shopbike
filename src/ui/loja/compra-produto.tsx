@@ -7,6 +7,7 @@ import { precoAVista, tabelaParcelas } from "@/modules/precos/parcelamento";
 import { Icon } from "@/ui/icons";
 import { useCarrinho } from "./carrinho";
 import { freteDoProduto } from "@/modules/pedidos/acoes-loja";
+import { Favoritar } from "./favoritar";
 import { FotoProduto } from "./foto";
 import { Qtd } from "./mini-carrinho";
 import { Preco } from "./preco";
@@ -245,6 +246,7 @@ export function CompraProduto({ p }: { p: ProdutoLoja }) {
           <a href="https://wa.me/" className="flex h-12 w-full items-center justify-center gap-2 rounded-full font-semibold ring-1 ring-line-2 transition hover:ring-[#1f9d55]">
             <Icon name="whatsapp" className="size-5 text-[#1f9d55]" /> {p.sobConsulta ? "Consultar preço no WhatsApp" : "Comprar pelo WhatsApp"}
           </a>
+          <Favoritar produtoId={p.id} />
         </div>
 
         {!p.sobConsulta && (variacao?.sku ?? p.variacoes[0]?.sku) && <Frete sku={(variacao?.sku ?? p.variacoes[0]?.sku)!} qtd={qtd} />}

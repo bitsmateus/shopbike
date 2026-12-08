@@ -99,6 +99,13 @@
       "when": 1796731713499,
       "tag": "0013_vitrine_no_banco",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796735222879,
+      "tag": "0014_area_do_cliente",
+      "breakpoints": true
     }
   ]
 }

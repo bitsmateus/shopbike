@@ -62,7 +62,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 | # | Passo | Status |
 |---|---|---|
 | 22 | Pedidos, expedição, NF da Bruning, etiquetas e rastreio (Correios) | ⏳ credenciais dos Correios |
-| 23 | Trocas e devoluções, clientes e área do cliente | |
+| 23 | Trocas e devoluções, clientes e área do cliente | 🔄 área do cliente pronta (entrar com senha ou código por e-mail, pedidos, dados, endereços, favoritos, LGPD); faltam clientes no painel e trocas |
 | 24 | Notificações WhatsApp (NX) e e-mail, recuperação de carrinho e Pix | ⏳ templates aprovados na Meta |
 | 25 | Link de pagamento do vendedor, cupons, promoções, leads, avaliações | |
 | 26 | API para a IA (n8n) e para o CRM NX; relatórios lendo o banco; GA4, Meta Pixel e CAPI | |

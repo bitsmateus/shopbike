@@ -9,28 +9,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cn, reais } from "@/lib/format";
+import { dadosParaCheckout } from "@/modules/clientes/acoes";
 import * as acoes from "@/modules/pedidos/acoes-loja";
 import type { Escolha } from "@/modules/pedidos/repositorio";
 import { Icon } from "@/ui/icons";
 import { useCarrinho } from "@/ui/loja/carrinho";
 import { CupomCampo, mascaraCep, OpcoesFrete, ResumoValores } from "@/ui/loja/checkout-partes";
 import { Miniatura } from "@/ui/loja/miniatura";
+import { mascaraDoc, mascaraFone, UFS } from "@/ui/loja/mascaras";
 import { Campo } from "@/ui/loja/pagamento";
-
-const UFS = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"];
 
 type End = { destinatario: string; cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string };
 const vazio: End = { destinatario: "", cep: "", logradouro: "", numero: "", complemento: "", bairro: "", cidade: "", uf: "" };
-
-const mascaraDoc = (v: string) => {
-  const d = v.replace(/\D/g, "").slice(0, 14);
-  if (d.length <= 11) return d.replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})\.(\d{3})(\d)/, "$1.$2.$3").replace(/(\d{3})\.(\d{3})\.(\d{3})(\d)/, "$1.$2.$3-$4");
-  return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{0,2}).*/, "$1.$2.$3/$4-$5");
-};
-const mascaraFone = (v: string) => {
-  const d = v.replace(/\D/g, "").slice(0, 11);
-  return d.length > 10 ? d.replace(/^(\d{2})(\d{5})(\d{0,4}).*/, "($1) $2-$3") : d.replace(/^(\d{2})(\d{4})(\d{0,4}).*/, "($1) $2-$3").replace(/^(\d{2})$/, "($1");
-};
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -47,6 +37,20 @@ export default function CheckoutPage() {
   const ultimoCep = useRef("");
 
   const cepEntrega = (outroEntrega ? entrega.cep : end.cep).replace(/\D/g, "");
+
+  // cliente logado (Passo 23): preenche contato e endereço principal, sem apagar o que já foi digitado
+  useEffect(() => {
+    void dadosParaCheckout().then((d) => {
+      if (!d) return;
+      setContato((x) => ({
+        nome: x.nome || d.contato.nome,
+        documento: x.documento || mascaraDoc(d.contato.documento),
+        email: x.email || d.contato.email,
+        whatsapp: x.whatsapp || mascaraFone(d.contato.whatsapp),
+      }));
+      if (d.endereco) setEnd((x) => (x.cep ? x : { ...d.endereco!, cep: mascaraCep(d.endereco!.cep) }));
+    });
+  }, []);
 
   // CEP de entrega completo: endereço pelo CEP e frete
   useEffect(() => {

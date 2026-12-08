@@ -607,9 +607,11 @@ export const cupom = pgTable(
 );
 
 /**
- * Cliente criado por trás na compra sem cadastro (CPF/CNPJ só com dígitos).
+ * Cliente criado por trás na compra sem cadastro (CPF/CNPJ só com dígitos), ou pelo "Criar conta".
  * A compra seguinte com o mesmo documento não sobrescreve os dados: cada pedido guarda os seus.
- * A área do cliente (login) vem no Passo 23.
+ * Área do cliente (Passo 23): entra com e-mail ou documento + senha, ou com código no e-mail.
+ * `emailsConfirmados`: e-mails que o cliente provou ser dele (código). A área só mostra pedidos
+ * feitos com um deles: quem cadastrar o CPF de outra pessoa não vê os pedidos dela.
  */
 export const cliente = pgTable("cliente", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -619,8 +621,121 @@ export const cliente = pgTable("cliente", {
   nome: text("nome").notNull(),
   email: text("email").notNull(),
   whatsapp: text("whatsapp").notNull(),
+  /** AAAA-MM-DD (aniversariantes); opcional */
+  nascimento: text("nascimento"),
+  senhaHash: text("senha_hash"),
+  emailsConfirmados: jsonb("emails_confirmados").$type<string[]>().notNull().default([]),
+  tentativasFalhas: integer("tentativas_falhas").notNull().default(0),
+  bloqueadoAte: timestamp("bloqueado_ate", { withTimezone: true }),
+  /** consentimento atual de marketing (o histórico fica em cliente_consentimento) */
+  marketingEmail: boolean("marketing_email").notNull().default(false),
+  marketingWhatsapp: boolean("marketing_whatsapp").notNull().default(false),
+  /** dados apagados a pedido do cliente (LGPD): sobra o que a lei manda guardar nos pedidos */
+  anonimizadoEm: timestamp("anonimizado_em", { withTimezone: true }),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
-});
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("cliente_email").on(sql`lower(${t.email})`)]);
+
+/** Sessão da área do cliente (cookie sb_cliente). Só o hash do token fica no banco. */
+export const clienteSessao = pgTable(
+  "cliente_sessao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull().unique(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id, { onDelete: "cascade" }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("cliente_sessao_cliente").on(t.clienteId)],
+);
+
+/**
+ * Código de 6 dígitos mandado por e-mail: entrar, confirmar o cadastro (leva a senha escolhida) ou
+ * trocar de e-mail (vai para o e-mail novo). Só o hash; 10 minutos; 5 tentativas.
+ */
+export const clienteCodigo = pgTable(
+  "cliente_codigo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id, { onDelete: "cascade" }),
+    /** entrar | cadastro | email */
+    finalidade: text("finalidade").notNull(),
+    codigoHash: text("codigo_hash").notNull(),
+    /** para onde foi o código (o e-mail novo, na troca de e-mail) */
+    email: text("email").notNull(),
+    /** cadastro: a senha escolhida, já em hash, que vale quando o código for confirmado */
+    senhaHash: text("senha_hash"),
+    tentativas: integer("tentativas").notNull().default(0),
+    expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
+    usadoEm: timestamp("usado_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("cliente_codigo_cliente").on(t.clienteId, t.criadoEm), check("cliente_codigo_finalidade", sql`${t.finalidade} in ('entrar', 'cadastro', 'email')`)],
+);
+
+export const clienteEndereco = pgTable(
+  "cliente_endereco",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id, { onDelete: "cascade" }),
+    apelido: text("apelido").notNull().default(""),
+    destinatario: text("destinatario").notNull(),
+    cep: text("cep").notNull(),
+    logradouro: text("logradouro").notNull(),
+    numero: text("numero").notNull(),
+    complemento: text("complemento").notNull().default(""),
+    bairro: text("bairro").notNull(),
+    cidade: text("cidade").notNull(),
+    uf: text("uf").notNull(),
+    principal: boolean("principal").notNull().default(false),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("cliente_endereco_cliente").on(t.clienteId), uniqueIndex("cliente_endereco_principal").on(t.clienteId).where(sql`${t.principal}`)],
+);
+
+/** Histórico de consentimentos (LGPD): cada "sim" ou "não", de onde veio e quando. */
+export const clienteConsentimento = pgTable(
+  "cliente_consentimento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id, { onDelete: "cascade" }),
+    /** marketing_email | marketing_whatsapp */
+    tipo: text("tipo").notNull(),
+    aceito: boolean("aceito").notNull(),
+    /** checkout | cadastro | area | painel */
+    origem: text("origem").notNull(),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("cliente_consentimento_cliente").on(t.clienteId, t.criadoEm)],
+);
+
+/** Pedido de exportação ou exclusão dos dados (LGPD). Exportar é na hora; excluir a equipe conclui. */
+export const clienteSolicitacao = pgTable(
+  "cliente_solicitacao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id, { onDelete: "cascade" }),
+    /** exportar | excluir */
+    tipo: text("tipo").notNull(),
+    /** aberta | concluida | recusada */
+    status: text("status").notNull().default("aberta"),
+    observacao: text("observacao").notNull().default(""),
+    concluidoPor: uuid("concluido_por").references(() => usuario.id, { onDelete: "set null" }),
+    concluidoEm: timestamp("concluido_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("cliente_solicitacao_status").on(t.status), check("cliente_solicitacao_tipo", sql`${t.tipo} in ('exportar', 'excluir')`)],
+);
 
 /** Números dos pedidos novos. TODO(confirmar): começar depois do último número da Climba. */
 export const pedidoNumero = pgSequence("pedido_numero", { startWith: 100001 });
@@ -984,4 +1099,19 @@ export const vitrineVersao = pgTable(
     substituidoEm: timestamp("substituido_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("vitrine_versao_substituido_idx").on(t.substituidoEm)],
+);
+
+/** Favoritos do cliente (área do cliente, Passo 23). */
+export const favorito = pgTable(
+  "favorito",
+  {
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => cliente.id, { onDelete: "cascade" }),
+    produtoId: uuid("produto_id")
+      .notNull()
+      .references(() => produto.id, { onDelete: "cascade" }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.clienteId, t.produtoId] }), index("favorito_produto").on(t.produtoId)],
 );

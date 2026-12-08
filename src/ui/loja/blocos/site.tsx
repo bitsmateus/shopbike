@@ -52,7 +52,8 @@ const NOMES_DISP: Record<Dispositivo, string> = { d: "computador", t: "tablet", 
 
 /* ---------------- cabeçalho e rodapé (globais) ---------------- */
 
-export function CabecalhoSite({ c, editor }: { c: Cabecalho; editor?: ModoEditor }) {
+/** `cliente`: primeiro nome de quem está logado; o atalho da conta passa a dizer "Olá, Nome / Minha conta". */
+export function CabecalhoSite({ c, editor, cliente }: { c: Cabecalho; editor?: ModoEditor; cliente?: string | null }) {
   const ed = !!editor;
   return (
     <header>
@@ -89,8 +90,8 @@ export function CabecalhoSite({ c, editor }: { c: Cabecalho; editor?: ModoEditor
               <Link key={i} href={linkSeguro(a.link)}>
                 <IconeSB nome={a.icone} />
                 <span>
-                  {tx(ed, `atalhos.${i}.linha1`, a.linha1)}
-                  <b>{tx(ed, `atalhos.${i}.linha2`, a.linha2)}</b>
+                  {cliente && !ed && a.icone === "conta" ? `Olá, ${cliente}` : tx(ed, `atalhos.${i}.linha1`, a.linha1)}
+                  <b>{cliente && !ed && a.icone === "conta" ? "Minha conta" : tx(ed, `atalhos.${i}.linha2`, a.linha2)}</b>
                 </span>
               </Link>
             ))}

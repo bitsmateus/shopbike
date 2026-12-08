@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { clienteLogado } from "@/modules/clientes/sessao";
 import { sitePublicado } from "@/modules/vitrine/armazenamento";
 import { CabecalhoSite, RodapeSite, varsDoSite, WhatsSite } from "@/ui/loja/blocos/site";
 import { CarrinhoProvider } from "@/ui/loja/carrinho";
@@ -9,7 +10,7 @@ import { PrototipoBadge } from "@/ui/prototipo-badge";
 /* Cabeçalho, rodapé e cores vêm do editor visual (Painel › Vitrine da loja › Editor visual). */
 export default async function LojaLayout({ children }: { children: React.ReactNode }) {
   await connection(); // o site publicado pode mudar a qualquer momento
-  const site = await sitePublicado();
+  const [site, cliente] = await Promise.all([sitePublicado(), clienteLogado()]);
   const vars = varsDoSite(site.estilos);
   return (
     <CarrinhoProvider>
@@ -17,7 +18,7 @@ export default async function LojaLayout({ children }: { children: React.ReactNo
         Pular para o conteúdo
       </a>
       <div className="sb-site" style={vars}>
-        <CabecalhoSite c={site.cabecalho} />
+        <CabecalhoSite c={site.cabecalho} cliente={cliente?.nome.split(" ")[0]} />
       </div>
       <main id="conteudo">{children}</main>
       <div className="sb-site" style={vars}>

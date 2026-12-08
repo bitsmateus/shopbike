@@ -120,7 +120,7 @@ export function sitePadrao(): Site {
       atalhos: [
         { linha1: "Central de", linha2: "Atendimento", icone: "atendimento", link: "#" },
         { linha1: "Bem-vindo(a)", linha2: "Entrar ou Cadastrar", icone: "conta", link: "/conta" },
-        { linha1: "Lista de", linha2: "Favoritos", icone: "favoritos", link: "/conta" },
+        { linha1: "Lista de", linha2: "Favoritos", icone: "favoritos", link: "/conta/favoritos" },
       ],
       menu: [
         { texto: "PROMOÇÕES", link: "/c/mtb?promo=1", submenu: true },
