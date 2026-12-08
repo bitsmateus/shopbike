@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { schema } from "@/db";
 import type { UsuarioSessao } from "@/modules/auth/sessao";
 import { auditoriaDe, criarUsuario, db } from "@/test/apoio";
@@ -86,7 +86,9 @@ async function criar(u: UsuarioSessao, extra: Partial<ProdutoEntrada> = {}) {
 describe("catálogo de exemplo", () => {
   it("carrega os 18 produtos do protótipo uma vez só, com códigos e SKUs únicos", async () => {
     // o exemplo só carrega com o catálogo vazio (outros arquivos de teste rodam antes e criam produtos)
-    await db().delete(schema.pedido); // pedido segura a variação (o vendido não some)
+    // pedido segura a variação (o vendido não some); cascade leva junto o que aponta para o pedido
+    // (troca, link de pagamento…), que outros arquivos criam antes conforme a ordem de execução
+    await db().execute(sql`truncate table ${schema.pedido} cascade`);
     await db().delete(schema.produto);
     const u = await editor();
     const r = await carregarCatalogoExemplo(u, ctx);

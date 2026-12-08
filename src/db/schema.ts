@@ -1383,3 +1383,69 @@ export const avisoEstoque = pgTable(
   },
   (t) => [uniqueIndex("aviso_estoque_unico").on(t.variacaoId, t.email).where(sql`${t.avisadoEm} is null`), index("aviso_estoque_pendente").on(t.avisadoEm)],
 );
+
+/* ---------------------------------------------------------------- avaliações e perguntas (Passo 25) */
+
+/**
+ * Avaliação nativa do produto: só de quem comprou (pedido enviado ou entregue, na área do cliente).
+ * Uma por cliente e produto; editar volta para a moderação. Nada aparece na loja antes de publicada.
+ */
+export const avaliacao = pgTable(
+  "avaliacao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    produtoId: uuid("produto_id")
+      .notNull()
+      .references(() => produto.id, { onDelete: "cascade" }),
+    clienteId: uuid("cliente_id").references(() => cliente.id, { onDelete: "set null" }),
+    /** pedido que comprova a compra */
+    pedidoId: uuid("pedido_id").references(() => pedido.id, { onDelete: "set null" }),
+    /** como aparece na loja: primeiro nome e inicial ("Ana S.") */
+    nomePublico: text("nome_publico").notNull(),
+    nota: integer("nota").notNull(),
+    titulo: text("titulo").notNull().default(""),
+    texto: text("texto").notNull().default(""),
+    /** pendente | publicada | recusada */
+    status: text("status").notNull().default("pendente"),
+    resposta: text("resposta").notNull().default(""),
+    moderadoPor: text("moderado_por"),
+    moderadoEm: timestamp("moderado_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("avaliacao_cliente_produto").on(t.clienteId, t.produtoId),
+    index("avaliacao_produto").on(t.produtoId, t.status),
+    index("avaliacao_status").on(t.status, t.criadoEm),
+    check("avaliacao_nota", sql`${t.nota} between 1 and 5`),
+    check("avaliacao_status_valido", sql`${t.status} in ('pendente', 'publicada', 'recusada')`),
+  ],
+);
+
+/** Pergunta na página do produto (qualquer visitante). Só aparece na loja respondida e publicada. */
+export const pergunta = pgTable(
+  "pergunta",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    produtoId: uuid("produto_id")
+      .notNull()
+      .references(() => produto.id, { onDelete: "cascade" }),
+    clienteId: uuid("cliente_id").references(() => cliente.id, { onDelete: "set null" }),
+    nomePublico: text("nome_publico").notNull(),
+    texto: text("texto").notNull(),
+    /** pendente | publicada | recusada */
+    status: text("status").notNull().default("pendente"),
+    resposta: text("resposta").notNull().default(""),
+    respondidoPor: text("respondido_por"),
+    respondidoEm: timestamp("respondido_em", { withTimezone: true }),
+    /** hash do IP do dia, só para limitar perguntas em sequência (apagado depois de 2 dias) */
+    ipHash: text("ip_hash"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("pergunta_produto").on(t.produtoId, t.status),
+    index("pergunta_status").on(t.status, t.criadoEm),
+    index("pergunta_ip_hash").on(t.ipHash, t.criadoEm),
+    check("pergunta_status_valido", sql`${t.status} in ('pendente', 'publicada', 'recusada')`),
+  ],
+);

@@ -422,6 +422,9 @@ export async function anonimizarCliente(id: string, confirmacao: string, quem: Q
       .where(eq(cliente.id, id));
     await tx.delete(clienteEndereco).where(eq(clienteEndereco.clienteId, id));
     await tx.delete(favorito).where(eq(favorito.clienteId, id));
+    // avaliações e perguntas ficam (são do produto), sem o nome de quem escreveu
+    await tx.update(schema.avaliacao).set({ nomePublico: "Cliente", clienteId: null }).where(eq(schema.avaliacao.clienteId, id));
+    await tx.update(schema.pergunta).set({ nomePublico: "Cliente", clienteId: null }).where(eq(schema.pergunta.clienteId, id));
     await tx.delete(clienteSessao).where(eq(clienteSessao.clienteId, id));
     await tx.delete(clienteCodigo).where(eq(clienteCodigo.clienteId, id));
     const recusas = (["marketing_email", "marketing_whatsapp"] as const).filter((t) => (t === "marketing_email" ? c.marketingEmail : c.marketingWhatsapp));

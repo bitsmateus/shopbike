@@ -1,11 +1,14 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
+import { jsonLdAvaliacoes } from "@/modules/avaliacoes";
+import { avaliacoesDoProduto, perguntasDoProduto } from "@/modules/avaliacoes/repositorio";
 import { MEDIDAS_TABELA } from "@/modules/catalogo/regras";
 import { embedDoVideo, jsonLdProduto, jsonParaScript } from "@/modules/loja";
 import { produtoDaLoja, relacionados, urlDaLoja } from "@/modules/loja/repositorio";
 import { larguraPara, urlMidia } from "@/modules/midia";
 import { Icon } from "@/ui/icons";
+import { SecaoAvaliacoes, SecaoPerguntas } from "@/ui/loja/avaliacoes-lista";
 import { CompraProduto } from "@/ui/loja/compra-produto";
 import { ProductCard } from "@/ui/loja/product-card";
 
@@ -42,7 +45,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProdutoPage({ params }: Props) {
   const p = await carregar((await params).slug);
   const base = urlDaLoja();
-  const outros = await relacionados(p);
+  const [outros, avaliacoes, perguntas] = await Promise.all([relacionados(p), avaliacoesDoProduto(p.id), perguntasDoProduto(p.id)]);
+  const ld = jsonLdAvaliacoes(
+    avaliacoes.resumo,
+    avaliacoes.lista.map((a) => ({ nome: a.nome, nota: a.nota, texto: a.texto, titulo: a.titulo, data: a.data })),
+  );
   const tabela = p.tabelaTamanhos ? MEDIDAS_TABELA[p.tabelaTamanhos] : undefined;
   const video = embedDoVideo(p.videoUrl);
   const imagens = p.fotos.map((f) => base + urlMidia(f.midiaId, larguraPara(f.larguras, 1200)));
@@ -50,7 +57,7 @@ export default async function ProdutoPage({ params }: Props) {
 
   return (
     <div className="container-loja pt-6">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonParaScript(jsonLdProduto(p, base, imagens)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonParaScript(jsonLdProduto(p, base, imagens, ld)) }} />
       <nav aria-label="Trilha" className="mb-5 flex flex-wrap items-center gap-1.5 text-sm text-muted">
         <Link href="/" className="hover:text-ink">
           Início
@@ -69,7 +76,7 @@ export default async function ProdutoPage({ params }: Props) {
         </span>
       </nav>
 
-      <CompraProduto p={p} />
+      <CompraProduto p={p} nota={avaliacoes.resumo} />
 
       <div className="mt-16 grid gap-10 lg:grid-cols-[1.25fr_1fr] lg:gap-12">
         <div className="space-y-12">
@@ -143,6 +150,8 @@ export default async function ProdutoPage({ params }: Props) {
               </table>
             </section>
           )}
+          <SecaoAvaliacoes produtoId={p.id} resumo={avaliacoes.resumo} lista={avaliacoes.lista} />
+          <SecaoPerguntas produtoId={p.id} lista={perguntas} />
         </div>
         <aside className="hidden lg:block">
           <div className="sticky top-[150px] rounded-3xl bg-snow p-6">

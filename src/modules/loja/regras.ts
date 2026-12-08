@@ -184,7 +184,8 @@ export function termosDaBusca(q: string): string[] {
 
 const reaisSchema = (c: number) => (c / 100).toFixed(2);
 
-export function jsonLdProduto(p: ProdutoLoja, base: string, imagens: string[]) {
+/** `avaliacoes`: aggregateRating e review das avaliações publicadas (src/modules/avaliacoes); vazio sem nenhuma. */
+export function jsonLdProduto(p: ProdutoLoja, base: string, imagens: string[], avaliacoes: Record<string, unknown> = {}) {
   const url = `${base}/p/${p.slug}`;
   const oferta = p.sobConsulta
     ? undefined
@@ -212,6 +213,7 @@ export function jsonLdProduto(p: ProdutoLoja, base: string, imagens: string[]) {
         ...(imagens.length ? { image: imagens } : {}),
         ...(p.tipo ? { category: p.tipo } : {}),
         ...(oferta ? { offers: oferta } : {}),
+        ...avaliacoes,
       },
       jsonLdTrilha(base, [...p.trilha.map((c) => ({ nome: c.nome, url: `/c/${c.slug}` })), { nome: p.nome, url: `/p/${p.slug}` }]),
     ],

@@ -616,3 +616,48 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
   - O e-mail traz o link do produto e não é marketing: quem não marcou "quero ofertas" não vira lead.
   - O painel mostra quantas pessoas esperam, por produto, e quantos avisos saíram em 30 dias.
 - **Achados no teste:** o resumo de leads quebrava (data passada crua para o SQL) e o link do e-mail de "chegou" apontava para `/slug` em vez de `/p/slug`. Corrigidos; o resumo ganhou teste.
+
+## 08/12/2026 · Etapa 8, Passo 25 (parte 3): avaliações, perguntas e promoções
+
+- **Avaliações nativas** na página do produto (substituem Trustvox e Ebit).
+  - **TODO(confirmar):** que a loja deixa a Trustvox e o Ebit, e se quer importar as avaliações antigas.
+- **Só quem comprou avalia:**
+  - cliente logado com pedido do produto **enviado ou entregue** (a mesma regra da troca), que aparece na área dele (e-mail confirmado);
+  - uma avaliação por cliente e produto; editar volta para a moderação;
+  - aparece com o selo "Compra verificada".
+  - **Motivo:** sem compra, a avaliação é fácil de forjar (concorrente ou robô), e o Google pede avaliações verdadeiras para mostrar as estrelas.
+- **Perguntas:**
+  - qualquer visitante pergunta, com o nome;
+  - armadilha anti-robô e no máximo 5 perguntas por rede em 1 hora (IP só em hash do dia, apagado em 2 dias);
+  - só aparecem **respondidas**.
+- **Moderação** (Clientes → Avaliações e perguntas):
+  - **nada vai para a loja sem a equipe publicar**;
+  - avaliação: publicar (com resposta pública opcional) ou não publicar;
+  - pergunta: responder e publicar, ou não publicar;
+  - abas Aguardando / Publicadas / Não publicadas; dá para tirar da loja ou publicar depois;
+  - avaliação de 1 ou 2 estrelas mostra "Ver cliente", que abre o cadastro dele no painel;
+  - fica na auditoria (`avaliacao.publicada`, `avaliacao.recusada`, `pergunta.respondida`, `pergunta.recusada`), **sem o texto nem o nome** de quem escreveu;
+  - permissão `clientes`.
+- **Nome na loja:** primeiro nome e inicial do sobrenome ("Ana S."). Na exclusão do cliente (LGPD), as avaliações e perguntas dele ficam no produto como "Cliente".
+- **Texto:**
+  - avaliação: nota de 1 a 5, título opcional e texto de 10 a 2.000 letras;
+  - pergunta: de 10 a 600 letras;
+  - **sem links** nos dois (spam).
+- **Página do produto:**
+  - nota média e quantidade ao lado do código (leva às avaliações);
+  - seção "Avaliações" com média, distribuição e as 20 mais recentes;
+  - seção "Perguntas e respostas" com as 30 mais recentes.
+- **SEO:** o JSON-LD do produto ganha `aggregateRating` e até 5 `review`, **só com avaliação publicada**. Sem nenhuma, não vai nada (não inventa nota).
+- **Números do painel:**
+  - nota média da loja (publicadas);
+  - aguardando moderação;
+  - tempo médio de resposta das perguntas em 30 dias;
+  - notas por produto.
+- **Promoções (Marketing → Promoções):** saiu do protótipo e lê as promoções do banco (Passo 10).
+  - Mostra status, período, como os produtos foram escolhidos, desconto e **vendas no período**: itens dos produtos da promoção em pedidos vendidos (pago em diante), feitos entre o início e o fim ou o encerramento antecipado.
+  - **Criar e encerrar continuam em Catálogo → Preços** (permissão `catalogo`): "Nova promoção" leva para lá e só aparece para quem tem essa permissão. Assim não há dois lugares que mudam preço.
+  - "Frete grátis" e "Vitrine" do protótipo saíram do card: frete grátis é por cupom ou regra de frete, e a vitrine "Em promoção" entra sozinha com o de/por.
+- **Testes:**
+  - o cache de módulos do Vitest em disco (`fsModuleCache`) às vezes saía corrompido quando vários workers compilavam ao mesmo tempo, e então todo arquivo falhava com "reading 'config'". Ficou desligado em `vitest.config.mts`. Custa um pouco mais de tempo na primeira compilação e evita falha aleatória no GitHub Actions;
+  - o teste do catálogo de exemplo, que às vezes falhava conforme a ordem dos arquivos (uma troca ainda apontava para um pedido), agora limpa os pedidos com `truncate … cascade`.
+- **Achado no teste:** as caixas de resposta da fila tinham o mesmo rótulo; agora cada uma diz de quem é ("Resposta à pergunta de João T."), para leitor de tela e teclado.

@@ -56,8 +56,6 @@ export const motivosTroca: { motivo: string; qtd: number }[] = [
 ];
 
 // ---------- Marketing ----------
-export const promocoes: { nome: string; periodo: string; status: "Ativa" | "Agendada" | "Encerrada"; produtos: number; desconto: string; freteGratis: boolean; vendas: number; vitrine: string }[] = [];
-
 export type Recuperacao = {
   id: string;
   tipo: "Carrinho" | "Pix";
@@ -69,10 +67,6 @@ export type Recuperacao = {
 };
 
 export const recuperacoes: Recuperacao[] = [];
-
-export const leads: { nome: string; contato: string; completo: string; motivo?: string; origem: string; interesse: string; quando: string; crm: "Enviado" | "Pendente" }[] = [];
-
-export const avaliacoesPendentes: { tipo: "Avaliação" | "Pergunta"; produto: string; cliente: string; nota: number; texto: string; quando: string }[] = [];
 
 // ---------- Expedição ----------
 export const expedicao: { pedido: string; cliente: string; itens: number; envio: string; etapa: "Separar" | "Aguardando NF" | "Etiqueta" | "Pronto" | "Enviado"; nf: boolean; obs?: string; rastreio?: string }[] = [];

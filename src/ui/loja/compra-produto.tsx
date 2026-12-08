@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { cn, reais } from "@/lib/format";
+import { notaTexto } from "@/modules/avaliacoes";
 import { textoEstoque, type FotoLoja, type ProdutoLoja } from "@/modules/loja";
 import { precoAVista, tabelaParcelas } from "@/modules/precos/parcelamento";
 import { Icon } from "@/ui/icons";
@@ -20,7 +21,7 @@ function fotosDaCor(fotos: FotoLoja[], cor: string) {
   return daCor.length ? daCor : fotos;
 }
 
-export function CompraProduto({ p }: { p: ProdutoLoja }) {
+export function CompraProduto({ p, nota }: { p: ProdutoLoja; nota?: { media: number; total: number } }) {
   const { adicionar, ocupado } = useCarrinho();
   const [cor, setCor] = useState(p.cores[0]?.nome ?? "");
   const [tamanho, setTamanho] = useState<string | null>(p.tamanhos.length <= 1 ? (p.tamanhos[0] ?? "") : null);
@@ -93,6 +94,11 @@ export function CompraProduto({ p }: { p: ProdutoLoja }) {
         <h1 className="mt-1.5 text-3xl leading-tight font-bold tracking-tight md:text-[34px]">{p.nome}</h1>
         <div className="mt-2 flex items-center gap-3 text-sm text-muted">
           <span>Cód. {p.codigo}</span>
+          {nota && nota.total > 0 && (
+            <a href="#avaliacoes" className="inline-flex items-center gap-1 font-semibold text-ink hover:underline" aria-label={`Nota ${notaTexto(nota.media)} de 5, ${nota.total} ${nota.total === 1 ? "avaliação" : "avaliações"}`}>
+              <Icon name="star" className="size-4 fill-ink" /> {notaTexto(nota.media)} <span className="font-normal text-muted">({nota.total})</span>
+            </a>
+          )}
           {p.disponibilidade && p.disponibilidade !== "Pronta entrega" && (
             <>
               <span>·</span>

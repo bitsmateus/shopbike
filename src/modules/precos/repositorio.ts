@@ -223,6 +223,29 @@ export async function listarPromocoes(agora = new Date()) {
   return linhas.map((p) => ({ ...p, status: statusPromocao(p, agora) }));
 }
 
+/**
+ * Vendas durante cada promoção (Marketing → Promoções): itens dos produtos da promoção em pedidos vendidos
+ * (pagos em diante, não cancelados) feitos entre o início e o fim (ou o encerramento antecipado).
+ * Valor dos itens já com o desconto rateado, em centavos.
+ */
+export async function vendasDasPromocoes(ids: string[]): Promise<Map<string, number>> {
+  if (!ids.length) return new Map();
+  const rs = await db()
+    .select({
+      id: promocao.id,
+      total: sql<string>`coalesce((
+        select sum(i.qtd * i.preco_unitario_centavos - i.desconto_centavos)
+        from pedido_item i join pedido p on p.id = i.pedido_id
+        where i.produto_id in (select pi.produto_id from promocao_item pi where pi.promocao_id = "promocao"."id" and pi.removido_em is null)
+          and p.status in ('pago', 'em_separacao', 'faturado', 'autorizado', 'enviado', 'entregue')
+          and p.criado_em >= "promocao"."inicio" and p.criado_em < least("promocao"."fim", coalesce("promocao"."cancelada_em", "promocao"."fim"))
+      ), 0)`,
+    })
+    .from(promocao)
+    .where(inArray(promocao.id, ids));
+  return new Map(rs.map((r) => [r.id, Number(r.total)]));
+}
+
 export async function cancelarPromocao(id: string, u: Quem, ctx: Contexto) {
   const [p] = await db().select().from(promocao).where(eq(promocao.id, id)).limit(1);
   if (!p) return { ok: false as const, erro: "Promoção não encontrada." };
