@@ -19,6 +19,8 @@ export type ItemErp = {
   subgrupo: string;
   marca: string;
   referencia: string;
+  /** cod_barras (EAN/GTIN quando a loja cadastrou) */
+  ean: string | null;
   unidade: string;
   tamanho: string;
   cor: string;
@@ -88,6 +90,7 @@ export function lerItem(cru: unknown): { ok: true; item: ItemErp } | { ok: false
       subgrupo: texto(r.subgrupo),
       marca: texto(r.marca),
       referencia: texto(r.referencia),
+      ean: texto(r.cod_barras) || null,
       unidade: texto(r.unidade) || "UN",
       tamanho: texto(r.tamanho),
       cor: texto(r.cor),
@@ -120,6 +123,8 @@ export type PlanoSincronizacao = {
   novasVariacoes: { produtoId: string; item: ItemErp }[];
   /** grade nova: produto novo (rascunho), com as variações */
   novosProdutos: { chave: string; itens: ItemErp[]; precoCentavos: number }[];
+  /** grades novas que não viraram produto porque nenhuma cor/tamanho tem estoque */
+  semEstoque: number;
   avisos: string[];
 };
 
@@ -130,13 +135,15 @@ export type PlanoSincronizacao = {
  *   (`vendidoForaDoErp`, por variação), nunca negativo.
  * - Preço da grade = o da tabela escolhida; se as cores/tamanhos tiverem preços diferentes, vale o
  *   maior (nunca vender abaixo) e sai um aviso. Sem preço na tabela: o preço da loja não muda.
+ * - Grade nova só vira produto se alguma cor/tamanho tiver estoque (o cadastro da Bruning tem
+ *   milhares de itens parados); quando o estoque chegar, a próxima leitura cria. `criarSemEstoque` desliga isso.
  */
 export function planejar(
   itens: ItemErp[],
   atual: { variacoes: VariacaoAtual[]; produtos: ProdutoAtual[] },
-  o: { tabela: TabelaPreco; vendidoForaDoErp?: Map<string, number> },
+  o: { tabela: TabelaPreco; vendidoForaDoErp?: Map<string, number>; criarSemEstoque?: boolean },
 ): PlanoSincronizacao {
-  const plano: PlanoSincronizacao = { variacoes: [], precos: [], novasVariacoes: [], novosProdutos: [], avisos: [] };
+  const plano: PlanoSincronizacao = { variacoes: [], precos: [], novasVariacoes: [], novosProdutos: [], semEstoque: 0, avisos: [] };
   const porCodigo = new Map(atual.variacoes.map((v) => [v.codigoErp, v]));
   const produtoPorChave = new Map(atual.produtos.map((p) => [p.codigoErp, p]));
   const produtoPorId = new Map(atual.produtos.map((p) => [p.id, p]));
@@ -158,6 +165,10 @@ export function planejar(
     const precos = lista.map((i) => i.precos[o.tabela - 1]).filter((p): p is number => p !== null);
     const preco = precos.length ? Math.max(...precos) : null;
     const produto = chave.startsWith("#") ? produtoPorId.get(chave.slice(1)) : undefined;
+    if (!produto && !o.criarSemEstoque && !lista.some((i) => i.quantidade > 0)) {
+      plano.semEstoque++;
+      continue;
+    }
     const rotulo = produto ? `"${produto.nome}"` : `grade ${chave} ("${lista[0].nome}")`;
     if (precos.length && new Set(precos).size > 1) plano.avisos.push(`${rotulo}: as cores/tamanhos têm preços diferentes na Bruning; a loja usa o maior.`);
     if (!precos.length) plano.avisos.push(`${rotulo}: sem preço na tabela ${o.tabela} da Bruning.`);
@@ -182,11 +193,17 @@ export function planejar(
   return plano;
 }
 
-/** Nome do produto novo: o nome do primeiro item sem a cor e o tamanho no fim, se estiverem lá. */
+/**
+ * Nome do produto novo. Com 2+ itens: as palavras do começo que todos os nomes têm em comum (a Bruning
+ * põe cor, tamanho e referência em qualquer ponto do nome); depois tira a cor e o tamanho do fim, se sobrarem.
+ */
 export function nomeDaGrade(itens: ItemErp[]): string {
   const base = itens[0].nome;
   if (itens.length < 2) return base;
-  let nome = base;
+  const palavras = itens.map((i) => i.nome.split(/\s+/).filter(Boolean));
+  let comum = 0;
+  while (comum < palavras[0].length && palavras.every((p) => p[comum] === palavras[0][comum])) comum++;
+  let nome = comum >= 2 ? palavras[0].slice(0, comum).join(" ") : base;
   for (const extra of [itens[0].tamanho, itens[0].cor, itens[0].tamanho]) {
     if (!extra) continue;
     const re = new RegExp(`[\\s\\-/]+${extra.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");

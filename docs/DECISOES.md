@@ -420,3 +420,16 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
   - desconto enviado como tipo "D" mais valor.
 - **Fora daqui:** a API "Ordem de serviço" é de oficina de veículos (placa, km) e não serve para a oficina de bicicletas. A importação da planilha da Climba (Passo 12) fica para as fotos e textos dos produtos que já existem.
 - **Achado no teste:** uma cor nova numa grade que já existia formava um grupo separado, e o preço do mesmo produto era aplicado duas vezes. Corrigido, com teste.
+
+## 08/12/2026 · Etapa 2, Passo 11: primeira leitura com o token real da ShopBike
+
+- **Paginação confirmada** na API real: `pagina=1..N`, 5.000 itens por página (sem `pagina`, ou com 0, vem a 1). A leitura passou a pedir página por página até vir vazia, menor que as anteriores ou repetida. A versão anterior supunha 10.000 por página e teria lido só os 5.000 primeiros de 21.050.
+- **Grade nova só vira produto se alguma cor/tamanho tiver estoque.**
+  - **Motivo:** o cadastro da Bruning tem 21.050 itens e só 2.066 com estoque. Criar tudo poria cerca de 14 mil rascunhos de itens parados no painel.
+  - A grade sem estoque fica "aguardando" (conta no log) e entra sozinha na leitura em que o estoque chegar. Produto que já está na loja continua sendo atualizado mesmo zerado.
+- **EAN:** a API manda `cod_barras` (a documentação não cita). Ele vai para o EAN da variação quando ela é criada. Corrige o item "a API não tem EAN" da entrada anterior.
+- **Nome do produto novo:** as palavras do começo que todos os itens da grade têm em comum, sem a cor e o tamanho do fim. Os nomes reais trazem tamanho e referência no meio ("… PRETO 39 EU (61524-1036)").
+- **Resultado:** 1.826 produtos em rascunho (3.092 variações, 216 com EAN) em cerca de 12 s; a segunda leitura não mudou nada. Envio de vendas continua desligado.
+- **Achados para a Bruning** (perguntas 12 e 13 em `docs/bruning/INTEGRACAO.md`):
+  - cores do mesmo modelo às vezes vêm em grades separadas e viram produtos separados;
+  - nenhum item tem peso, o que o frete vai precisar.

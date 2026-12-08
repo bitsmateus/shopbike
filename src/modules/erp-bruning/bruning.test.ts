@@ -56,6 +56,8 @@ describe("valores da Bruning", () => {
     const i = (nome: string, cor: string, tamanho: string) => ({ ...ler(EXEMPLO[0]), nome, cor, tamanho });
     expect(nomeDaGrade([i("CAMISA ROUPA X AZUL M", "AZUL", "M"), i("CAMISA ROUPA X AZUL G", "AZUL", "G")])).toBe("CAMISA ROUPA X");
     expect(nomeDaGrade([i("BIKE ARO 29", "", "")])).toBe("BIKE ARO 29");
+    // catálogo real: tamanho e referência no meio do nome
+    expect(nomeDaGrade([i("SAPATILHA SPECIALIZED RECON 2.0 PRETO 39 EU (61524-1036)", "PRETO", "39 EU"), i("SAPATILHA SPECIALIZED RECON 2.0 PRETO 40 EU (61524-1040)", "PRETO", "40 EU")])).toBe("SAPATILHA SPECIALIZED RECON 2.0");
   });
 });
 
@@ -208,6 +210,36 @@ describe("respostas da Bruning", () => {
     expect(proximaTentativa(1, t0)?.toISOString()).toBe("2026-12-08T12:02:00.000Z");
     expect(proximaTentativa(4, t0)?.toISOString()).toBe("2026-12-08T12:16:00.000Z");
     expect(proximaTentativa(5, t0)).toBeNull();
+  });
+});
+
+describe("plano: catálogo real da Bruning", () => {
+  it("cod_barras vira EAN; vazio fica sem", () => {
+    expect(ler({ ...EXEMPLO[0], cod_barras: "7891234567895" }).ean).toBe("7891234567895");
+    expect(ler({ ...EXEMPLO[0], cod_barras: "" }).ean).toBeNull();
+    expect(ler(EXEMPLO[0]).ean).toBeNull();
+  });
+
+  it("grade nova sem estoque em nenhuma cor não vira produto (só conta); com uma cor em estoque entra inteira", () => {
+    const zerados = EXEMPLO.map((x) => ler({ ...x, quantidade: 0 }));
+    const p = planejar(zerados, { variacoes: [], produtos: [] }, { tabela: 1 });
+    expect(p.novosProdutos).toEqual([]);
+    expect(p.semEstoque).toBe(1);
+    expect(p.avisos).toEqual([]);
+    expect(planejar(zerados, { variacoes: [], produtos: [] }, { tabela: 1, criarSemEstoque: true }).novosProdutos).toHaveLength(1);
+    const umaCor = [zerados[0], ler(EXEMPLO[1])];
+    const q = planejar(umaCor, { variacoes: [], produtos: [] }, { tabela: 1 });
+    expect(q.novosProdutos[0].itens.map((i) => i.id)).toEqual(["10", "20"]);
+    expect(q.semEstoque).toBe(0);
+  });
+
+  it("produto já ligado continua sendo atualizado mesmo com o estoque zerado", () => {
+    const zerados = EXEMPLO.map((x) => ler({ ...x, quantidade: 0 }));
+    const atual = { produtos: [{ id: "p1", codigoErp: "G1", nome: "Bike", precoCentavos: 12480 }], variacoes: [{ id: "v10", codigoErp: "10", produtoId: "p1", estoque: 4, reservado: 0, ativo: true, custoCentavos: 5500 }] };
+    const p = planejar(zerados, atual, { tabela: 1 });
+    expect(p.variacoes).toEqual([{ id: "v10", produtoId: "p1", estoque: 0, ativo: true, custoCentavos: 5500, antes: { estoque: 4, ativo: true } }]);
+    expect(p.novasVariacoes.map((x) => x.item.id)).toEqual(["20"]);
+    expect(p.semEstoque).toBe(0);
   });
 });
 

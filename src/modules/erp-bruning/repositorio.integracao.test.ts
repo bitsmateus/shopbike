@@ -153,6 +153,36 @@ describe("produtos da Bruning", () => {
     expect(painel.config).toMatchObject({ configurado: true, tabela: 1, enviarPedidos: false });
   });
 
+  it("lê todas as páginas; grade nova sem estoque espera; cod_barras vira EAN", async () => {
+    const antes = falsa.estado.urls.length;
+    falsa.estado.produtos = [
+      item(base + 1, { quantidade: 5, preco1: "219,90", custo_total: 95 }),
+      item(base + 2, { cor: "Vermelha", ativo: 0, quantidade: 3 }),
+      item(base + 3, { cor: "Preta", quantidade: 2, preco1: "219,90" }),
+      item(base + 4, { nome: `Luva ${grade}`, grade_agrupa: `${grade}9`, quantidade: 0 }),
+      item(base + 5, { nome: `Bomba ${grade} P`, tamanho: "P", grade_agrupa: `${grade}8`, quantidade: 0 }),
+      item(base + 6, { nome: `Bomba ${grade} G`, tamanho: "G", grade_agrupa: `${grade}8`, quantidade: 4, cod_barras: "7890000000017" }),
+    ];
+    falsa.estado.porPagina = 2;
+    try {
+      expect(await sincronizarProdutos()).toMatchObject({ ok: true, lidos: 6, criados: 1, semEstoque: 1 });
+    } finally {
+      falsa.estado.porPagina = 5000;
+    }
+    const paginas = falsa.estado.urls
+      .slice(antes)
+      .filter((u) => u.startsWith("/v1/produtos"))
+      .map((u) => new URL(u, "http://x").searchParams.get("pagina"));
+    expect(paginas).toEqual(["1", "2", "3", "4"]);
+    expect(await db().select().from(schema.produto).where(eq(schema.produto.codigoErp, `G${grade}9`))).toEqual([]);
+    const bomba = await db().select({ codigoErp: schema.variacao.codigoErp, ean: schema.variacao.ean, estoque: schema.variacao.estoque }).from(schema.variacao).where(inArray(schema.variacao.codigoErp, [String(base + 4), String(base + 5), String(base + 6)]));
+    expect(bomba.sort((a, b) => a.codigoErp!.localeCompare(b.codigoErp!))).toEqual([
+      { codigoErp: String(base + 5), ean: null, estoque: 0 },
+      { codigoErp: String(base + 6), ean: "7890000000017", estoque: 4 },
+    ]);
+    expect((await ultimoLog("produtos")).mensagem).toContain("1 grades sem estoque aguardando");
+  });
+
   it("sincronizar pelo painel é auditado", async () => {
     const u = await admin();
     expect(await sincronizarAgora(u, ctx)).toMatchObject({ ok: true });

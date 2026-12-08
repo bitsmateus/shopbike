@@ -51,7 +51,7 @@ const mensagemDe = (e: unknown) => semToken(e instanceof Error ? e.message : Str
 
 /* ---------------------------------------------------------------- produtos */
 
-export type ResumoSincronizacao = { lidos: number; invalidos: number; atualizados: number; precos: number; criados: number; novasVariacoes: number; avisos: string[] };
+export type ResumoSincronizacao = { lidos: number; invalidos: number; atualizados: number; precos: number; criados: number; novasVariacoes: number; semEstoque: number; avisos: string[] };
 
 let sincronizando = false;
 
@@ -93,6 +93,7 @@ export async function sincronizarProdutos(quem = "sistema"): Promise<({ ok: true
       atualizados: plano.variacoes.length,
       precos: plano.precos.length,
       criados: plano.novosProdutos.length,
+      semEstoque: plano.semEstoque,
       novasVariacoes: plano.novasVariacoes.length + plano.novosProdutos.reduce((s, p) => s + p.itens.length, 0),
       avisos: [...plano.avisos, ...aplicado.avisos].slice(0, 50),
     };
@@ -106,6 +107,7 @@ export async function sincronizarProdutos(quem = "sistema"): Promise<({ ok: true
     const mudados = [...new Set([...plano.variacoes.map((v) => v.produtoId), ...plano.precos.map((p) => p.produtoId), ...plano.novasVariacoes.map((v) => v.produtoId)])];
     if (mudados.length) await aoMudarProdutos(mudados);
     const partes = [`${resumo.lidos} itens lidos${paginas > 1 ? ` em ${paginas} páginas` : ""}`, `${resumo.atualizados} variações atualizadas`, `${resumo.precos} preços`, `${resumo.criados} produtos novos`];
+    if (resumo.semEstoque) partes.push(`${resumo.semEstoque} grades sem estoque aguardando`);
     if (invalidos) partes.push(`${invalidos} itens ignorados (sem id)`);
     await registrarLog({ operacao: "produtos", resultado: resumo.avisos.length || invalidos ? "aviso" : "ok", mensagem: partes.join(", "), detalhe: { ...resumo, tabela: cfg.tabela }, ms: Date.now() - inicio, quem });
     return { ok: true, ...resumo };
@@ -177,7 +179,7 @@ function conflito(e: unknown) {
 }
 
 function dadosVariacao(i: ItemErp, produtoId: string, ordem: number) {
-  return { produtoId, sku: SKU_ERP(i.id), codigoErp: i.id, tamanho: i.tamanho, cor: i.cor, ativo: i.ativo, estoque: i.quantidade, custoCentavos: i.custoCentavos, ordem };
+  return { produtoId, sku: SKU_ERP(i.id), ean: i.ean, codigoErp: i.id, tamanho: i.tamanho, cor: i.cor, ativo: i.ativo, estoque: i.quantidade, custoCentavos: i.custoCentavos, ordem };
 }
 
 async function slugLivre(base: string): Promise<string> {

@@ -7,8 +7,7 @@ import "server-only";
 // endereços publicados na documentação (docs/bruning/API-Bruning-Sistemas.md); a conta é escolhida pelo token
 const URL_PRODUTOS = "https://wt6uqxxpx5.execute-api.sa-east-1.amazonaws.com/v1/produtos";
 const URL_VENDAS = "https://xysxl4d0mc.execute-api.sa-east-1.amazonaws.com/v1/vendas";
-export const POR_PAGINA = 10_000;
-const MAX_PAGINAS = 30;
+const MAX_PAGINAS = 60;
 
 export type ConfigBruning = {
   configurado: boolean;
@@ -90,25 +89,29 @@ function json(texto: string, status: number): unknown {
 }
 
 /**
- * Todos os produtos. A API devolve até 10.000 por página; com a primeira cheia, pede as próximas.
- * TODO(confirmar): a numeração das páginas começa em 1 (a primeira chamada vai sem "pagina").
+ * Todos os produtos, página por página (`pagina=1, 2, ...`). Na API real (08/12/2026) cada página
+ * traz 5.000 itens; sem "pagina", ou com 0, vem a 1. Para quando a página vem vazia, menor que a
+ * maior já vista (a última) ou igual à anterior (a API ignorou "pagina"). Assim não depende do tamanho exato.
  */
 export async function buscarProdutos(): Promise<{ itens: unknown[]; paginas: number; ms: number }> {
   const itens: unknown[] = [];
   let ms = 0;
   let anteriorPrimeiro = "";
+  let maior = 0;
   for (let pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
-    const r = await chamar(configBruning().urlProdutos, pagina === 1 ? {} : { pagina: String(pagina) }, { method: "GET", timeoutMs: 60_000 });
+    const r = await chamar(configBruning().urlProdutos, { pagina: String(pagina) }, { method: "GET", timeoutMs: 60_000 });
     ms += r.ms;
     if (r.status < 200 || r.status >= 300) throw new ErroBruning(`A Bruning respondeu ${r.status} na lista de produtos: ${r.texto.slice(0, 200)}`, r.status);
     const lista = json(r.texto, r.status);
     if (!Array.isArray(lista)) throw new ErroBruning("A lista de produtos da Bruning não veio no formato esperado.", r.status);
     // página repetida (a API ignorou "pagina"): para, senão leria tudo de novo
+    if (!lista.length) return { itens, paginas: pagina - 1, ms };
     const primeiro = JSON.stringify((lista[0] as { id?: unknown } | undefined)?.id ?? "");
     if (pagina > 1 && primeiro === anteriorPrimeiro) return { itens, paginas: pagina - 1, ms };
     anteriorPrimeiro = primeiro;
     itens.push(...lista);
-    if (lista.length < POR_PAGINA) return { itens, paginas: pagina, ms };
+    if (lista.length < maior) return { itens, paginas: pagina, ms };
+    maior = lista.length;
   }
   throw new ErroBruning(`Mais de ${MAX_PAGINAS} páginas de produtos: a leitura parou para não repetir.`, null);
 }

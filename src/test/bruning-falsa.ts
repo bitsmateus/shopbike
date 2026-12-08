@@ -9,6 +9,7 @@ export type VendaRecebida = Record<string, unknown> & { id_venda_site: string };
 export function bruningFalsa(token: string) {
   const estado = {
     produtos: [] as Record<string, unknown>[],
+    porPagina: 5000,
     vendas: new Map<string, { idVenda: number; situacao: string; corpo: VendaRecebida }>(),
     /** próximas N vendas recebidas são recusadas */
     recusar: 0,
@@ -36,8 +37,9 @@ export function bruningFalsa(token: string) {
         estado.urls.push(u.pathname + u.search);
         if (u.searchParams.get("token") !== token) return responder(res, 200, { statusCode: 401, body: "Token inválido" });
         if (u.pathname === "/v1/produtos") {
-          const pagina = Number(u.searchParams.get("pagina") || 1);
-          return responder(res, 200, pagina === 1 ? estado.produtos : []);
+          // como a real: páginas de `porPagina` itens, a partir de 1 (sem "pagina" ou 0 = 1)
+          const pagina = Math.max(1, Number(u.searchParams.get("pagina") || 1));
+          return responder(res, 200, estado.produtos.slice((pagina - 1) * estado.porPagina, pagina * estado.porPagina));
         }
         if (u.pathname === "/v1/vendas" && req.method === "GET") {
           estado.consultas++;
