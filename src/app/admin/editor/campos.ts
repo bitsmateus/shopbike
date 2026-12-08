@@ -9,7 +9,7 @@ export type Campo =
   | { k: string; l: string; t: "toggle" }
   | { k: string; l: string; t: "list"; it: Campo[]; novo: Record<string, unknown> };
 
-const DICA_IMG = "JPG, PNG ou WebP até 5 MB. Sem imagem, a loja mostra a arte de exemplo.";
+const DICA_IMG = "JPG, PNG, WebP ou AVIF até 10 MB; a loja entrega em WebP/AVIF no tamanho de cada tela. Sem imagem, mostra a arte de exemplo.";
 const ILUSTRACOES = { mtb: "Mountain bike", speed: "Speed", eletrica: "Elétrica", urbana: "Urbana/scooter", infantil: "Infantil", capacete: "Capacete", vestuario: "Vestuário", pecas: "Peças", acessorio: "Acessório", pneu: "Pneu" };
 
 export const CAMPOS: Record<TipoBloco, Campo[]> = {

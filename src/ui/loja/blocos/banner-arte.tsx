@@ -1,6 +1,7 @@
 /* Um slide do banner principal: a imagem enviada ou, sem imagem, a arte de exemplo com os textos. */
 import type { Slide } from "@/modules/vitrine";
 import { ProductArt } from "@/ui/product-art";
+import { Imagem } from "./imagem";
 import { tx } from "./texto";
 
 export function SlideBanner({ s, i, editor, celular }: { s: Slide; i: number; editor: boolean; celular?: boolean }) {
@@ -9,8 +10,7 @@ export function SlideBanner({ s, i, editor, celular }: { s: Slide; i: number; ed
   if (imagem) {
     return (
       <>
-        {/* eslint-disable-next-line @next/next/no-img-element -- imagem enviada no editor, já redimensionada */}
-        <img className="s-hi" src={imagem} alt={[s.linha1, s.destaque, s.numero, s.faixa].filter(Boolean).join(" ")} />
+        <Imagem className="s-hi" src={imagem} sizes="100vw" prioridade={i === 0} alt={[s.linha1, s.destaque, s.numero, s.faixa].filter(Boolean).join(" ")} />
       </>
     );
   }

@@ -953,3 +953,35 @@ export const integracaoLog = pgTable(
   },
   (t) => [index("integracao_log_criado").on(t.criadoEm), index("integracao_log_servico").on(t.servico, t.operacao, t.criadoEm), check("integracao_log_resultado", sql`${t.resultado} in ('ok', 'aviso', 'erro')`)],
 );
+
+/*
+ * Vitrine do editor visual (Passo 13): o site inteiro (cabeçalho, rodapé, estilos, páginas e blocos)
+ * é um documento só, editado e publicado de uma vez. Uma linha ("loja") com o rascunho e o publicado;
+ * cada publicação guarda o publicado anterior em vitrine_versao (para voltar).
+ * `revisao` sobe a cada gravação do rascunho: duas abas editando não se sobrescrevem sem aviso.
+ * O formato do documento é o `Site` de src/modules/vitrine/tipos.ts (validado por siteSchema).
+ */
+export const vitrine = pgTable("vitrine", {
+  id: text("id").primaryKey(),
+  rascunho: jsonb("rascunho").notNull(),
+  publicado: jsonb("publicado").notNull(),
+  revisao: integer("revisao").notNull().default(1),
+  rascunhoEm: timestamp("rascunho_em", { withTimezone: true }).notNull().defaultNow(),
+  rascunhoPor: uuid("rascunho_por").references(() => usuario.id, { onDelete: "set null" }),
+  publicadoEm: timestamp("publicado_em", { withTimezone: true }),
+  publicadoPor: uuid("publicado_por").references(() => usuario.id, { onDelete: "set null" }),
+});
+
+export const vitrineVersao = pgTable(
+  "vitrine_versao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    site: jsonb("site").notNull(),
+    /** quando esta versão foi ao ar (null = a versão inicial, de antes da primeira publicação) */
+    publicadoEm: timestamp("publicado_em", { withTimezone: true }),
+    publicadoPor: uuid("publicado_por").references(() => usuario.id, { onDelete: "set null" }),
+    /** quando saiu do ar (substituída por outra publicação) */
+    substituidoEm: timestamp("substituido_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("vitrine_versao_substituido_idx").on(t.substituidoEm)],
+);

@@ -18,6 +18,7 @@ import {
   type Site,
   type TipoBloco,
 } from "@/modules/vitrine";
+import { TIPOS_ACEITOS } from "@/modules/midia";
 import { descartarRascunho, enviarImagem, publicarSite, salvarRascunho } from "@/modules/vitrine/acoes";
 import { Icon, type IconName } from "@/ui/icons";
 import type { VitrinesLoja } from "@/modules/loja";
@@ -101,8 +102,18 @@ type Entrada = { json: string; rotulo: string; hora: string; pagina: string };
 
 /* ---------- componente principal ---------- */
 
-export function EditorVisual({ inicial, publicado, paginaInicial, vitrines }: { inicial: Site; publicado: Site; paginaInicial: string; vitrines: VitrinesLoja }) {
+export function EditorVisual({ inicial, publicado, revisao, paginaInicial, vitrines }: { inicial: Site; publicado: Site; revisao: number; paginaInicial: string; vitrines: VitrinesLoja }) {
   const [site, setSite] = useState<Site>(inicial);
+  // revisão do rascunho no banco: vai em cada gravação; se outra aba gravou antes, o servidor recusa
+  const revisaoRef = useRef(revisao);
+  const [travado, setTravado] = useState<string | null>(null);
+  // gravações uma de cada vez (o salvamento automático e o publicar não disputam a mesma revisão)
+  const fila = useRef<Promise<unknown>>(Promise.resolve());
+  const emFila = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const p = fila.current.then(fn, fn);
+    fila.current = p.catch(() => {});
+    return p;
+  }, []);
   const siteRef = useRef(site);
   const [pagina, setPagina] = useState(inicial.paginas[paginaInicial] ? paginaInicial : "inicial");
   const [disp, setDisp] = useState<Dispositivo>("d");
@@ -212,17 +223,24 @@ export function EditorVisual({ inicial, publicado, paginaInicial, vitrines }: { 
       primeiro.current = false;
       return;
     }
+    if (travado) return;
     const t = setTimeout(async () => {
       setSalvo({ estado: "salvando", msg: "Salvando…" });
       try {
-        const r = await salvarRascunho(site);
-        setSalvo(r.ok ? { estado: "ok", msg: `Rascunho salvo às ${hora()}` } : { estado: "erro", msg: `Não salvou: ${r.erro}` });
+        const r = await emFila(() => salvarRascunho(site, revisaoRef.current));
+        if (r.ok) {
+          revisaoRef.current = r.revisao;
+          setSalvo({ estado: "ok", msg: `Rascunho salvo às ${hora()}` });
+        } else if (r.conflito) {
+          setTravado(r.erro);
+          setSalvo({ estado: "erro", msg: "Não salvou: a vitrine mudou em outra aba" });
+        } else setSalvo({ estado: "erro", msg: `Não salvou: ${r.erro}` });
       } catch {
         setSalvo({ estado: "erro", msg: "Sem conexão: o rascunho não foi salvo" });
       }
     }, 900);
     return () => clearTimeout(t);
-  }, [site]);
+  }, [site, travado, emFila]);
 
   /* ----- escala do canvas ----- */
   const ajustar = useCallback(() => {
@@ -486,8 +504,15 @@ export function EditorVisual({ inicial, publicado, paginaInicial, vitrines }: { 
     const p = n.paginas[pagina];
     if (ajuste) ajuste(p);
     else if (p.status === "rascunho") p.status = "publicada";
-    const r = await publicarSite(n);
-    if (!r.ok) return avisar(`Não publicou: ${r.erro}`);
+    const r = await emFila(() => publicarSite(n, revisaoRef.current));
+    if (!r.ok) {
+      if (r.conflito) {
+        setTravado(r.erro);
+        return setModal(null);
+      }
+      return avisar(`Não publicou: ${r.erro}`);
+    }
+    revisaoRef.current = r.revisao;
     siteRef.current = n;
     setSite(n);
     empilhar(n, ajuste ? `Agendado: ${p.nome}` : `Publicado: ${p.nome}`);
@@ -501,6 +526,16 @@ export function EditorVisual({ inicial, publicado, paginaInicial, vitrines }: { 
 
   return (
     <div className={`ev${previa ? " previa" : ""}${gaveta ? ` show-${gaveta}` : ""}`}>
+      {travado && (
+        <div className="ev-trava" role="alert">
+          <p>
+            <strong>Suas mudanças desta aba não foram salvas.</strong> {travado}
+          </p>
+          <button className="ev-btn pri" onClick={() => window.location.reload()}>
+            Recarregar
+          </button>
+        </div>
+      )}
       {/* barra superior */}
       <header className="ev-top">
         <button className="ev-ibtn ev-mtog" onClick={() => setGaveta(gaveta === "l" ? "" : "l")} aria-label="Abrir biblioteca">
@@ -789,7 +824,9 @@ export function EditorVisual({ inicial, publicado, paginaInicial, vitrines }: { 
                   className="ev-btn add"
                   disabled={!pendente}
                   onClick={async () => {
-                    const s = await descartarRascunho();
+                    const { site: s, revisao: rev } = await emFila(() => descartarRascunho());
+                    revisaoRef.current = rev;
+                    setTravado(null);
                     const pilha = [...hist.pilha.slice(0, hist.i + 1), { json: JSON.stringify(s), rotulo: "Rascunho descartado (voltou ao publicado)", hora: hora(), pagina }];
                     irPara(pilha.length - 1, pilha);
                   }}
@@ -1200,7 +1237,7 @@ function CampoUnico({ campo, raiz, caminho, valor, alterar, avisar }: { campo: C
               {enviando ? "Enviando…" : v ? "Trocar imagem" : "Enviar imagem"}
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept={TIPOS_ACEITOS}
                 hidden
                 onChange={async (e) => {
                   const arq = e.target.files?.[0];
@@ -1211,8 +1248,10 @@ function CampoUnico({ campo, raiz, caminho, valor, alterar, avisar }: { campo: C
                   fd.append("arquivo", arq);
                   try {
                     const r = await enviarImagem(fd);
-                    if (r.ok) alterar(raiz, caminho, r.url, "Imagem enviada", false);
-                    else avisar(r.erro);
+                    if (r.ok) {
+                      alterar(raiz, caminho, r.url, "Imagem enviada", false);
+                      if (r.avisos.length) avisar(r.avisos[0]);
+                    } else avisar(r.erro);
                   } catch {
                     avisar("Não foi possível enviar a imagem.");
                   }

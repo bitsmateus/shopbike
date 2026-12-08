@@ -32,7 +32,7 @@ COPY --from=build --chown=shopbike:shopbike /app/public ./public
 # Migrações do banco: aplicadas ao subir o servidor (src/instrumentation.ts)
 COPY --from=build --chown=shopbike:shopbike /app/drizzle ./drizzle
 
-# Dados da vitrine (Etapa 0). No Easypanel: volume montado em /app/data.
+# Fotos, documentos do antifraude e o vitrine.json antigo (importado no Passo 13). No Easypanel: volume em /app/data.
 RUN mkdir -p /app/data && chown shopbike:shopbike /app/data
 VOLUME ["/app/data"]
 

@@ -433,3 +433,27 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Achados para a Bruning** (perguntas 12 e 13 em `docs/bruning/INTEGRACAO.md`):
   - cores do mesmo modelo às vezes vêm em grades separadas e viram produtos separados;
   - nenhum item tem peso, o que o frete vai precisar.
+
+## 08/12/2026 · Etapa 3, Passo 13: vitrine do editor visual no banco
+
+- **Muda o "Onde fica" do editor visual** (entrada da Etapa 0): o site sai do arquivo `vitrine.json` e vai para o Postgres.
+- **Um documento, não tabelas `pagina`/`bloco`:**
+  - tabela `vitrine` com uma linha (rascunho e publicado em `jsonb`);
+  - tabela `vitrine_versao` com o que estava no ar antes de cada publicação.
+  - **Motivo:** o editor monta, valida (`siteSchema`) e publica o site inteiro de uma vez, e cabeçalho, rodapé e estilos valem para todas as páginas. Quebrar em linhas não traria consulta útil e criaria publicação parcial. Se um dia for preciso consultar blocos (ex.: relatório de banners), dá para ler do `jsonb`.
+- **Duas abas ou duas pessoas editando:**
+  - cada gravação leva a `revisao` que o editor carregou;
+  - se outra aba gravou depois, nada é sobrescrito e o editor mostra quem gravou e quando, com o botão Recarregar;
+  - publicar segue a mesma regra, e as gravações da mesma aba vão em fila.
+- **Versões:**
+  - guarda as 50 últimas (antes eram 20);
+  - a tela Vitrine da loja lista as versões e "Voltar para esta versão" põe a escolhida **no rascunho, sem publicar**;
+  - publicar, descartar e voltar a uma versão ficam na auditoria.
+- **Imagens do editor viram mídia**, como as fotos de produto (Passo 9): WebP e AVIF em várias larguras, servidas com `srcset`.
+  - O banner baixo (1440 × 232) é aceito: mínimo de 100 px no lado menor para a vitrine, 300 px para produto.
+  - Limite de 10 MB (antes 5 MB).
+  - **Ainda no próprio servidor**, sem R2: o R2 depende da conta da Cloudflare da ShopBike. Quando chegar, muda só o armazenamento da mídia.
+- **Migração:** na primeira leitura, sem vitrine no banco, o `vitrine.json` antigo é importado sozinho (rascunho, publicado e versões), e as imagens da pasta antiga viram mídia. Imagem que falhar continua pela rota antiga `/api/vitrine/midia`, que fica só para isso.
+- **Achados no teste:**
+  - a mensagem de conflito ficava cortada na barra do editor; virou um aviso fixo com Recarregar;
+  - a hora da última alteração saía em UTC; corrigido para o horário de Brasília.

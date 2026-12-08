@@ -4,7 +4,7 @@ import { exigirPermissao } from "@/modules/auth";
 import { vitrinesDaLoja } from "@/modules/loja/repositorio";
 import { FONTES } from "@/modules/vitrine";
 import type { FonteProdutos } from "@/modules/vitrine/tipos";
-import { lerArquivo } from "@/modules/vitrine/armazenamento";
+import { lerVitrine } from "@/modules/vitrine/armazenamento";
 import { EditorVisual } from "./editor";
 
 export const metadata: Metadata = { title: "Editor visual · Painel ShopBike", robots: { index: false } };
@@ -13,9 +13,9 @@ export const metadata: Metadata = { title: "Editor visual · Painel ShopBike", r
 export default async function EditorPage({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
   await connection();
   await exigirPermissao("marketing");
-  const a = await lerArquivo();
+  const a = await lerVitrine();
   const { pagina } = await searchParams;
   // produtos reais de todas as fontes: trocar a fonte no editor mostra na hora
   const vitrines = await vitrinesDaLoja(Object.keys(FONTES) as FonteProdutos[]);
-  return <EditorVisual vitrines={vitrines} inicial={a.rascunho} publicado={a.publicado} paginaInicial={pagina && a.rascunho.paginas[pagina] ? pagina : "inicial"} />;
+  return <EditorVisual vitrines={vitrines} inicial={a.rascunho} publicado={a.publicado} revisao={a.revisao} paginaInicial={pagina && a.rascunho.paginas[pagina] ? pagina : "inicial"} />;
 }

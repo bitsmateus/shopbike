@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { altPadrao, conferirImagem, larguraPara, largurasPara, lerNomeVariante, MAX_BYTES, srcSet, urlMidia } from "./regras";
+import { altPadrao, conferirImagem, larguraPara, largurasPara, lerNomeVariante, MAX_BYTES, MIN_LADO_VITRINE, srcSet, srcSetDaUrl, urlImagemVitrine, urlMidia } from "./regras";
+
+describe("imagens do editor visual", () => {
+  const ID = "0b6f3a52-1d1e-4c3b-9f7a-111111111111";
+  it("banner de faixa (1440 × 232) é aceito na vitrine, não como foto de produto", () => {
+    const faixa = { formato: "png", largura: 1440, altura: 232, bytes: 50_000 };
+    expect(conferirImagem(faixa).ok).toBe(false);
+    expect(conferirImagem(faixa, MIN_LADO_VITRINE)).toEqual({ ok: true, avisos: [] });
+    expect(conferirImagem({ ...faixa, altura: 60 }, MIN_LADO_VITRINE).ok).toBe(false);
+  });
+  it("o site guarda a URL da maior largura; dela sai o srcset completo em WebP e AVIF", () => {
+    const url = urlImagemVitrine(ID, [160, 480, 960, 1440]);
+    expect(url).toBe(`/api/midia/${ID}/1440.webp`);
+    expect(srcSetDaUrl(url)).toEqual({ srcSet: srcSet(ID, [160, 480, 960, 1440]), srcSetAvif: srcSet(ID, [160, 480, 960, 1440], "avif") });
+    expect(srcSetDaUrl("/api/vitrine/midia/x.png")).toBeNull();
+    expect(srcSetDaUrl("https://exemplo.com/a.webp")).toBeNull();
+  });
+});
 
 describe("largurasPara", () => {
   it("gera todas as larguras para foto grande, sem passar de 1600", () => {

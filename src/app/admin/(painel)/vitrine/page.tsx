@@ -1,18 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { lerArquivo } from "@/modules/vitrine/armazenamento";
+import { exigirPermissao } from "@/modules/auth";
+import { lerVitrine, listarVersoes } from "@/modules/vitrine/armazenamento";
 import { Icon } from "@/ui/icons";
 import { Cabecalho, Card, Chip } from "@/ui/painel/ui";
+import { VersoesVitrine } from "./versoes";
 
 export const metadata: Metadata = { title: "Vitrine da loja" };
 
+// datas das páginas (publicarEm/tirarEm) são horário local sem fuso, como o lojista digitou
 const fmt = (s: string) => (s ? new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "");
+// instantes gravados pelo servidor (ISO com fuso): mostra no horário da loja
+const quando = (s: string) => new Date(s).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
 
 /* Lista as páginas do site e abre o editor visual (tela cheia) para editar e ver na mesma tela. */
 export default async function VitrinePage() {
   await connection();
-  const a = await lerArquivo();
+  await exigirPermissao("marketing");
+  const [a, versoes] = await Promise.all([lerVitrine(), listarVersoes()]);
   const pendente = JSON.stringify(a.rascunho) !== JSON.stringify(a.publicado);
   const paginas = Object.entries(a.rascunho.paginas);
   return (
@@ -25,7 +31,7 @@ export default async function VitrinePage() {
           </Link>
         }
       />
-      <Card titulo="Páginas do site" ferramentas={pendente ? <Chip tom="warn">Rascunho com alterações não publicadas</Chip> : <Chip tom="ok">Tudo publicado{a.publicadoEm ? ` · ${fmt(a.publicadoEm)}` : ""}</Chip>}>
+      <Card titulo="Páginas do site" ferramentas={pendente ? <Chip tom="warn">Rascunho com alterações não publicadas</Chip> : <Chip tom="ok">Tudo publicado{a.publicadoEm ? ` · ${quando(a.publicadoEm)}${a.publicadoPor ? ` por ${a.publicadoPor}` : ""}` : ""}</Chip>}>
         <ul className="divide-y divide-line">
           {paginas.map(([k, p]) => (
             <li key={k} className="flex flex-wrap items-center gap-3 py-3">
@@ -47,7 +53,9 @@ export default async function VitrinePage() {
           ))}
         </ul>
         <p className="mt-3 text-sm text-muted">Banners, menus, cores e fontes também ficam no editor visual: clique no que quiser mudar e veja na hora como fica no computador, tablet e celular.</p>
+        {pendente && a.rascunhoPor && <p className="mt-1 text-sm text-muted">Última alteração no rascunho: {quando(a.rascunhoEm)} por {a.rascunhoPor}.</p>}
       </Card>
+      <VersoesVitrine versoes={versoes} />
     </>
   );
 }

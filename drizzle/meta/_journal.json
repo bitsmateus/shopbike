@@ -92,6 +92,13 @@
       "when": 1796729783877,
       "tag": "0012_erp_bruning",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796731713499,
+      "tag": "0013_vitrine_no_banco",
+      "breakpoints": true
     }
   ]
 }

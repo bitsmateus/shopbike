@@ -19,6 +19,8 @@ export const MAX_BYTES = 10 * 1024 * 1024;
 export const MAX_PIXELS = 50_000_000;
 /** lado menor abaixo disso fica borrado até na miniatura da lista */
 export const MIN_LADO = 300;
+/** imagens do editor visual: banner de faixa é baixo (1440 × 232), então o mínimo é bem menor */
+export const MIN_LADO_VITRINE = 100;
 /** abaixo disso a foto ampliada perde nitidez: aceita, com aviso */
 export const LADO_RECOMENDADO = 1000;
 export const MAX_FOTOS_PRODUTO = 20;
@@ -34,12 +36,12 @@ export function largurasPara(largura: number): number[] {
 export type Conferencia = { ok: true; avisos: string[] } | { ok: false; erro: string };
 
 /** Confere a imagem já lida (formato e tamanho reais, não o que o navegador disse). */
-export function conferirImagem(i: { formato: string; largura: number; altura: number; bytes: number }): Conferencia {
+export function conferirImagem(i: { formato: string; largura: number; altura: number; bytes: number }, minLado: number = MIN_LADO): Conferencia {
   if (i.bytes > MAX_BYTES) return { ok: false, erro: `Imagem acima de ${MAX_BYTES / 1024 / 1024} MB.` };
   if (!(FORMATOS_ENTRADA as readonly string[]).includes(i.formato)) return { ok: false, erro: "Use JPG, PNG, WebP ou AVIF." };
   if (i.largura * i.altura > MAX_PIXELS) return { ok: false, erro: "Imagem grande demais (acima de 50 megapixels). Reduza antes de enviar." };
   const menor = Math.min(i.largura, i.altura);
-  if (menor < MIN_LADO) return { ok: false, erro: `Imagem pequena demais (${i.largura} × ${i.altura}). O mínimo é ${MIN_LADO} px no lado menor.` };
+  if (menor < minLado) return { ok: false, erro: `Imagem pequena demais (${i.largura} × ${i.altura}). O mínimo é ${minLado} px no lado menor.` };
   const avisos: string[] = [];
   if (Math.max(i.largura, i.altura) < LADO_RECOMENDADO) avisos.push(`Imagem de ${i.largura} × ${i.altura}: a foto ampliada pode ficar sem nitidez (recomendado ${LADO_RECOMENDADO} px ou mais).`);
   return { ok: true, avisos };
@@ -65,6 +67,21 @@ export function larguraPara(larguras: number[], alvo: number) {
 }
 
 /** Nome do arquivo servido: "480.webp". */
+/**
+ * Imagem do editor visual: o site guarda uma URL (a da maior largura em WebP). Desta URL sai o
+ * srcset completo (as larguras geradas são sempre as de largurasPara da maior). URL de fora: null.
+ */
+export function urlImagemVitrine(id: string, larguras: number[]) {
+  return urlMidia(id, larguras[larguras.length - 1]);
+}
+
+export function srcSetDaUrl(url: string): { srcSet: string; srcSetAvif: string } | null {
+  const m = /^\/api\/midia\/([0-9a-f-]{36})\/(\d{2,4})\.webp$/.exec(url);
+  if (!m) return null;
+  const larguras = largurasPara(Number(m[2]));
+  return { srcSet: srcSet(m[1], larguras), srcSetAvif: srcSet(m[1], larguras, "avif") };
+}
+
 export function lerNomeVariante(nome: string): { largura: number; formato: FormatoSaida } | null {
   const m = /^(\d{2,4})\.(webp|avif)$/.exec(nome);
   return m ? { largura: Number(m[1]), formato: m[2] as FormatoSaida } : null;

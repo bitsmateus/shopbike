@@ -37,7 +37,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 | # | Passo | Status |
 |---|---|---|
-| 13 | Vitrine (editor visual) no Postgres e imagens no R2, no lugar do arquivo JSON | |
+| 13 | Vitrine (editor visual) no Postgres e imagens no R2, no lugar do arquivo JSON | ✅ no Postgres, com versões e aviso de edição simultânea; imagens em WebP/AVIF no servidor; ⏳ R2 (conta da Cloudflare) |
 | 14 | Categoria e produto lendo o catálogo real; SEO (sitemap, dados estruturados) | ✅ |
 | 15 | Meilisearch: busca instantânea, sinônimos, termos fixados, log de pesquisas | ✅ |
 

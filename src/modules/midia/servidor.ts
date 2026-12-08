@@ -22,8 +22,13 @@ function db() {
 export type Midia = typeof midia.$inferSelect;
 
 /** Lê o arquivo, gera as versões, grava os arquivos e registra no banco. */
-export async function criarMidia(dados: Buffer, nomeOriginal: string, usuarioId: string | null): Promise<{ ok: true; midia: Midia; avisos: string[] } | { ok: false; erro: string }> {
-  const r = await processarImagem(dados);
+export async function criarMidia(
+  dados: Buffer,
+  nomeOriginal: string,
+  usuarioId: string | null,
+  o: { minLado?: number } = {},
+): Promise<{ ok: true; midia: Midia; avisos: string[] } | { ok: false; erro: string }> {
+  const r = await processarImagem(dados, o);
   if (!r.ok) return r;
   const id = randomUUID();
   await gravarArquivos(id, r.imagem.arquivos);

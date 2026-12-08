@@ -107,3 +107,14 @@ export function precoDoCard(p: Pick<CardLoja, "preco" | "precoDe" | "parcelas" |
     descontoPct: temDe ? Math.floor((100 * (p.precoDe! - p.preco)) / p.precoDe!) : 0,
   };
 }
+
+/** Imagens do editor da Etapa 0 (pasta solta) citadas no site, sem repetir. */
+export function urlsLegadas(json: string): string[] {
+  return [...new Set(json.match(/\/api\/vitrine\/midia\/[0-9a-f-]{36}\.(?:jpg|png|webp)/g) ?? [])];
+}
+
+/** Troca URLs dentro do site (JSON) de uma vez, sem mexer em texto que só contenha parte delas. */
+export function trocarUrls(json: string, mapa: Map<string, string>): string {
+  if (!mapa.size) return json;
+  return json.replace(/"(\/api\/vitrine\/midia\/[0-9a-f-]{36}\.(?:jpg|png|webp))"/g, (todo, url: string) => (mapa.has(url) ? JSON.stringify(mapa.get(url)) : todo));
+}

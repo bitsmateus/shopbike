@@ -21,7 +21,7 @@ function formatoReal(m: Metadata): string {
   return m.format ?? "";
 }
 
-export async function processarImagem(dados: Buffer): Promise<{ ok: true; imagem: ImagemProcessada } | { ok: false; erro: string }> {
+export async function processarImagem(dados: Buffer, o: { minLado?: number } = {}): Promise<{ ok: true; imagem: ImagemProcessada } | { ok: false; erro: string }> {
   let meta: Metadata;
   try {
     meta = await sharp(dados, { limitInputPixels: MAX_PIXELS * 2 }).metadata();
@@ -33,7 +33,7 @@ export async function processarImagem(dados: Buffer): Promise<{ ok: true; imagem
   const largura = (deitada ? meta.height : meta.width) ?? 0;
   const altura = (deitada ? meta.width : meta.height) ?? 0;
   const formato = formatoReal(meta);
-  const conferida = conferirImagem({ formato, largura, altura, bytes: dados.length });
+  const conferida = conferirImagem({ formato, largura, altura, bytes: dados.length }, o.minLado);
   if (!conferida.ok) return conferida;
 
   const fmt = formato as FormatoEntrada;

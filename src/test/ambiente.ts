@@ -15,3 +15,5 @@ for (const k of ["SMTP_HOST", "SMTP_USUARIO", "SMTP_SENHA", "ADMIN_EMAIL", "ADMI
 process.env.MIDIA_DIR = (await import("node:path")).join((await import("node:os")).tmpdir(), `shopbike-midia-teste-${randomBytes(4).toString("hex")}`);
 // documentos do antifraude dos testes numa pasta temporária própria
 process.env.DOCUMENTOS_DIR = (await import("node:path")).join((await import("node:os")).tmpdir(), `shopbike-documentos-teste-${randomBytes(4).toString("hex")}`);
+// vitrine dos testes: pasta temporária própria (o arquivo da Etapa 0 que ela importaria fica lá)
+process.env.VITRINE_DADOS_DIR = (await import("node:path")).join((await import("node:os")).tmpdir(), `shopbike-dados-teste-${randomBytes(4).toString("hex")}`);

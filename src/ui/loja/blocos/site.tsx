@@ -16,6 +16,7 @@ import { precoDoCard, type Cabecalho, type Dispositivo, type EstilosGlobais, typ
 import { Icon } from "@/ui/icons";
 import { ProductArt } from "@/ui/product-art";
 import { FotoProduto } from "../foto";
+import { Imagem } from "./imagem";
 import { SlideBanner } from "./banner-arte";
 import { BannerRotativo } from "./banner-rotativo";
 import { BuscaInstantanea } from "./busca-instantanea";
@@ -234,11 +235,6 @@ function TituloSecao({ ed, titulo, linkTexto, link }: { ed: boolean; titulo: str
       {linkTexto && <Link href={linkSeguro(link)}>{tx(ed, "linkTexto", linkTexto)}</Link>}
     </div>
   );
-}
-
-function Imagem({ src, alt = "" }: { src: string; alt?: string }) {
-  // eslint-disable-next-line @next/next/no-img-element -- imagem enviada no editor
-  return <img src={src} alt={alt} loading="lazy" />;
 }
 
 function ConteudoBloco({ b, estilos, editor, vitrines }: { b: QualquerBloco; estilos: EstilosGlobais; editor?: ModoEditor; vitrines?: VitrinesLoja }): ReactNode {
