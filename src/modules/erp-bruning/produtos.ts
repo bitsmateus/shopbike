@@ -1,0 +1,199 @@
+/*
+ * Produtos da Bruning → catálogo da loja (Passo 11). Funções puras, com teste.
+ *
+ * Na Bruning, cada cor × tamanho é um produto com id próprio; os da mesma grade têm o mesmo
+ * `grade_agrupa`. Na loja: id da Bruning = variação (variacao.codigo_erp) e a grade = produto
+ * (produto.codigo_erp). A Bruning manda preço, estoque, ativo e custo; nome, descrição, fotos,
+ * categorias e SEO são da equipe (o produto novo entra como rascunho e nunca é sobrescrito).
+ * Documentação: docs/bruning/API-Bruning-Sistemas.md e docs/bruning/INTEGRACAO.md.
+ */
+
+export type ItemErp = {
+  /** id do produto na Bruning */
+  id: string;
+  /** chave do produto da loja: a grade (G + grade_agrupa) ou, sem grade, o próprio id */
+  chave: string;
+  nome: string;
+  descricao: string;
+  grupo: string;
+  subgrupo: string;
+  marca: string;
+  referencia: string;
+  unidade: string;
+  tamanho: string;
+  cor: string;
+  ativo: boolean;
+  quantidade: number;
+  custoCentavos: number | null;
+  /** preco1..preco4 em centavos (null = sem valor) */
+  precos: [number | null, number | null, number | null, number | null];
+  pesoGramas: number | null;
+  alturaCm: number | null;
+  larguraCm: number | null;
+  comprimentoCm: number | null;
+};
+
+const texto = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+
+/**
+ * Valor da Bruning → centavos. Aceita número (124.8) e texto ("124,80", "1.234,56", "124.80").
+ * Vazio, zero ou inválido = null (sem preço).
+ */
+export function centavos(v: unknown): number | null {
+  let n: number;
+  if (typeof v === "number") n = v;
+  else if (typeof v === "string") {
+    let s = v.trim().replace(/^R\$\s*/, "");
+    if (!s) return null;
+    if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+    if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+    n = Number(s);
+  } else return null;
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n * 100);
+}
+
+/** Quantidade em estoque: inteiro, nunca negativo (a Bruning pode mandar fração ou negativo). */
+export function quantidade(v: unknown): number {
+  const n = typeof v === "number" ? v : Number(texto(v).replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/** Medida positiva arredondada (0 ou vazio = não informado). */
+function medida(v: unknown, fator: number): number | null {
+  const n = typeof v === "number" ? v : Number(texto(v).replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? Math.max(1, Math.round(n * fator)) : null;
+}
+
+/** Um item cru da Bruning → item conferido. Sem id não dá para ligar a nada. */
+export function lerItem(cru: unknown): { ok: true; item: ItemErp } | { ok: false; erro: string } {
+  if (!cru || typeof cru !== "object") return { ok: false, erro: "item que não é objeto" };
+  const r = cru as Record<string, unknown>;
+  const id = texto(r.id);
+  if (!/^\d+$/.test(id)) return { ok: false, erro: `item sem id numérico (${id || "vazio"})` };
+  const grade = texto(r.grade_agrupa);
+  // TODO(confirmar): grade_agrupa é o código da grade (itens com o mesmo valor = um produto). Se for só um "sim/não", trocar a chave.
+  const chave = grade && grade !== "0" ? `G${grade}` : id;
+  const nome = texto(r.nome) || `Produto ${id}`;
+  const descricao = texto(r.descricao_completa);
+  return {
+    ok: true,
+    item: {
+      id,
+      chave,
+      nome,
+      descricao: descricao === nome ? "" : descricao,
+      grupo: texto(r.grupo),
+      subgrupo: texto(r.subgrupo),
+      marca: texto(r.marca),
+      referencia: texto(r.referencia),
+      unidade: texto(r.unidade) || "UN",
+      tamanho: texto(r.tamanho),
+      cor: texto(r.cor),
+      // ausente conta como ativo; 0, "0", "N" e false desligam
+      ativo: !(r.ativo === 0 || r.ativo === false || ["0", "N", "n", "false"].includes(texto(r.ativo))),
+      quantidade: quantidade(r.quantidade),
+      custoCentavos: centavos(r.custo_total),
+      precos: [centavos(r.preco1), centavos(r.preco2), centavos(r.preco3), centavos(r.preco4)],
+      // TODO(confirmar): unidades da Bruning. Suposto: peso em kg, medidas em cm.
+      pesoGramas: medida(r.peso, 1000),
+      alturaCm: medida(r.altura, 1),
+      larguraCm: medida(r.largura, 1),
+      comprimentoCm: medida(r.comprimento, 1),
+    },
+  };
+}
+
+export type TabelaPreco = 1 | 2 | 3 | 4;
+
+/** O que já está na loja e interessa para comparar. */
+export type VariacaoAtual = { id: string; codigoErp: string; produtoId: string; estoque: number; reservado: number; ativo: boolean; custoCentavos: number | null };
+export type ProdutoAtual = { id: string; codigoErp: string; nome: string; precoCentavos: number };
+
+export type PlanoSincronizacao = {
+  /** variações que mudaram (estoque, ativo ou custo) */
+  variacoes: { id: string; produtoId: string; estoque: number; ativo: boolean; custoCentavos: number | null; antes: { estoque: number; ativo: boolean } }[];
+  /** preço do produto mudou */
+  precos: { produtoId: string; precoCentavos: number; antes: number }[];
+  /** cor × tamanho novo numa grade que já é produto da loja */
+  novasVariacoes: { produtoId: string; item: ItemErp }[];
+  /** grade nova: produto novo (rascunho), com as variações */
+  novosProdutos: { chave: string; itens: ItemErp[]; precoCentavos: number }[];
+  avisos: string[];
+};
+
+/**
+ * Compara a lista da Bruning com a loja e diz o que muda. Não toca em nome, descrição, fotos,
+ * categorias nem SEO de produto que já existe.
+ * - Estoque = quantidade da Bruning menos o que a loja já vendeu e a Bruning ainda não recebeu
+ *   (`vendidoForaDoErp`, por variação), nunca negativo.
+ * - Preço da grade = o da tabela escolhida; se as cores/tamanhos tiverem preços diferentes, vale o
+ *   maior (nunca vender abaixo) e sai um aviso. Sem preço na tabela: o preço da loja não muda.
+ */
+export function planejar(
+  itens: ItemErp[],
+  atual: { variacoes: VariacaoAtual[]; produtos: ProdutoAtual[] },
+  o: { tabela: TabelaPreco; vendidoForaDoErp?: Map<string, number> },
+): PlanoSincronizacao {
+  const plano: PlanoSincronizacao = { variacoes: [], precos: [], novasVariacoes: [], novosProdutos: [], avisos: [] };
+  const porCodigo = new Map(atual.variacoes.map((v) => [v.codigoErp, v]));
+  const produtoPorChave = new Map(atual.produtos.map((p) => [p.codigoErp, p]));
+  const produtoPorId = new Map(atual.produtos.map((p) => [p.id, p]));
+  const vendido = o.vendidoForaDoErp ?? new Map<string, number>();
+
+  // itens repetidos na lista: vale o último
+  const unicos = [...new Map(itens.map((i) => [i.id, i])).values()];
+  const grupos = new Map<string, ItemErp[]>();
+  for (const i of unicos) {
+    // variação já ligada: o produto dela manda (mesmo que a grade tenha mudado na Bruning);
+    // item novo de uma grade que já é produto: entra no mesmo grupo (um preço por produto)
+    const v = porCodigo.get(i.id);
+    const existente = v ? v.produtoId : produtoPorChave.get(i.chave)?.id;
+    const chave = existente ? `#${existente}` : i.chave;
+    grupos.set(chave, [...(grupos.get(chave) ?? []), i]);
+  }
+
+  for (const [chave, lista] of grupos) {
+    const precos = lista.map((i) => i.precos[o.tabela - 1]).filter((p): p is number => p !== null);
+    const preco = precos.length ? Math.max(...precos) : null;
+    const produto = chave.startsWith("#") ? produtoPorId.get(chave.slice(1)) : undefined;
+    const rotulo = produto ? `"${produto.nome}"` : `grade ${chave} ("${lista[0].nome}")`;
+    if (precos.length && new Set(precos).size > 1) plano.avisos.push(`${rotulo}: as cores/tamanhos têm preços diferentes na Bruning; a loja usa o maior.`);
+    if (!precos.length) plano.avisos.push(`${rotulo}: sem preço na tabela ${o.tabela} da Bruning.`);
+
+    if (!produto) {
+      plano.novosProdutos.push({ chave, itens: lista, precoCentavos: preco ?? 0 });
+      continue;
+    }
+    if (preco !== null && preco !== produto.precoCentavos) plano.precos.push({ produtoId: produto.id, precoCentavos: preco, antes: produto.precoCentavos });
+    for (const i of lista) {
+      const v = porCodigo.get(i.id);
+      if (!v) {
+        plano.novasVariacoes.push({ produtoId: produto.id, item: i });
+        continue;
+      }
+      const estoque = Math.max(0, i.quantidade - (vendido.get(v.id) ?? 0));
+      if (estoque < v.reservado) plano.avisos.push(`${rotulo}, ${[i.cor, i.tamanho].filter(Boolean).join(" ") || `item ${i.id}`}: estoque ${estoque} é menor que o reservado em pedidos abertos (${v.reservado}).`);
+      if (estoque !== v.estoque || i.ativo !== v.ativo || i.custoCentavos !== v.custoCentavos)
+        plano.variacoes.push({ id: v.id, produtoId: v.produtoId, estoque, ativo: i.ativo, custoCentavos: i.custoCentavos, antes: { estoque: v.estoque, ativo: v.ativo } });
+    }
+  }
+  return plano;
+}
+
+/** Nome do produto novo: o nome do primeiro item sem a cor e o tamanho no fim, se estiverem lá. */
+export function nomeDaGrade(itens: ItemErp[]): string {
+  const base = itens[0].nome;
+  if (itens.length < 2) return base;
+  let nome = base;
+  for (const extra of [itens[0].tamanho, itens[0].cor, itens[0].tamanho]) {
+    if (!extra) continue;
+    const re = new RegExp(`[\\s\\-/]+${extra.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+    nome = nome.replace(re, "").trim();
+  }
+  return nome || base;
+}
+
+export const SKU_ERP = (id: string) => `BR-${id}`;
+export const CODIGO_PRODUTO_ERP = (chave: string) => `BRUNING-${chave}`;

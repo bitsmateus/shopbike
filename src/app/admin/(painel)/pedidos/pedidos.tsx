@@ -9,6 +9,9 @@ import type { Faixa } from "@/modules/antifraude";
 import { podeCancelar, ROTULO_FORMA, ROTULO_STATUS, STATUS_PEDIDO, type StatusPedido } from "@/modules/pedidos";
 import * as acoesAntifraude from "@/modules/antifraude/acoes-painel";
 import * as acoes from "@/modules/pedidos/acoes-painel";
+import * as acoesErp from "@/modules/erp-bruning/acoes";
+import { ROTULO_SITUACAO_ERP } from "@/modules/erp-bruning/venda";
+import type { VendaErp } from "@/modules/erp-bruning/repositorio";
 import type { PedidoDetalhe, PedidoLista } from "@/modules/pedidos/repositorio";
 import { Icon } from "@/ui/icons";
 import { Gaveta, useAviso } from "@/ui/painel/controles";
@@ -238,6 +241,7 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar }: { id: string; 
               {p.cobranca ? endereco(p.cobranca) : <p className="text-sm text-muted">—</p>}
             </div>
           </section>
+          <SecaoBruning id={p.id} podeAlterar={podeAlterar} avisar={avisar} />
           {p.estorno && (
             <section className={`tile p-4 ${p.estorno === "pendente" ? "bg-warn-50" : ""}`}>
               <h3 className="text-sm font-bold">Estorno</h3>
@@ -314,5 +318,56 @@ function Linha({ rotulo, valor, forte }: { rotulo: string; valor: string; forte?
       <dt className={cn(!forte && "text-muted")}>{rotulo}</dt>
       <dd>{valor}</dd>
     </div>
+  );
+}
+
+/** Venda do pedido na Bruning (Passo 11): situação, número lá e "Reenviar" quando deu erro. */
+function SecaoBruning({ id, podeAlterar, avisar }: { id: string; podeAlterar: boolean; avisar: (t: string) => void }) {
+  const router = useRouter();
+  const [v, setV] = useState<VendaErp | null | undefined>(undefined);
+  const [erro, setErro] = useState("");
+  const [pendente, comecar] = useTransition();
+  useEffect(() => {
+    let vivo = true;
+    acoesErp.verVendaErp(id).then((r) => vivo && setV(r));
+    return () => {
+      vivo = false;
+    };
+  }, [id]);
+  if (!v) return null;
+  const reenviar = () =>
+    comecar(async () => {
+      setErro("");
+      const r = await acoesErp.reenviarVenda(id);
+      if (!r.ok) return setErro(r.erro);
+      avisar("Venda enviada para a Bruning");
+      setV(await acoesErp.verVendaErp(id));
+      router.refresh();
+    });
+  return (
+    <section className={cn("tile p-4", v.situacao === "erro" && "bg-danger-50/60")}>
+      <h3 className="text-sm font-bold">Bruning</h3>
+      <p className="mt-1 text-sm">
+        {ROTULO_SITUACAO_ERP[v.situacao]}
+        {v.idVenda && <span className="text-muted"> · venda {v.idVenda}</span>}
+        {v.emitidaEm ? <span className="text-muted"> · {dataHora(v.emitidaEm)}</span> : v.enviadoEm ? <span className="text-muted"> · enviado {dataHora(v.enviadoEm)}</span> : null}
+      </p>
+      {v.situacao === "erro" && (
+        <>
+          <p className="mt-1 text-sm text-danger">{v.ultimoErro}</p>
+          <p className="mt-1 text-xs text-muted">{v.proximaTentativa ? `Nova tentativa automática ${dataHora(v.proximaTentativa)}.` : "Sem nova tentativa automática: corrija e reenvie."}</p>
+          {podeAlterar && (
+            <Botao tamanho="card" className="mt-3" onClick={reenviar} disabled={pendente}>
+              {pendente ? "Enviando…" : "Reenviar para a Bruning"}
+            </Botao>
+          )}
+          {erro && (
+            <p className="mt-2 text-sm text-danger" role="alert">
+              {erro}
+            </p>
+          )}
+        </>
+      )}
+    </section>
   );
 }

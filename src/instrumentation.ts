@@ -21,6 +21,8 @@ export async function register() {
   const { expirarPedidos, limparCarrinhosVelhos } = await import("./modules/pedidos/repositorio");
   // fotos de documento do antifraude que passaram do prazo de retenção (Passo 21)
   const { apagarDocumentosVencidos } = await import("./modules/antifraude/repositorio");
+  // ERP Bruning (Passo 11): produtos, envio das vendas e situação da nota; sem BRUNING_TOKEN não faz nada
+  const { rotinaBruning } = await import("./modules/erp-bruning/repositorio");
   let voltas = 0;
   const rotina = async () => {
     try {
@@ -35,6 +37,21 @@ export async function register() {
   };
   setInterval(rotina, 60_000).unref();
   void rotina();
+  // separada: uma leitura longa de produtos da Bruning não atrasa a expiração dos pedidos
+  let bruningRodando = false;
+  const rotinaErp = async () => {
+    if (bruningRodando) return;
+    bruningRodando = true;
+    try {
+      await rotinaBruning();
+    } catch (e) {
+      console.log(JSON.stringify({ nivel: "erro", evento: "bruning.rotina_falhou", motivo: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      bruningRodando = false;
+    }
+  };
+  setInterval(rotinaErp, 60_000).unref();
+  setTimeout(rotinaErp, 15_000).unref();
 }
 
 /*

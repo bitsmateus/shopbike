@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
-import { integracaoLog } from "@/mock/operacao";
+import { connection } from "next/server";
+import { bancoConfigurado } from "@/db";
+import { exigirUsuario } from "@/modules/auth";
+import { painelBruning } from "@/modules/erp-bruning/repositorio";
+import { numero } from "@/lib/format";
 import { tokensApi } from "@/mock/painel";
 import { cn } from "@/lib/format";
 import { Icon, type IconName } from "@/ui/icons";
 import { Botao, Cabecalho, Card, Chip, Vazio } from "@/ui/painel/ui";
+import { LogBruning, SaudeBruning, VendasComErro } from "./bruning";
 
 export const metadata: Metadata = { title: "Integrações" };
 
-// TODO(passos 11, 17, 18, 22, 24 e 26): status de cada integração lido da configuração e do log reais.
+// TODO(passos 17, 18, 22 e 26): status das outras integrações lido da configuração e do log reais.
 const servicos: { nome: string; uso: string; status: "ok" | "aviso" | "pendente"; detalhe: string; icon: IconName }[] = [
-  { nome: "ERP Bruning", uso: "Produtos, estoque, preços, pedidos e NF", status: "pendente", detalhe: "Não conectado", icon: "sync" },
   { nome: "e.Rede", uso: "Cartão até 21x, 3DS", status: "pendente", detalhe: "Aguardando PV e token", icon: "card" },
   { nome: "Pix", uso: "QR dinâmico e baixa automática", status: "pendente", detalhe: "Provedor a definir", icon: "pix" },
   { nome: "Correios", uso: "Preço, prazo, etiqueta e rastreio", status: "pendente", detalhe: "Aguardando credenciais do contrato", icon: "truck" },
@@ -19,17 +23,25 @@ const servicos: { nome: string; uso: string; status: "ok" | "aviso" | "pendente"
 
 const tom = { ok: "bg-ok", aviso: "bg-[#e7a33e]", pendente: "bg-line-2" } as const;
 
-export default function IntegracoesPage() {
+const dataHora = (d: string) => new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/* Integrações: a Bruning lê o banco (Passo 11); as demais entram nos passos delas. */
+export default async function IntegracoesPage() {
+  await connection();
+  await exigirUsuario();
+  const b = bancoConfigurado() ? await painelBruning() : null;
   return (
     <>
       <Cabecalho
         titulo="Integrações"
         kpis={[
-          { icon: "sync", rotulo: "Última sincronização", valor: integracaoLog[0]?.quando ?? "—" },
-          { icon: "box", rotulo: "SKUs atualizados hoje", valor: "0" },
-          { icon: "alert", rotulo: "Erros (24 h)", valor: `${integracaoLog.filter((l) => l.resultado === "erro").length}` },
+          { icon: "sync", rotulo: "Última sincronização", valor: b?.ultimaOk ? dataHora(b.ultimaOk) : "—" },
+          { icon: "box", rotulo: "SKUs atualizados hoje", valor: numero(b?.atualizadosHoje ?? 0) },
+          { icon: "alert", rotulo: "Erros (24 h)", valor: numero(b?.erros24h ?? 0) },
         ]}
       />
+      {b && <SaudeBruning p={b} />}
+      <div className="mt-4" />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {servicos.map((s) => (
           <Card key={s.nome} className="p-4">
@@ -50,51 +62,12 @@ export default function IntegracoesPage() {
         ))}
       </div>
 
-      <Card titulo="Log da integração Bruning" className="mt-4 overflow-hidden" ferramentas={<Botao tom="ghost">Exportar</Botao>}>
-        <p className="-mt-2 mb-4 text-sm text-muted">
-          A Bruning chama a API compatível com a Climba V1 (<code className="rounded bg-white px-1.5 py-0.5 text-xs">/api/v1</code>, cabeçalho <code className="rounded bg-white px-1.5 py-0.5 text-xs">x-idcommerce-api-token</code>). Do lado dela,
-          muda só a URL e o token.
-        </p>
-        {integracaoLog.length === 0 ? (
-          <Vazio icone="sync" titulo="Nenhuma chamada registrada" texto="Quando a Bruning começar a chamar a API, cada chamada aparece aqui." />
-        ) : (
-        <div className="-mx-5 overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead>
-              <tr className="border-y border-black/5 text-left text-xs font-semibold tracking-wide text-muted uppercase">
-                <th className="py-3 pl-5">Quando</th>
-                <th>Origem</th>
-                <th>Chamada</th>
-                <th>Resultado</th>
-                <th className="pr-5 text-right">Ação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {integracaoLog.map((l, i) => (
-                <tr key={i} className={cn("border-b border-black/5 last:border-0", l.resultado === "erro" && "bg-danger-50/60")}>
-                  <td className="py-3 pl-5 tabular">{l.quando}</td>
-                  <td>{l.origem}</td>
-                  <td>
-                    <code className="text-xs">{l.endpoint}</code>
-                  </td>
-                  <td>
-                    <span className={cn("inline-flex items-center gap-1.5", l.resultado === "erro" ? "font-semibold text-danger" : "text-ink-2")}>
-                      <Icon name={l.resultado === "erro" ? "alert" : "check"} className="size-4" />
-                      {l.detalhe}
-                    </span>
-                  </td>
-                  <td className="pr-5 text-right">{l.resultado === "erro" && <Botao tom="ink">Reprocessar</Botao>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        )}
-      </Card>
+      <VendasComErro itens={b?.comErro ?? []} />
+      {b && <LogBruning log={b.log} />}
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Card titulo="Tokens de API" ferramentas={<Botao tom="ink"><Icon name="plus" className="size-4" /> Novo token</Botao>} className="overflow-hidden">
           {tokensApi.length === 0 ? (
-            <Vazio icone="lock" titulo="Nenhum token criado" texto="Crie um token para cada integração (Bruning, IA, CRM)." />
+            <Vazio icone="lock" titulo="Nenhum token criado" texto="Crie um token para cada integração que chama a loja (IA, CRM)." />
           ) : (
           <div className="-mx-5 overflow-x-auto">
             <table className="tabela min-w-[720px]">

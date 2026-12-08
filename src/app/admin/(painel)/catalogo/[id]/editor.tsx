@@ -27,7 +27,7 @@ import { Botao, CampoPainel, Card, Chip, SelectPainel } from "@/ui/painel/ui";
 import type { FotoProduto } from "@/modules/catalogo/repositorio";
 import { FotosProduto } from "./fotos";
 
-type Meta = { id: string; codigoErp: string | null; reservado: Record<string, number>; statusSalvo: string; slugSalvo: string; fotos: FotoProduto[] } | null;
+type Meta = { id: string; codigoErp: string | null; erpDados: { grupo: string; subgrupo: string; referencia: string } | null; reservado: Record<string, number>; statusSalvo: string; slugSalvo: string; fotos: FotoProduto[] } | null;
 type Props = {
   inicial: ProdutoEntrada;
   meta: Meta;
@@ -293,7 +293,7 @@ export function EditorProduto({ inicial, meta, categorias, marcas, historico, pr
                 dica={novo ? `shopbike.com.br/p/${f.slug || "…"}` : "Mudar o endereço cria um redirecionamento 301 do antigo."}
               />
               <CampoPainel label="Código interno" value={f.codigo} onChange={(e) => muda("codigo", e.target.value)} erro={erro("codigo")} maxLength={60} />
-              <CampoPainel label="Código no ERP (Bruning)" value={meta?.codigoErp ?? ""} readOnly placeholder="Ainda não ligado" dica="Preenchido pela integração (Passo 11)." />
+              <CampoPainel label="Código no ERP (Bruning)" value={meta?.codigoErp ?? ""} readOnly placeholder="Ainda não ligado" dica={meta?.erpDados ? `Na Bruning: ${[meta.erpDados.grupo, meta.erpDados.subgrupo].filter(Boolean).join(" › ") || "sem grupo"}${meta.erpDados.referencia ? ` · ref. ${meta.erpDados.referencia}` : ""}` : "Preenchido pela integração com a Bruning."} />
               <CampoPainel label="EAN (produto pai)" value={f.ean} onChange={(e) => muda("ean", e.target.value.replace(/\D/g, ""))} erro={erro("ean")} inputMode="numeric" maxLength={14} />
               <SelectPainel
                 label="Marca"

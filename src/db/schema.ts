@@ -239,6 +239,8 @@ export const produto = pgTable(
     garantia: text("garantia").notNull().default(""),
     disponibilidade: text("disponibilidade").notNull().default("Pronta entrega"),
     tabelaTamanhos: text("tabela_tamanhos"),
+    /** o que a Bruning diz do produto (grupo, subgrupo, referência, unidade): ajuda a equipe a categorizar (Passo 11) */
+    erpDados: jsonb("erp_dados").$type<{ grupo: string; subgrupo: string; marca: string; referencia: string; unidade: string } | null>(),
     ean: text("ean"),
     precoCentavos: integer("preco_centavos").notNull().default(0),
     /** sem preço na loja: mostra "Consulte" e chama no WhatsApp */
@@ -299,6 +301,10 @@ export const variacao = pgTable(
       .references(() => produto.id, { onDelete: "cascade" }),
     sku: text("sku").notNull().unique(),
     ean: text("ean"),
+    /** id do produto na Bruning (cada cor × tamanho é um produto lá); preço, estoque e ativo vêm dela (Passo 11) */
+    codigoErp: text("codigo_erp").unique(),
+    /** custo informado pela Bruning (margem, Passo 13) */
+    custoCentavos: integer("custo_centavos"),
     tamanho: text("tamanho").notNull().default(""),
     cor: text("cor").notNull().default(""),
     corHex: text("cor_hex"),
@@ -894,4 +900,56 @@ export const chargeback = pgTable(
     check("chargeback_valor", sql`${t.valorCentavos} > 0`),
     check("chargeback_situacao", sql`${t.situacao} is null or ${t.situacao} in ('em_disputa', 'perdido', 'ganho')`),
   ],
+);
+
+/* ===================================================================== ERP Bruning (Etapa 2, Passo 11) */
+
+/**
+ * Venda do site na Bruning: uma linha por pedido pago que vai para o ERP.
+ * pendente → enviado (aceita pela Bruning) → emitida (NF emitida) | cancelada (cancelada lá);
+ * erro: não foi aceita (tenta de novo com espera crescente; depois de 5, só no reprocessamento manual).
+ */
+export const erpVenda = pgTable(
+  "erp_venda",
+  {
+    pedidoId: uuid("pedido_id")
+      .primaryKey()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    situacao: text("situacao").notNull().default("pendente"),
+    /** número da venda na Bruning (vem da consulta, o envio não devolve) */
+    idVenda: text("id_venda"),
+    tentativas: integer("tentativas").notNull().default(0),
+    ultimoErro: text("ultimo_erro"),
+    /** null = não tenta sozinho (só reprocessando) */
+    proximaTentativa: timestamp("proxima_tentativa", { withTimezone: true }).defaultNow(),
+    enviadoEm: timestamp("enviado_em", { withTimezone: true }),
+    emitidaEm: timestamp("emitida_em", { withTimezone: true }),
+    consultadoEm: timestamp("consultado_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("erp_venda_situacao").on(t.situacao), check("erp_venda_situacao_valida", sql`${t.situacao} in ('pendente', 'enviado', 'emitida', 'cancelada', 'erro')`)],
+);
+
+/** Log de cada chamada às integrações (data, operação, resultado, erro), sem dado pessoal nem token. */
+export const integracaoLog = pgTable(
+  "integracao_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** bruning (Rede, Pix e Correios entram nos passos deles) */
+    servico: text("servico").notNull(),
+    /** produtos | venda | consulta */
+    operacao: text("operacao").notNull(),
+    pedidoId: uuid("pedido_id").references(() => pedido.id, { onDelete: "set null" }),
+    /** ok | aviso | erro */
+    resultado: text("resultado").notNull(),
+    mensagem: text("mensagem").notNull(),
+    /** contagens e avisos (ex.: { lidos, atualizados, criados }) */
+    detalhe: jsonb("detalhe").$type<Record<string, unknown>>(),
+    ms: integer("ms"),
+    /** "sistema" ou o nome de quem mandou pelo painel */
+    quem: text("quem").notNull().default("sistema"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("integracao_log_criado").on(t.criadoEm), index("integracao_log_servico").on(t.servico, t.operacao, t.criadoEm), check("integracao_log_resultado", sql`${t.resultado} in ('ok', 'aviso', 'erro')`)],
 );

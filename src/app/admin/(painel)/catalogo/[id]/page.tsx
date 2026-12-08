@@ -80,6 +80,7 @@ export default async function ProdutoPage({ params }: Props) {
               id: p.id,
               fotos: p.fotos,
               codigoErp: p.codigoErp,
+              erpDados: p.erpDados,
               reservado: Object.fromEntries(p.variacoes.map((v) => [v.id, v.reservado])),
               statusSalvo: p.status,
               slugSalvo: p.slug,

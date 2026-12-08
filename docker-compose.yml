@@ -79,6 +79,15 @@ services:
       # 13x a 21x só depois de a Rede confirmar no PV da ShopBike ("sim")
       REDE_PARCELAS_ACIMA_12X: ${REDE_PARCELAS_ACIMA_12X:-}
       LOJA_INDEXAVEL: ${LOJA_INDEXAVEL:-}
+      # ERP Bruning (Passo 11); sem token, a integração fica desligada
+      BRUNING_TOKEN: ${BRUNING_TOKEN:-}
+      BRUNING_URL_PRODUTOS: ${BRUNING_URL_PRODUTOS:-}
+      BRUNING_URL_VENDAS: ${BRUNING_URL_VENDAS:-}
+      BRUNING_TABELA_PRECO: ${BRUNING_TABELA_PRECO:-}
+      BRUNING_INTERVALO_MIN: ${BRUNING_INTERVALO_MIN:-}
+      BRUNING_ENVIAR_PEDIDOS: ${BRUNING_ENVIAR_PEDIDOS:-}
+      BRUNING_ID_REPRESENTANTE: ${BRUNING_ID_REPRESENTANTE:-}
+      BRUNING_ID_ORIGEM: ${BRUNING_ID_ORIGEM:-}
       # busca (rede interna do Docker; a porta 7700 não fica aberta para fora)
       MEILISEARCH_URL: http://busca:7700
       MEILISEARCH_CHAVE: ${MEILI_CHAVE:-shopbike-local-chave-da-busca}

@@ -15,7 +15,7 @@ Referências usadas:
 | 4 | Busca | Meilisearch | Aprovada |
 | 5 | Filas | pg-boss (fila no Postgres) + cron no worker | Aprovada |
 | 6 | Imagens | Bucket S3-compatível (Cloudflare R2) + variantes AVIF/WebP com `sharp` + Cloudflare | Aprovada |
-| 7 | Bruning | **API compatível com a Climba V1** | Aprovada, depende da documentação |
+| 7 | Bruning | ~~API compatível com a Climba V1~~ → **integração direta com a API da Bruning** (08/12/2026) | Aprovada |
 | 8 | Pagamentos | Portar `lib/rede.js`; autorizar sem capturar; provedor do Pix em aberto | Parcial |
 | 9 | Antifraude | Módulo interno, síncrono no checkout, regras em tabela | Aprovada |
 | 10 | Autenticação | Sessão própria no banco, Argon2id, 2FA TOTP no painel, código por WhatsApp | Aprovada |
@@ -59,6 +59,8 @@ Fila dentro do Postgres: sem Redis, e o job nasce na mesma transação do pedido
 Original no bucket S3-compatível (Cloudflare R2; reserva: MinIO no Easypanel). Variantes AVIF/WebP em tamanhos fixos geradas com `sharp` no upload, servidas pelo Cloudflare. O backup das mídias fica naturalmente fora da VPS.
 
 ## 7. Integração Bruning: API compatível com a Climba V1
+
+> **Substituída em 08/12/2026** pela integração direta com a API da própria Bruning (ver a entrada "Etapa 2, Passo 11"). Mantida aqui como registro.
 
 - A plataforma expõe os endpoints e formatos da API V1 da Climba (`/api/v1`, cabeçalho `x-idcommerce-api-token`). Do lado da Bruning muda só a URL e o token.
 - A compatibilidade vive num **módulo adaptador** (`modules/erp-bruning`); o domínio interno não conhece o formato da Climba.
@@ -384,3 +386,37 @@ Aprovada em 25/11/2026: protótipo navegável da loja e do painel, com dados fic
 - **Relatório (30 dias):** pedidos analisados, taxa de aprovação (viraram venda ÷ analisados), revisões manuais, tempo médio de revisão, aprovados na revisão, documentos pedidos, fraudes evitadas (barrados + recusados) e valor evitado, chargebacks e valor, fraudes confirmadas, estornos pendentes, **regras que mais pegaram** nos barrados e recusados, **regras que pontuaram nos pedidos que escaparam** (chargeback ou fraude; candidatas a peso maior) e as últimas decisões.
 - **Achado no teste:** ao bloquear "todos os dados do pedido", o endereço não entrava na lista (a chave gravada é `cep|número|complemento` e a inclusão esperava o formato do painel). Corrigido, com teste.
 - **Ainda pendente:** a regra específica do último golpe espera o relato da loja.
+
+## 08/12/2026 · Etapa 2, Passo 11: integração direta com a API da Bruning
+
+- **Muda a decisão 7.** A Bruning publica uma API própria (cópia em `docs/bruning/API-Bruning-Sistemas.md`). Então **a loja chama a Bruning**, em vez de copiar a API da Climba para a Bruning chamar.
+  - **Motivo:** a documentação da Climba V1 e o log real nunca chegaram e travavam o passo. A API da Bruning já existe, é pública, e não exige que a Bruning mude nada do lado dela além de passar um token.
+  - **Aprovado pelo Mateus em 08/12/2026.** O módulo continua em `src/modules/erp-bruning`, e o resto do sistema não conhece o formato da Bruning.
+- **Como funciona** (detalhes em `docs/bruning/INTEGRACAO.md`):
+  - **Produtos:** a loja lê a lista inteira a cada 15 minutos (`BRUNING_INTERVALO_MIN`) e aplica preço, estoque, ativo e custo.
+  - **Grade nova** vira produto **em rascunho**, para a equipe pôr fotos, descrição e categoria. Nome, descrição, fotos, categorias e SEO nunca são sobrescritos pela Bruning.
+  - **Vendas:** o pedido pago (já aprovado no antifraude) vai como venda. A loja consulta a situação até a nota ser emitida e então passa o pedido a "Faturado".
+- **Cada cor × tamanho da Bruning é uma variação da loja** (`variacao.codigo_erp`) e a grade (`grade_agrupa`) é o produto. **[A CONFIRMAR]** o significado de `grade_agrupa`.
+- **Preço da grade:** se as variações tiverem preços diferentes na Bruning, vale o maior (nunca vender abaixo), com aviso. Mudança de preço vinda da Bruning vai para a auditoria e para o histórico do produto.
+- **Estoque sem vender duas vezes:**
+  - Estoque = quantidade da Bruning menos as peças de pedidos pagos que ainda não chegaram lá como venda.
+  - **[A CONFIRMAR]:** se a Bruning só baixa o estoque ao emitir a nota, a conta muda.
+- **Nunca enviar a mesma venda duas vezes:** antes de cada envio, a loja procura a venda pelo número do pedido (`utiliza_id_venda_site`).
+- **Falhas:** recusa ou falha de rede tenta de novo sozinha (2, 4, 8, 16 min). Depois, só pelo botão Reenviar, que é auditado. Item sem código da Bruning espera alguém ligar o produto.
+- **Envio de vendas desligado por padrão** (`BRUNING_ENVIAR_PEDIDOS`): cada envio cria uma venda de verdade no ERP. Só liga depois de combinar com a Bruning.
+- **Segurança:** o token vai na URL (exigência da API), então a URL nunca vai para log, tela ou erro. O log da integração (`integracao_log`) não guarda dados de cliente.
+- **Log e reprocessamento:** cada leitura, envio e consulta fica no log com resultado e tempo. A tela Integrações mostra a saúde da sincronização (avisa se parar por mais de 3 intervalos), a fila de vendas, as vendas com erro (Reenviar) e as 100 últimas chamadas. O detalhe do pedido mostra a situação na Bruning.
+- **O que a API não tem**, e a loja contorna:
+  - número, chave e XML da NF-e: o pedido fica "Faturado" sem eles. É preciso para o Passo 22 e para mandar a nota ao cliente;
+  - e-mail do cliente;
+  - endereço de entrega separado: vai na observação da venda;
+  - consulta "alterados desde": a loja lê tudo e compara;
+  - EAN e fotos.
+- **Pendente com a Bruning:** token da ShopBike e as 11 perguntas de `docs/bruning/INTEGRACAO.md`. Os valores supostos estão como `TODO(confirmar)` no código:
+  - tabela de preço 1;
+  - vendedor 1;
+  - peso em kg e medidas em cm;
+  - páginas a partir de 1;
+  - desconto enviado como tipo "D" mais valor.
+- **Fora daqui:** a API "Ordem de serviço" é de oficina de veículos (placa, km) e não serve para a oficina de bicicletas. A importação da planilha da Climba (Passo 12) fica para as fotos e textos dos produtos que já existem.
+- **Achado no teste:** uma cor nova numa grade que já existia formava um grupo separado, e o preço do mesmo produto era aplicado duas vezes. Corrigido, com teste.

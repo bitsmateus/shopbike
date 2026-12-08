@@ -30,7 +30,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 | 8 | Tabelas de produto, variação, categoria, marca, etiqueta; telas do Catálogo lendo e gravando no banco | ✅ |
 | 9 | Fotos: envio (no servidor por enquanto; R2 depois), variantes WebP/AVIF, ordem e texto alternativo | ✅ |
 | 10 | Preços, promoção em massa e regras de parcelamento no banco | ✅ |
-| 11 | API compatível com a Climba V1 para a Bruning + log de integração e reprocessamento | ⏳ documentação da API V1 e log real da Climba |
+| 11 | Integração direta com a API da Bruning (produtos, estoque, preço, vendas e situação da nota) + log de integração e reprocessamento | ✅ pronto e testado com uma Bruning simulada; ⏳ token da ShopBike e respostas da Bruning (docs/bruning/INTEGRACAO.md) para ligar |
 | 12 | Importação da planilha de produtos da Climba (7.395 itens) | ⏳ exportação da Climba |
 
 ## Etapa 3 · Loja e busca (§5.4, §5.5, §5.21)
@@ -73,7 +73,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 - **Servidor da ShopBike:** a loja vai contratar um servidor novo. Até lá, tudo roda local; o servidor é necessário antes da homologação com a equipe e da virada (Passo 27).
 - **DNS** de `shopbike.com.br`: quem administra (para `homolog.` e, na virada, o domínio principal).
-- **Bruning:** documentação da API V1 da Climba, endpoints usados, se aceitam trocar URL e token (Passo 11).
+- **Bruning:** token da ShopBike e as 11 perguntas de `docs/bruning/INTEGRACAO.md` (tabela de preço, vendedor do site, grade, NF-e, cancelamento) para ligar o Passo 11.
 - **Rede:** PV e token de sandbox e produção, 3DS habilitado, teste de 13x a 21x (Passo 17).
 - **Pix:** provedor que devolve o CPF de quem pagou (Passo 18).
 - **Correios:** contrato, cartão de postagem e credenciais da API (Passo 22).
