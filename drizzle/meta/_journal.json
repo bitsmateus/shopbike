@@ -127,6 +127,13 @@
       "when": 1796740470248,
       "tag": "0017_link_pagamento",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796741637303,
+      "tag": "0018_leads_avise_cupom_automatico",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ import { precoAVista, tabelaParcelas } from "@/modules/precos/parcelamento";
 import { Icon } from "@/ui/icons";
 import { useCarrinho } from "./carrinho";
 import { freteDoProduto } from "@/modules/pedidos/acoes-loja";
+import { AviseMe } from "./captacao";
 import { Favoritar } from "./favoritar";
 import { FotoProduto } from "./foto";
 import { Qtd } from "./mini-carrinho";
@@ -220,11 +221,7 @@ export function CompraProduto({ p }: { p: ProdutoLoja }) {
           )}
 
           {p.sobConsulta ? null : !variacao || variacao.disponivel <= 0 ? (
-            tamanho !== null && (
-              <button className="flex h-13 w-full items-center justify-center gap-2 rounded-full font-semibold ring-1 ring-ink">
-                <Icon name="bell" className="size-5" /> Avise-me quando chegar
-              </button>
-            )
+            tamanho !== null && variacao && <AviseMe key={variacao.sku} sku={variacao.sku} />
           ) : (
             <div className="flex gap-3">
               <Qtd valor={qtd} onChange={(n) => setQtd(Math.max(1, n))} />

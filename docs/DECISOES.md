@@ -588,3 +588,31 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
   - gerar e cancelar ficam na auditoria (`link.criado`, `link.cancelado`), sem o nome nem o WhatsApp do cliente (LGPD).
 - **Pagamento de verdade:** como no checkout, o pedido nasce "Aguardando pagamento" e a cobrança entra com a Rede e o Pix (Passos 17 e 18).
 - **Achado no teste:** a página do pedido dizia "Reservamos seus produtos até 11:47" para uma reserva de 48 horas. Agora mostra a data quando não é hoje.
+
+## 08/12/2026 · Etapa 8, Passo 25 (parte 2): cupom automático, cupom do vendedor, leads e avise-me
+
+- **Cupom automático** (Cupons → "Automático"): entra sozinho no carrinho, sem digitar.
+  - Vale o automático que der **mais desconto** entre os que valem para o carrinho; no empate, o de frete grátis.
+  - **Código digitado ganha:** se o cliente digitar outro cupom, vale o digitado (um cupom por pedido, como antes). O carrinho mostra "aplicado automaticamente" e o campo "Tem outro cupom?".
+  - Limites (usos, por CPF, primeira compra, mínimo, validade) iguais aos do cupom comum. Ao finalizar, os automáticos com limite de usos são travados na transação, para o limite não estourar com pedidos ao mesmo tempo.
+- **Cupom do vendedor:** cupom ligado a um usuário do painel. O pedido com esse cupom grava o vendedor (`vendedor_id`), como o link de pagamento, e entra nas vendas dele. Um cupom não pode ser automático e de vendedor ao mesmo tempo (automático não tem quem indicou).
+- **Leads** (Clientes → Leads), saem do protótipo:
+  - captados no **pop-up**, no bloco **"Cadastro de e-mail"** do editor visual e no **avise-me** (quando a pessoa marca que quer ofertas);
+  - **consentimento obrigatório** (caixa desmarcada) e o **texto aceito fica gravado** no lead, com a data (LGPD);
+  - **um registro por e-mail ou WhatsApp**: cadastrar de novo completa o mesmo registro. A loja responde igual se o contato já existia;
+  - **anti-robô:** campo escondido (armadilha) e no máximo 5 cadastros por rede em 1 hora. O IP **não é guardado**: só um hash do dia, apagado depois de 2 dias;
+  - no painel o **contato aparece mascarado**; revelar, exportar CSV e excluir ficam na auditoria, **sem o contato na descrição**. O CSV tem proteção contra fórmula (célula que começa com = + - @ ganha um apóstrofo);
+  - **excluir** (a pessoa pediu para sair) apaga o lead e os avise-me pendentes do e-mail;
+  - números do topo: novos em 7 dias, aguardando o CRM e quantos viraram venda em 30 dias (pedido pago com o mesmo e-mail ou WhatsApp até 30 dias depois do cadastro);
+  - **CRM NX:** todo lead fica "Pendente" até o Passo 26 (integração com o CRM). O botão "Reenviar" e o "Abrir no CRM" do protótipo saíram até lá.
+  - Permissão: ver, revelar, exportar e excluir com `clientes`; configurar o pop-up com `marketing` (mexe na loja).
+- **Pop-up de captação** (configurado no card da tela de Leads): título, texto, pede e-mail, WhatsApp ou os dois, botão, cupom mostrado depois do cadastro, atraso e frequência.
+  - **Começa desligado.** Só salva com cupom que existe.
+  - Não aparece em carrinho, checkout, link de pagamento, pedido e área do cliente. Depois de fechado, volta só depois da frequência; depois do cadastro, não volta.
+  - Alterar fica na auditoria (`popup.configurado`).
+  - A conversão do pop-up (exibições × cadastros) ficou de fora: não contamos exibições. O card mostra os leads do pop-up em 7 dias.
+- **Avise-me quando chegar** (página do produto, variação sem estoque): pede o e-mail; um pedido por e-mail e variação.
+  - A rotina de cada minuto manda **um aviso único** quando a variação volta a ter estoque disponível e o produto está ativo. Marca antes de enviar (duas instâncias não mandam o mesmo e-mail); se o envio falhar, tenta na próxima volta. Sem SMTP, os pedidos esperam.
+  - O e-mail traz o link do produto e não é marketing: quem não marcou "quero ofertas" não vira lead.
+  - O painel mostra quantas pessoas esperam, por produto, e quantos avisos saíram em 30 dias.
+- **Achados no teste:** o resumo de leads quebrava (data passada crua para o SQL) e o link do e-mail de "chegou" apontava para `/slug` em vez de `/p/slug`. Corrigidos; o resumo ganhou teste.

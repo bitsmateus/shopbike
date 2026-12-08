@@ -592,6 +592,10 @@ export const cupom = pgTable(
     usosPorDocumento: integer("usos_por_documento"),
     primeiraCompra: boolean("primeira_compra").notNull().default(false),
     acumulaPix: boolean("acumula_pix").notNull().default(false),
+    /** aplicado sozinho no carrinho, sem digitar (Passo 25); o cliente pode trocar por outro código */
+    automatico: boolean("automatico").notNull().default(false),
+    /** cupom do vendedor: a venda feita com ele fica atribuída a este usuário (Passo 25) */
+    vendedorId: uuid("vendedor_id").references(() => usuario.id, { onDelete: "set null" }),
     inicio: timestamp("inicio", { withTimezone: true }),
     fim: timestamp("fim", { withTimezone: true }),
     ativo: boolean("ativo").notNull().default(true),
@@ -1321,4 +1325,61 @@ export const linkPagamentoItem = pgTable(
     pesoGramas: integer("peso_gramas"),
   },
   (t) => [index("link_pagamento_item_link").on(t.linkId), check("link_pagamento_item_valores", sql`${t.qtd} > 0 and ${t.precoCentavos} > 0`)],
+);
+
+/* ---------------------------------------------------------------- leads e avise-me (Passo 25) */
+
+/**
+ * Lead: contato captado no site (pop-up, rodapé, avise-me) que aceitou receber ofertas. Um registro
+ * por e-mail ou WhatsApp; cadastrar de novo só atualiza. O consentimento guarda o texto aceito e a data.
+ */
+export const lead = pgTable(
+  "lead",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nome: text("nome").notNull().default(""),
+    /** minúsculo */
+    email: text("email"),
+    /** só dígitos, com DDD */
+    whatsapp: text("whatsapp"),
+    /** popup | rodape | avise_me | outro */
+    origem: text("origem").notNull(),
+    /** produto ou categoria de interesse, quando houver */
+    interesse: text("interesse").notNull().default(""),
+    pagina: text("pagina").notNull().default(""),
+    /** texto que a pessoa aceitou (LGPD) */
+    consentimento: text("consentimento").notNull(),
+    /** pendente | enviado | erro (envio ao CRM NX, Passo 26) */
+    crmStatus: text("crm_status").notNull().default("pendente"),
+    crmErro: text("crm_erro"),
+    crmEnviadoEm: timestamp("crm_enviado_em", { withTimezone: true }),
+    /** hash do IP, só para limitar cadastros em sequência (não guarda o IP) */
+    ipHash: text("ip_hash"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("lead_email_unico").on(t.email),
+    uniqueIndex("lead_whatsapp_unico").on(t.whatsapp),
+    index("lead_criado").on(t.criadoEm),
+    index("lead_ip_hash").on(t.ipHash, t.criadoEm),
+    check("lead_contato", sql`${t.email} is not null or ${t.whatsapp} is not null`),
+    check("lead_origem", sql`${t.origem} in ('popup', 'rodape', 'avise_me', 'outro')`),
+    check("lead_crm", sql`${t.crmStatus} in ('pendente', 'enviado', 'erro')`),
+  ],
+);
+
+/** "Avise-me quando chegar": um e-mail por variação; avisado uma vez quando volta a ter estoque. */
+export const avisoEstoque = pgTable(
+  "aviso_estoque",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    variacaoId: uuid("variacao_id")
+      .notNull()
+      .references(() => variacao.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    avisadoEm: timestamp("avisado_em", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("aviso_estoque_unico").on(t.variacaoId, t.email).where(sql`${t.avisadoEm} is null`), index("aviso_estoque_pendente").on(t.avisadoEm)],
 );

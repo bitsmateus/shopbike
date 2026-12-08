@@ -20,7 +20,7 @@ import { analisar, bloquearDadosDoPedido, carregarRegras, criarPedidoDocumento, 
 import { variacoesParaPedido, type VariacaoParaPedido } from "@/modules/loja/repositorio";
 import { obterConfig } from "@/modules/precos/repositorio";
 import { parcelasPermitidas, valorParcela } from "@/modules/precos/parcelamento";
-import { cupomPorCodigo, historicoDoDocumento, paraRegra, usosDosCupons, type CupomBanco } from "./cupons";
+import { cupomPorCodigo, cuponsAutomaticos, historicoDoDocumento, paraRegra, usosDosCupons, type CupomBanco } from "./cupons";
 import { formasAtivas, regrasGratisAtivas } from "./frete";
 import {
   avaliarCupom,
@@ -165,7 +165,8 @@ export type VisaoCarrinho = {
   removidos: number;
   quantidade: number;
   subtotalCentavos: number;
-  cupom: { codigo: string; ok: boolean; mensagem: string | null; descontoCentavos: number; freteGratis: boolean } | null;
+  /** `automatico`: a loja aplicou sozinha (o cliente pode digitar outro código) */
+  cupom: { codigo: string; ok: boolean; mensagem: string | null; descontoCentavos: number; freteGratis: boolean; automatico: boolean } | null;
   cep: string | null;
   frete: OpcaoFrete[] | null;
   freteEscolhido: OpcaoFrete | null;
@@ -208,6 +209,7 @@ async function calcular(p: { linhas: Linha[]; cupomRow: CupomBanco | null; cep: 
   let freteGratisCupom = false;
   let acumulaPix = true;
   let cupomValido = false;
+  let cupomEfetivo: CupomBanco | null = null;
   if (p.cupomRow && itens.length) {
     const usos = (await usosDosCupons([p.cupomRow.id], ex)).get(p.cupomRow.id) ?? 0;
     const doc = p.documento ? await historicoDoDocumento(p.documento, p.cupomRow.id, ex) : null;
@@ -218,8 +220,33 @@ async function calcular(p: { linhas: Linha[]; cupomRow: CupomBanco | null; cep: 
       descontoPorItem = r.descontoPorItem;
       freteGratisCupom = r.freteGratis;
       acumulaPix = r.acumulaPix;
+      cupomEfetivo = p.cupomRow;
     }
-    cupomVisao = { codigo: p.cupomRow.codigo, ok: r.ok, mensagem: r.ok ? r.aviso : r.erro, descontoCentavos: r.ok ? r.desconto : 0, freteGratis: r.ok && r.freteGratis };
+    cupomVisao = { codigo: p.cupomRow.codigo, ok: r.ok, mensagem: r.ok ? r.aviso : r.erro, descontoCentavos: r.ok ? r.desconto : 0, freteGratis: r.ok && r.freteGratis, automatico: false };
+  } else if (itens.length) {
+    // sem código digitado: o automático que vale e dá mais desconto (empate: o de frete grátis)
+    const autos = await cuponsAutomaticos(ex);
+    if (autos.length) {
+      const usos = await usosDosCupons(
+        autos.map((a) => a.id),
+        ex,
+      );
+      let melhor: { a: CupomBanco; r: Extract<ReturnType<typeof avaliarCupom>, { ok: true }> } | null = null;
+      for (const a of autos) {
+        const doc = p.documento ? await historicoDoDocumento(p.documento, a.id, ex) : null;
+        const r = avaliarCupom(paraRegra(a, usos.get(a.id) ?? 0, doc), calc, agora);
+        if (r.ok && (!melhor || r.desconto > melhor.r.desconto || (r.desconto === melhor.r.desconto && r.freteGratis && !melhor.r.freteGratis))) melhor = { a, r };
+      }
+      if (melhor) {
+        cupomValido = true;
+        cupomEfetivo = melhor.a;
+        descontoCupom = melhor.r.desconto;
+        descontoPorItem = melhor.r.descontoPorItem;
+        freteGratisCupom = melhor.r.freteGratis;
+        acumulaPix = melhor.r.acumulaPix;
+        cupomVisao = { codigo: melhor.a.codigo, ok: true, mensagem: melhor.r.aviso, descontoCentavos: melhor.r.desconto, freteGratis: melhor.r.freteGratis, automatico: true };
+      }
+    }
   }
   const aposCupom = subtotal - descontoCupom;
 
@@ -295,7 +322,7 @@ async function calcular(p: { linhas: Linha[]; cupomRow: CupomBanco | null; cep: 
     descontoPix: cfg.descontoPix,
     bloqueio,
   };
-  return { visao, itens: itens.map(({ l, v }, k) => ({ l, v, desconto: descontoPorItem[k] })), cupomValido };
+  return { visao, itens: itens.map(({ l, v }, k) => ({ l, v, desconto: descontoPorItem[k] })), cupomValido, cupomEfetivo };
 }
 
 const VAZIO: Omit<VisaoCarrinho, "totais" | "porForma" | "opcoesParcelas" | "descontoPix"> = {
@@ -395,8 +422,16 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
     if (!linhas.length) return { ok: false, erro: "Seu carrinho está vazio." };
     // trava o cupom: o limite de usos não estoura com pedidos ao mesmo tempo
     const [cupomRow] = car.cupomCodigo ? await tx.select().from(cupom).where(eq(cupom.codigo, car.cupomCodigo)).for("update") : [];
+    // sem código: trava os automáticos com limite de usos (mesmo motivo)
+    if (!car.cupomCodigo)
+      await tx
+        .select({ id: cupom.id })
+        .from(cupom)
+        .where(and(eq(cupom.automatico, true), eq(cupom.ativo, true), isNotNull(cupom.limiteUsos)))
+        .orderBy(asc(cupom.id))
+        .for("update");
     const cepEntrega = (e.entrega ?? e.endereco).cep;
-    const { visao, itens } = await calcular({ linhas, cupomRow: cupomRow ?? null, cep: cepEntrega, escolha: { freteFormaId: e.freteFormaId, forma: e.forma, parcelas: e.parcelas }, documento, ex: tx });
+    const { visao, itens, cupomEfetivo } = await calcular({ linhas, cupomRow: cupomRow ?? null, cep: cepEntrega, escolha: { freteFormaId: e.freteFormaId, forma: e.forma, parcelas: e.parcelas }, documento, ex: tx });
     if (visao.bloqueio) return { ok: false, erro: visao.cupom && !visao.cupom.ok ? (visao.cupom.mensagem ?? visao.bloqueio) : visao.bloqueio, mudou: true };
     if (visao.removidos) return { ok: false, erro: "Algum item saiu da loja. Confira o carrinho.", mudou: true };
     const f = visao.freteEscolhido;
@@ -455,8 +490,10 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
         descontoCupomCentavos: visao.totais.descontoCupom,
         descontoPagamentoCentavos: visao.totais.descontoPagamento,
         totalCentavos: visao.totais.total,
-        cupomId: cupomRow && visao.totais.cupomAplicado ? cupomRow.id : null,
-        cupomCodigo: cupomRow && visao.totais.cupomAplicado ? cupomRow.codigo : null,
+        cupomId: cupomEfetivo && visao.totais.cupomAplicado ? cupomEfetivo.id : null,
+        cupomCodigo: cupomEfetivo && visao.totais.cupomAplicado ? cupomEfetivo.codigo : null,
+        // cupom do vendedor: a venda do site fica atribuída a ele
+        vendedorId: cupomEfetivo?.vendedorId && visao.totais.cupomAplicado ? cupomEfetivo.vendedorId : null,
         formaPagamento: e.forma,
         parcelas: visao.parcelas,
         status: barrado ? "bloqueado" : "aguardando_pagamento",

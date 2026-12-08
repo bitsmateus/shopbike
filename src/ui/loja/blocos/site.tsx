@@ -13,6 +13,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { reais } from "@/lib/format";
 import type { VitrinesLoja } from "@/modules/loja";
 import { precoDoCard, type Cabecalho, type Dispositivo, type EstilosGlobais, type QualquerBloco, type Rodape } from "@/modules/vitrine";
+import { TEXTO_CONSENTIMENTO } from "@/modules/leads";
 import { Icon } from "@/ui/icons";
 import { ProductArt } from "@/ui/product-art";
 import { FotoProduto } from "../foto";
@@ -20,6 +21,7 @@ import { Imagem } from "./imagem";
 import { SlideBanner } from "./banner-arte";
 import { BannerRotativo } from "./banner-rotativo";
 import { BuscaInstantanea } from "./busca-instantanea";
+import { CadastroForm } from "../captacao";
 import { CarrinhoBotao } from "./carrinho-botao";
 import { Contador } from "./contador";
 import { IconeSB } from "./icones";
@@ -483,25 +485,21 @@ function ConteudoBloco({ b, estilos, editor, vitrines }: { b: QualquerBloco; est
           <div className="s-w">
             <h2>{tx(ed, "titulo", p.titulo)}</h2>
             <p>{tx(ed, "texto", p.texto)}</p>
-            {/* TODO(etapa1): gravar o cadastro em Leads (consentimento LGPD com data e origem). */}
-            <form className="s-nr" action="#">
-              {ed ? (
-                <>
+            {/* grava em Leads (origem rodapé) com o texto do consentimento (Passo 25) */}
+            {ed ? (
+              <>
+                <div className="s-nr">
                   <span className="cp">{tx(ed, "campo1", p.campo1)}</span>
                   <span className="cp">{tx(ed, "campo2", p.campo2)}</span>
                   <button type="button">{tx(ed, "botao", p.botao)}</button>
-                </>
-              ) : (
-                <>
-                  <input name="nome" placeholder={p.campo1} aria-label={p.campo1} autoComplete="name" />
-                  <input name="email" type="email" placeholder={p.campo2} aria-label={p.campo2} autoComplete="email" />
-                  <button type="submit">{p.botao}</button>
-                </>
-              )}
-            </form>
-            <label>
-              <input type="checkbox" name="aceite" defaultChecked={false} /> Concordo com os <u>Termos de uso</u> e <u>Política de Privacidade</u> e aceito receber e-mails com novidades e promoções.
-            </label>
+                </div>
+                <label>
+                  <input type="checkbox" disabled /> {TEXTO_CONSENTIMENTO}
+                </label>
+              </>
+            ) : (
+              <CadastroForm campo1={p.campo1} campo2={p.campo2} botao={p.botao} />
+            )}
           </div>
         </div>
       );

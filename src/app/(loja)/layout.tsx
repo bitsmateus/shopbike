@@ -1,8 +1,10 @@
 import { connection } from "next/server";
 import { clienteLogado } from "@/modules/clientes/sessao";
+import { obterPopup } from "@/modules/leads/repositorio";
 import { sitePublicado } from "@/modules/vitrine/armazenamento";
 import { CabecalhoSite, RodapeSite, varsDoSite, WhatsSite } from "@/ui/loja/blocos/site";
 import { CarrinhoProvider } from "@/ui/loja/carrinho";
+import { PopupCaptacao } from "@/ui/loja/captacao";
 import { AvisoCookies } from "@/ui/loja/extras";
 import { MiniCarrinho } from "@/ui/loja/mini-carrinho";
 import { PrototipoBadge } from "@/ui/prototipo-badge";
@@ -10,7 +12,7 @@ import { PrototipoBadge } from "@/ui/prototipo-badge";
 /* Cabeçalho, rodapé e cores vêm do editor visual (Painel › Vitrine da loja › Editor visual). */
 export default async function LojaLayout({ children }: { children: React.ReactNode }) {
   await connection(); // o site publicado pode mudar a qualquer momento
-  const [site, cliente] = await Promise.all([sitePublicado(), clienteLogado()]);
+  const [site, cliente, popup] = await Promise.all([sitePublicado(), clienteLogado(), obterPopup()]);
   const vars = varsDoSite(site.estilos);
   return (
     <CarrinhoProvider>
@@ -27,6 +29,7 @@ export default async function LojaLayout({ children }: { children: React.ReactNo
       <MiniCarrinho />
       {site.estilos.whatsappFlutuante && <WhatsSite numero={site.rodape.whatsapp} />}
       <AvisoCookies />
+      {popup.ativo && <PopupCaptacao cfg={popup} />}
       <PrototipoBadge destino="painel" />
     </CarrinhoProvider>
   );

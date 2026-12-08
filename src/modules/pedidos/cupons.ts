@@ -10,7 +10,7 @@ import { registrar } from "@/modules/auditoria";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import { ABRANGENCIAS, normalizarCodigo, TIPOS_CUPOM, type CupomRegra } from "./regras";
 
-const { cupom, pedido, cliente, categoria, marca, produto } = schema;
+const { cupom, pedido, cliente, categoria, marca, produto, usuario } = schema;
 
 function db() {
   const b = banco();
@@ -74,10 +74,20 @@ export async function cupomPorCodigo(codigo: string) {
   return r ?? null;
 }
 
+/** Cupons automáticos ativos (o carrinho escolhe o que dá mais desconto entre os que valem). */
+export async function cuponsAutomaticos(ex: Executor = db()) {
+  return ex.select().from(cupom).where(and(eq(cupom.automatico, true), eq(cupom.ativo, true))).orderBy(asc(cupom.codigo));
+}
+
 /* ---------------------------------------------------------------- painel */
 
 export async function listarCupons() {
-  const cs = await db().select().from(cupom).orderBy(desc(cupom.ativo), asc(cupom.codigo));
+  const cs = await db().select({ c: cupom, vendedor: usuario.nome }).from(cupom).leftJoin(usuario, eq(usuario.id, cupom.vendedorId)).orderBy(desc(cupom.ativo), asc(cupom.codigo));
+  const vendedorDe = new Map(cs.map((x) => [x.c.id, x.vendedor]));
+  return listar(cs.map((x) => x.c), vendedorDe);
+}
+
+async function listar(cs: CupomBanco[], vendedorDe: Map<string, string | null>) {
   const usos = await usosDosCupons(cs.map((c) => c.id));
   const alvoIds = [...new Set(cs.flatMap((c) => c.alvoIds))];
   const nomes = new Map<string, string>();
@@ -102,6 +112,9 @@ export async function listarCupons() {
     usosPorDocumento: c.usosPorDocumento,
     primeiraCompra: c.primeiraCompra,
     acumulaPix: c.acumulaPix,
+    automatico: c.automatico,
+    vendedorId: c.vendedorId,
+    vendedor: vendedorDe.get(c.id) ?? null,
     inicio: c.inicio?.toISOString() ?? null,
     fim: c.fim?.toISOString() ?? null,
     ativo: c.ativo,
@@ -110,10 +123,14 @@ export async function listarCupons() {
 }
 export type CupomLista = Awaited<ReturnType<typeof listarCupons>>[number];
 
-/** Opções para "Vale para" (categoria e marca); produtos vêm da busca do painel. */
+/** Opções para "Vale para" (categoria e marca) e para "Cupom do vendedor"; produtos vêm da busca do painel. */
 export async function alvosDeCupom() {
-  const [cats, marcas] = await Promise.all([db().select({ id: categoria.id, nome: categoria.nome }).from(categoria).orderBy(asc(categoria.nome)), db().select({ id: marca.id, nome: marca.nome }).from(marca).orderBy(asc(marca.nome))]);
-  return { categorias: cats, marcas };
+  const [cats, marcas, vendedores] = await Promise.all([
+    db().select({ id: categoria.id, nome: categoria.nome }).from(categoria).orderBy(asc(categoria.nome)),
+    db().select({ id: marca.id, nome: marca.nome }).from(marca).orderBy(asc(marca.nome)),
+    db().select({ id: usuario.id, nome: usuario.nome }).from(usuario).where(eq(usuario.ativo, true)).orderBy(asc(usuario.nome)),
+  ]);
+  return { categorias: cats, marcas, vendedores };
 }
 
 /** Data do formulário (AAAA-MM-DD) no fuso da loja: início 00:00, fim 23:59:59. */
@@ -136,6 +153,8 @@ export const CupomEntrada = z
     usosPorDocumento: z.number().int().min(1, "Usos por CPF a partir de 1.").nullable(),
     primeiraCompra: z.boolean(),
     acumulaPix: z.boolean(),
+    automatico: z.boolean().default(false),
+    vendedorId: z.string().uuid().nullable().default(null),
     inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     fim: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     ativo: z.boolean(),
@@ -143,7 +162,9 @@ export const CupomEntrada = z
   .refine((c) => c.tipo !== "percentual" || (c.valor >= 1 && c.valor <= 90), "Desconto percentual de 1% a 90%.")
   .refine((c) => c.tipo !== "valor" || c.valor > 0, "Informe o valor do desconto.")
   .refine((c) => c.abrangencia === "todos" || c.alvoIds.length > 0, "Escolha onde o cupom vale.")
-  .refine((c) => !c.inicio || !c.fim || c.fim >= c.inicio, "O fim vem depois do início.");
+  .refine((c) => !c.inicio || !c.fim || c.fim >= c.inicio, "O fim vem depois do início.")
+  // o automático vale para todo mundo sem digitar: atribuir a um vendedor daria a ele vendas que não fez
+  .refine((c) => !(c.automatico && c.vendedorId), "Cupom automático não pode ser de vendedor.");
 
 export async function salvarCupom(bruto: unknown, u: Quem, ctx: Contexto): Promise<{ ok: true; id: string } | { ok: false; erro: string }> {
   const r = CupomEntrada.safeParse(bruto);
@@ -161,11 +182,17 @@ export async function salvarCupom(bruto: unknown, u: Quem, ctx: Contexto): Promi
     usosPorDocumento: c.usosPorDocumento,
     primeiraCompra: c.primeiraCompra,
     acumulaPix: c.acumulaPix,
+    automatico: c.automatico,
+    vendedorId: c.vendedorId,
     inicio: c.inicio ? dataLoja(c.inicio, false) : null,
     fim: c.fim ? dataLoja(c.fim, true) : null,
     ativo: c.ativo,
     atualizadoEm: new Date(),
   };
+  if (c.vendedorId) {
+    const [v] = await db().select({ id: usuario.id }).from(usuario).where(and(eq(usuario.id, c.vendedorId), eq(usuario.ativo, true))).limit(1);
+    if (!v) return { ok: false, erro: "Vendedor não encontrado." };
+  }
   const [outro] = await db().select({ id: cupom.id }).from(cupom).where(eq(cupom.codigo, c.codigo)).limit(1);
   if (outro && outro.id !== c.id) return { ok: false, erro: `Já existe um cupom ${c.codigo}.` };
   let id = c.id;
@@ -179,7 +206,7 @@ export async function salvarCupom(bruto: unknown, u: Quem, ctx: Contexto): Promi
   await registrar({
     categoria: "acao",
     acao: c.id ? "cupom.alterado" : "cupom.criado",
-    descricao: `${c.id ? "Alterou" : "Criou"} o cupom ${c.codigo} (${valorTxt}${c.ativo ? "" : ", pausado"})`,
+    descricao: `${c.id ? "Alterou" : "Criou"} o cupom ${c.codigo} (${valorTxt}${c.automatico ? ", automático" : ""}${c.vendedorId ? ", de vendedor" : ""}${c.ativo ? "" : ", pausado"})`,
     usuario: u,
     alvo: `cupom:${id}`,
     detalhe: { antes: antes ? { ...antes, criadoEm: undefined, atualizadoEm: undefined } : null, depois: { ...dados, atualizadoEm: undefined } },

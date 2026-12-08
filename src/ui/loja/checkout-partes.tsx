@@ -28,7 +28,7 @@ export function CupomCampo({ visao, escolha }: { visao: VisaoCarrinho; escolha?:
     }
   };
 
-  if (c)
+  if (c && !c.automatico)
     return (
       <div className={cn("rounded-2xl p-3 text-sm ring-1", c.ok ? "bg-ok-50 ring-transparent" : "bg-warn-50 ring-transparent")}>
         <div className="flex items-center justify-between gap-2">
@@ -49,6 +49,13 @@ export function CupomCampo({ visao, escolha }: { visao: VisaoCarrinho; escolha?:
     );
 
   return (
+    <>
+    {c?.automatico && (
+      <p role="status" className="mb-2 rounded-2xl bg-ok-50 p-3 text-sm">
+        Cupom <strong className="font-mono">{c.codigo}</strong> aplicado automaticamente{c.freteGratis ? " · frete grátis" : ` · − ${reais(c.descontoCentavos)}`}
+        {c.mensagem && <span className="mt-1 block text-xs text-muted">{c.mensagem}</span>}
+      </p>
+    )}
     <form
       onSubmit={(e) => {
         e.preventDefault();
@@ -59,7 +66,7 @@ export function CupomCampo({ visao, escolha }: { visao: VisaoCarrinho; escolha?:
         <input
           value={codigo}
           onChange={(e) => setCodigo(e.target.value.toUpperCase())}
-          placeholder="Cupom de desconto"
+          placeholder={c?.automatico ? "Tem outro cupom?" : "Cupom de desconto"}
           aria-label="Cupom de desconto"
           maxLength={30}
           className="h-11 min-w-0 flex-1 rounded-full bg-white px-4 text-sm ring-1 ring-line-2 outline-none focus:ring-2 focus:ring-ink"
@@ -74,6 +81,7 @@ export function CupomCampo({ visao, escolha }: { visao: VisaoCarrinho; escolha?:
         </p>
       )}
     </form>
+    </>
   );
 }
 

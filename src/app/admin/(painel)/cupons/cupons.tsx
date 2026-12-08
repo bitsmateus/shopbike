@@ -12,7 +12,7 @@ import { Gaveta, Interruptor, useAviso } from "@/ui/painel/controles";
 import { Botao, CampoPainel, Card, Chip, SelectPainel, Vazio } from "@/ui/painel/ui";
 
 type Alvo = { id: string; nome: string };
-type Alvos = { categorias: Alvo[]; marcas: Alvo[] };
+type Alvos = { categorias: Alvo[]; marcas: Alvo[]; vendedores: Alvo[] };
 
 const ROTULO_TIPO: Record<TipoCupom, string> = { percentual: "% de desconto", valor: "R$ de desconto", frete_gratis: "Frete grátis" };
 const ROTULO_ABRANGENCIA: Record<Abrangencia, string> = { todos: "Todo o site", categoria: "Categorias", marca: "Marcas", produtos: "Produtos" };
@@ -25,6 +25,8 @@ function regraTxt(c: CupomLista) {
   if (c.primeiraCompra) partes.push("só primeira compra");
   if (c.usosPorDocumento) partes.push(`${c.usosPorDocumento} uso${c.usosPorDocumento > 1 ? "s" : ""} por CPF`);
   if (c.acumulaPix) partes.push("soma com o Pix");
+  if (c.automatico) partes.push("automático");
+  if (c.vendedor) partes.push(`vendedor: ${c.vendedor}`);
   return partes.join(" · ");
 }
 
@@ -41,12 +43,14 @@ type Form = {
   usosPorDocumento: string;
   primeiraCompra: boolean;
   acumulaPix: boolean;
+  automatico: boolean;
+  vendedorId: string;
   inicio: string;
   fim: string;
   ativo: boolean;
 };
 
-const novo = (): Form => ({ codigo: "", descricao: "", tipo: "percentual", valor: "", abrangencia: "todos", alvos: [], minimo: "", limiteUsos: "", usosPorDocumento: "1", primeiraCompra: false, acumulaPix: false, inicio: "", fim: "", ativo: true });
+const novo = (): Form => ({ codigo: "", descricao: "", tipo: "percentual", valor: "", abrangencia: "todos", alvos: [], minimo: "", limiteUsos: "", usosPorDocumento: "1", primeiraCompra: false, acumulaPix: false, automatico: false, vendedorId: "", inicio: "", fim: "", ativo: true });
 const doCupom = (c: CupomLista): Form => ({
   id: c.id,
   codigo: c.codigo,
@@ -60,6 +64,8 @@ const doCupom = (c: CupomLista): Form => ({
   usosPorDocumento: c.usosPorDocumento ? String(c.usosPorDocumento) : "",
   primeiraCompra: c.primeiraCompra,
   acumulaPix: c.acumulaPix,
+  automatico: c.automatico,
+  vendedorId: c.vendedorId ?? "",
   inicio: dataForm(c.inicio),
   fim: dataForm(c.fim),
   ativo: c.ativo,
@@ -105,6 +111,8 @@ export function Cupons({ cupons, alvos }: { cupons: CupomLista[]; alvos: Alvos }
           usosPorDocumento: inteiroOuNull(f.usosPorDocumento),
           primeiraCompra: f.primeiraCompra,
           acumulaPix: f.acumulaPix,
+          automatico: f.automatico,
+          vendedorId: f.automatico ? null : f.vendedorId || null,
           inicio: f.inicio || null,
           fim: f.fim || null,
           ativo: f.ativo,
@@ -233,6 +241,7 @@ export function Cupons({ cupons, alvos }: { cupons: CupomLista[]; alvos: Alvos }
                 ["ativo", "Ativo"],
                 ["primeiraCompra", "Só na primeira compra (conferido pelo CPF/CNPJ)"],
                 ["acumulaPix", "Soma com o desconto do Pix (senão, vale o maior)"],
+                ["automatico", "Automático: aplica sozinho no carrinho, sem digitar"],
               ] as const
             ).map(([k, t]) => (
               <label key={k} className="flex items-center justify-between gap-3">
@@ -241,7 +250,14 @@ export function Cupons({ cupons, alvos }: { cupons: CupomLista[]; alvos: Alvos }
               </label>
             ))}
           </div>
-          {/* TODO(passo 25): cupom automático (sem digitar) e cupom de vendedor (comissão, F2) */}
+          {f.automatico ? (
+            <p className="mt-3 text-xs text-muted">Entre os automáticos que valem para o carrinho, a loja aplica o que dá mais desconto. Se o cliente digitar outro cupom, vale o digitado.</p>
+          ) : (
+            <div className="mt-4">
+              <SelectPainel label="Cupom do vendedor" value={f.vendedorId} onChange={(e) => setF({ ...f, vendedorId: e.target.value })} opcoes={[{ valor: "", rotulo: "Nenhum (cupom da loja)" }, ...alvos.vendedores.map((v) => ({ valor: v.id, rotulo: v.nome }))]} />
+              <p className="mt-1 text-xs text-muted">A venda feita no site com este cupom fica atribuída ao vendedor.</p>
+            </div>
+          )}
           {erro && (
             <p role="alert" className="mt-3 text-sm font-semibold text-danger">
               {erro}

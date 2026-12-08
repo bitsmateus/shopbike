@@ -21,6 +21,8 @@ export async function register() {
   const { expirarPedidos, limparCarrinhosVelhos } = await import("./modules/pedidos/repositorio");
   // links de pagamento vencidos sem uso devolvem a reserva (Passo 25)
   const { expirarLinks } = await import("./modules/links/repositorio");
+  // "Avise-me quando chegar" e limpeza do hash de IP dos leads (Passo 25)
+  const { enviarAvisosDeEstoque, limparLeads } = await import("./modules/leads/repositorio");
   // fotos de documento do antifraude que passaram do prazo de retenção (Passo 21)
   const { apagarDocumentosVencidos } = await import("./modules/antifraude/repositorio");
   // ERP Bruning (Passo 11): produtos, envio das vendas e situação da nota; sem BRUNING_TOKEN não faz nada
@@ -30,9 +32,11 @@ export async function register() {
     try {
       await expirarPedidos();
       await expirarLinks();
+      await enviarAvisosDeEstoque();
       if (voltas++ % 60 === 0) {
         await limparCarrinhosVelhos();
         await apagarDocumentosVencidos();
+        await limparLeads();
       }
     } catch (e) {
       console.log(JSON.stringify({ nivel: "erro", evento: "pedido.rotina_falhou", motivo: e instanceof Error ? e.message : String(e) }));
