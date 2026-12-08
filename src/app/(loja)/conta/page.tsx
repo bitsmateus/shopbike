@@ -5,6 +5,7 @@ import { reais } from "@/lib/format";
 import { meusPedidos } from "@/modules/clientes/repositorio";
 import { clienteLogado } from "@/modules/clientes/sessao";
 import { ROTULO_STATUS, type StatusPedido } from "@/modules/pedidos/regras";
+import { pedidosTrocaveis } from "@/modules/trocas/repositorio";
 import { AreaCliente } from "./area";
 import { EntrarCliente } from "./entrar";
 
@@ -46,6 +47,10 @@ export default async function ContaPage({ searchParams }: { searchParams: Promis
     );
   }
   const { pedidos, outros } = await meusPedidos(c.id);
+  const trocaveis = await pedidosTrocaveis(
+    c.id,
+    pedidos.map((p) => p.numero),
+  );
   return (
     <AreaCliente c={c} atual="/conta" titulo="Meus pedidos">
       {pedidos.length === 0 ? (
@@ -67,6 +72,11 @@ export default async function ContaPage({ searchParams }: { searchParams: Promis
                 </p>
               </div>
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${TOM[p.status] ?? "bg-info-50 text-info"}`}>{ROTULO_STATUS[p.status]}</span>
+              {trocaveis.has(p.numero) && (
+                <Link href={`/conta/trocas/nova?pedido=${p.numero}`} className="rounded-full px-4 py-2 text-sm font-semibold text-muted hover:text-ink">
+                  Trocar ou devolver
+                </Link>
+              )}
               <Link href={`/pedido/${p.token}`} className="rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-line-2 hover:ring-ink">
                 Acompanhar
               </Link>

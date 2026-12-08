@@ -526,3 +526,31 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
   - **Recusar** exige motivo, e o cliente recebe o motivo por e-mail. Exemplo: troca ou garantia em andamento.
   - A equipe também pode excluir sem pedido da loja, por exemplo a pedido por telefone. Fica registrado.
 - **Achado no teste:** campos de seleção dentro do rótulo levavam o texto da opção escolhida no nome lido pelo leitor de tela ("Grupo Varejo (sem grupo)"). Corrigido no componente do painel e no UF dos endereços da loja.
+
+## 08/12/2026 · Etapa 7, Passo 23 (parte 3): trocas e devoluções
+
+- **Fluxo:** solicitada → aprovada → recebida → concluída. Pode ser recusada em qualquer etapa aberta, sempre com motivo.
+  - Cada mudança fica no histórico da troca (quem, quando, observação) e na auditoria (`troca.*`).
+  - O cliente recebe e-mail a cada etapa.
+- **Quem abre:**
+  - **O cliente**, na área (aba Trocas ou "Trocar ou devolver" no pedido). Vale só para pedido enviado ou entregue.
+  - **A equipe**, no painel ("Nova troca", pelo número do pedido). Serve para atendimento por WhatsApp, telefone ou balcão.
+  - Uma peça não entra em duas trocas abertas; a quantidade disponível desconta as trocas já pedidas.
+- **Motivos** ficam numa lista editável no painel. Começa com 5 motivos e mostra o resumo dos últimos 30 dias, para saber o que mais volta. A troca guarda o texto do motivo, então renomear um motivo não muda o histórico.
+- **Valor devolvido:** o valor pago pelas peças, com o desconto do pedido rateado e sem o frete. A equipe pode dar menos (peça usada, por exemplo), nunca mais.
+  - **TODO(confirmar):** se o frete volta no arrependimento de 7 dias (o CDC manda devolver tudo o que foi pago).
+- **Estoque ao receber:** a equipe marca quais peças voltam para venda.
+  - **Produto sem código Bruning:** a peça volta ao estoque da loja na hora.
+  - **Produto da Bruning:** o estoque não muda aqui. A tela marca a peça "Bruning" para a equipe lançar a devolução no ERP, que é o dono desse estoque (Passo 11).
+  - **Pergunta para a Bruning:** existe endpoint para lançar devolução ou troca? Se existir, o lançamento passa a ser automático.
+  - Recusar uma troca já recebida tira a peça do estoque de novo. Se ela já foi vendida, a recusa trava e avisa.
+- **Resolução:**
+  - **Troca por outra peça:** só por variação do mesmo produto (outro tamanho ou cor). A peça nova sai do estoque da loja; quando é da Bruning, a equipe lança no ERP.
+  - **Vale-compra:** gera um cupom de valor fixo (`VALE-XXXXXXXX`), de uso único, válido por 365 dias. O cliente vê o código na área e por e-mail.
+    - **TODO(confirmar):** a validade e se o saldo sobra quando a compra é menor que o vale (hoje o cupom é usado uma vez só).
+  - **Estorno:** até os Passos 17 e 18 (Rede/Pix) o estorno é feito no meio de pagamento e marcado à mão ("já fiz o estorno"). Exige a permissão `pagamentos.estornar` além de `trocas`, e fica na auditoria como `troca.estorno`.
+- **Prazos:** 7 dias para arrependimento e 90 dias para troca, contados por enquanto da data do pedido (a data de entrega chega com o rastreio dos Correios). Fora do prazo o cliente não consegue abrir pela área; a equipe consegue, com aviso na tela.
+  - **TODO(confirmar):** o prazo de troca da ShopBike (90 dias é provisório).
+- **Logística reversa:** a equipe digita o código de postagem dos Correios ao aprovar, e o cliente vê o código na área. A geração automática da etiqueta entra com a integração dos Correios.
+- **Fotos do cliente** (peça com defeito) ficaram para depois, porque dependem do R2. Por enquanto a descrição é obrigatória e as fotos vão por WhatsApp.
+- **Permissões:** tudo em `trocas`; o estorno também pede `pagamentos.estornar`.

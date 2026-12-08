@@ -1,70 +1,63 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { clientes, enderecosClientes, motivosTroca, trocas as iniciais, type Troca } from "@/mock/painel";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import type { detalheTroca, listarTrocas, pedidoPeloNumero, resumoTrocas } from "@/modules/trocas/repositorio";
+import * as acoes from "@/modules/trocas/acoes-painel";
+import { FLUXO, numeroTroca, ROTULO_RESOLUCAO, ROTULO_STATUS_TROCA, ROTULO_TIPO, type Resolucao, type StatusTroca, type TipoTroca } from "@/modules/trocas/regras";
 import { cn, reais } from "@/lib/format";
 import { Icon } from "@/ui/icons";
+import { mascaraFone } from "@/ui/loja/mascaras";
 import { Abas, Gaveta, useAviso } from "@/ui/painel/controles";
-import { Botao, Card, Chip, SelectPainel, type Tom } from "@/ui/painel/ui";
+import { Botao, Card, CampoPainel, Chip, SelectPainel, type Tom } from "@/ui/painel/ui";
 
-const fluxo: Troca["status"][] = ["Solicitado", "Aprovado", "Em trânsito", "Recebido", "Concluído"];
+type Linha = Awaited<ReturnType<typeof listarTrocas>>[number];
+type Detalhe = NonNullable<Awaited<ReturnType<typeof detalheTroca>>>;
+type PedidoAchado = NonNullable<Awaited<ReturnType<typeof pedidoPeloNumero>>>;
+type Resumo = Pick<Awaited<ReturnType<typeof resumoTrocas>>, "motivos" | "produtos">;
+type Motivo = { id: string; nome: string; ativo: boolean };
 
-/* Status pelo mapa de significado: âmbar = pede ação da loja (aprovar, conferir),
-   azul = em andamento, verde = concluído, cinza = recusado. */
-const tomStatus: Record<Troca["status"], Tom> = { Solicitado: "warn", Aprovado: "info", "Em trânsito": "info", Recebido: "warn", Concluído: "ok", Recusado: "apagado" };
-
-/* Próxima ação na lista (mesmo estilo de Pedidos): tarefa = botão; espera = texto cinza. */
-const proximaAcao: Record<Troca["status"], { texto: string; tarefa: boolean }> = {
-  Solicitado: { texto: "Aprovar ou recusar", tarefa: true },
-  Aprovado: { texto: "Aguardando envio do cliente", tarefa: false },
-  "Em trânsito": { texto: "Aguardando chegada", tarefa: false },
-  Recebido: { texto: "Conferir produto", tarefa: true },
-  Concluído: { texto: "—", tarefa: false },
-  Recusado: { texto: "—", tarefa: false },
+/* Status pelo mapa de significado: âmbar = pede ação da loja, azul = esperando o cliente,
+   verde = concluída, cinza = recusada. */
+const tomStatus: Record<StatusTroca, Tom> = { solicitada: "warn", aprovada: "info", recebida: "warn", concluida: "ok", recusada: "apagado" };
+const proximaAcao: Record<StatusTroca, { texto: string; tarefa: boolean }> = {
+  solicitada: { texto: "Aprovar ou recusar", tarefa: true },
+  aprovada: { texto: "Aguardando a peça", tarefa: false },
+  recebida: { texto: "Conferir e concluir", tarefa: true },
+  concluida: { texto: "—", tarefa: false },
+  recusada: { texto: "—", tarefa: false },
 };
+const ABAS = ["Abertas", "Todas", "Concluídas"] as const;
+const FILTRO: Record<(typeof ABAS)[number], string> = { Abertas: "abertas", Todas: "todas", Concluídas: "concluidas" };
+const data = (d: Date | string) => new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+const dataHora = (d: Date | string) => new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+/** "123,45" → 12345 centavos (só leitura do campo; o limite é conferido no servidor). */
+const centavos = (s: string) => {
+  const n = Number(s.replace(/\./g, "").replace(",", ".").replace(/[^\d.]/g, ""));
+  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+};
+const emReais = (c: number) => (c / 100).toFixed(2).replace(".", ",");
 
-const filtros = ["Abertas", "Todas", "Concluídas"] as const;
-
-export function Trocas() {
-  const [lista, setLista] = useState(iniciais);
-  const [filtro, setFiltro] = useState<(typeof filtros)[number]>("Abertas");
-  const [aberta, setAberta] = useState<Troca | null>(null);
-  const [foto, setFoto] = useState<number | null>(null);
+export function Trocas({ lista, filtro, resumo, motivos, podeEstornar, abrir }: { lista: Linha[]; filtro: string; resumo: Resumo; motivos: Motivo[]; podeEstornar: boolean; abrir?: string }) {
+  const router = useRouter();
+  const [aberta, setAberta] = useState<string | null>(abrir ?? null);
+  const [nova, setNova] = useState(false);
+  const [verMotivos, setVerMotivos] = useState(false);
   const { avisar, aviso } = useAviso();
-  const fechada = (t: Troca) => t.status === "Concluído" || t.status === "Recusado";
-  const vis = lista.filter((t) => (filtro === "Todas" ? true : filtro === "Abertas" ? !fechada(t) : fechada(t)));
-  const max = Math.max(1, ...motivosTroca.map((m) => m.qtd));
-  const lider = motivosTroca.reduce<(typeof motivosTroca)[number] | null>((a, b) => (b.qtd > (a?.qtd ?? 0) ? b : a), null);
-  /** Produtos mais trocados nos últimos 30 dias. TODO(Passo 23, docs/ROTEIRO.md): vem do banco. */
-  const maisTrocados: [string, number][] = [];
-
-  useEffect(() => {
-    if (foto == null) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && setFoto(null);
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [foto]);
-
-  const atualizar = (novo: Troca) => {
-    setLista((l) => l.map((x) => (x.id === novo.id ? novo : x)));
-    setAberta(novo);
-  };
-
-  const avancar = (t: Troca) => {
-    const i = fluxo.indexOf(t.status);
-    const novo = { ...t, status: fluxo[Math.min(i + 1, fluxo.length - 1)], reversa: t.reversa ?? (i === 0 ? "LR88204" + t.id.slice(-4) + "BR" : undefined) };
-    atualizar(novo);
-    avisar(`${t.id}: ${novo.status.toLowerCase()} · cliente avisado no WhatsApp`);
-  };
+  const aba = (Object.keys(FILTRO) as (typeof ABAS)[number][]).find((k) => FILTRO[k] === filtro) ?? "Abertas";
+  const max = Math.max(1, ...resumo.motivos.map((m) => m.n));
 
   return (
     <div className="grid gap-4 2xl:grid-cols-[1fr_340px]">
       <div className="min-w-0">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Abas abas={filtros} ativa={filtro} onChange={setFiltro} />
+          <Abas abas={ABAS} ativa={aba} onChange={(a) => router.push(a === "Abertas" ? "/admin/trocas" : `/admin/trocas?f=${FILTRO[a]}`)} />
           <span className="flex-1" />
-          <Botao tom="ink" onClick={() => avisar("Abertura de troca pelo painel: formulário chega na Etapa 1")}>
+          <Botao tom="ghost" onClick={() => setVerMotivos(true)}>
+            Motivos
+          </Botao>
+          <Botao tom="ink" onClick={() => setNova(true)}>
             <Icon name="plus" className="size-4" /> Abrir troca pelo painel
           </Botao>
         </div>
@@ -75,40 +68,43 @@ export function Trocas() {
                 <tr>
                   <th>Troca</th>
                   <th>Cliente</th>
-                  <th>Produto e motivo</th>
-                  <th>Resolução</th>
+                  <th>Peças e motivo</th>
+                  <th>Pedido</th>
                   <th>Status</th>
                   <th>Próxima ação</th>
                 </tr>
               </thead>
               <tbody>
-                {vis.map((t) => {
+                {lista.map((t) => {
                   const acao = proximaAcao[t.status];
                   return (
-                    <tr key={t.id} onClick={() => setAberta(t)} className="cursor-pointer">
+                    <tr key={t.id} onClick={() => setAberta(t.id)} className="cursor-pointer">
                       <td className="whitespace-nowrap">
-                        <span className="font-semibold">{t.id}</span>
+                        <button className="font-semibold hover:underline" onClick={() => setAberta(t.id)}>
+                          {numeroTroca(t.numero)}
+                        </button>
                         <span className="block text-xs text-muted">
-                          pedido #{t.pedido} · {t.aberto}
+                          {ROTULO_TIPO[t.tipo]} · {data(t.criadoEm)}
+                          {t.origem === "painel" && " · pela equipe"}
                         </span>
                       </td>
                       <td className="min-w-[160px] font-medium whitespace-nowrap">{t.cliente}</td>
-                      <td className="max-w-[260px]">
-                        <span className="block truncate font-medium" title={t.produto}>
-                          {t.produto}
+                      <td className="max-w-[300px]">
+                        <span className="block truncate font-medium" title={t.itens}>
+                          {t.itens}
                         </span>
-                        <span className="block truncate text-xs text-muted">{t.motivo}</span>
+                        <span className="flex items-center gap-1 truncate text-xs text-muted">
+                          {t.avisos.length > 0 && <Icon name="alert" className="size-3.5 shrink-0 text-warn" aria-label="Fora do prazo" />}
+                          {t.motivo}
+                        </span>
                       </td>
                       <td className="whitespace-nowrap">
-                        {/* Tipo é neutro (com ícone); cor só no status */}
-                        <Chip>
-                          <Icon name={t.tipo === "Troca" ? "sync" : "devolver"} className="size-3.5" />
-                          {t.tipo}
-                        </Chip>
-                        <span className="mt-0.5 block text-xs text-muted">{t.resolucao}</span>
+                        #{t.pedidoNumero}
+                        <span className="block text-xs text-muted">{reais(t.valorCentavos)}</span>
                       </td>
                       <td>
-                        <Chip tom={tomStatus[t.status]}>{t.status}</Chip>
+                        <Chip tom={tomStatus[t.status]}>{ROTULO_STATUS_TROCA[t.status]}</Chip>
+                        {t.resolucao && <span className="mt-0.5 block text-xs text-muted">{ROTULO_RESOLUCAO[t.resolucao]}</span>}
                       </td>
                       <td className="whitespace-nowrap">
                         {acao.tarefa ? (
@@ -124,230 +120,534 @@ export function Trocas() {
                 })}
               </tbody>
             </table>
-            {vis.length === 0 && <p className="p-10 text-center text-sm text-muted">{lista.length ? "Nenhuma troca neste filtro." : "Nenhuma troca ainda."}</p>}
+            {lista.length === 0 && <p className="p-10 text-center text-sm text-muted">{filtro === "abertas" ? "Nenhuma troca aberta." : "Nenhuma troca ainda."}</p>}
           </div>
         </Card>
       </div>
 
+      {/* Relatório por motivo e por produto */}
       <div className="grid content-start gap-4 md:grid-cols-2 2xl:grid-cols-1">
         <Card titulo="Motivos (30 dias)">
+          {resumo.motivos.length === 0 && <p className="text-sm text-muted">Nenhuma troca nos últimos 30 dias.</p>}
           <ul className="space-y-3">
-            {motivosTroca.map((m) => (
+            {resumo.motivos.map((m, i) => (
               <li key={m.motivo}>
                 <div className="flex justify-between text-sm">
                   <span>{m.motivo}</span>
-                  <span className="font-semibold tabular">{m.qtd}</span>
+                  <span className="font-semibold tabular">{m.n}</span>
                 </div>
                 <div className="mt-1.5 h-1 rounded-full bg-fundo-painel">
-                  <div className={cn("h-full rounded-full", m === lider ? "bg-ink" : "bg-barra")} style={{ width: `${(m.qtd / max) * 100}%` }} />
+                  <div className={cn("h-full rounded-full", i === 0 ? "bg-ink" : "bg-barra")} style={{ width: `${(m.n / max) * 100}%` }} />
                 </div>
               </li>
             ))}
           </ul>
-          <p className="mt-4 rounded-[var(--radius-tile)] bg-snow p-3 text-xs text-muted">{lider ? `“${lider.motivo}” é o motivo mais comum nos últimos 30 dias.` : "Nenhuma troca nos últimos 30 dias."}</p>
         </Card>
-        <Card titulo="Mais trocados">
-          {maisTrocados.length === 0 && <p className="text-sm text-muted">Nenhum produto trocado ainda.</p>}
+        <Card titulo="Mais trocados (30 dias)">
+          {resumo.produtos.length === 0 && <p className="text-sm text-muted">Nenhum produto trocado ainda.</p>}
           <ol className="space-y-2 text-sm">
-            {maisTrocados.map(([n, q], i) => (
-              <li key={n} className="flex items-center gap-2">
-                <span className="grid size-6 place-items-center rounded-full bg-snow text-xs font-bold ring-1 ring-line">{i + 1}</span>
-                <span className="flex-1">{n}</span>
-                <span className="font-semibold tabular">{q}</span>
+            {resumo.produtos.map((p, i) => (
+              <li key={p.nome} className="flex items-center gap-2">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-snow text-xs font-bold ring-1 ring-line">{i + 1}</span>
+                <span className="min-w-0 flex-1 truncate" title={p.nome}>
+                  {p.nome}
+                </span>
+                <span className="font-semibold tabular">{p.n}</span>
               </li>
             ))}
           </ol>
         </Card>
       </div>
 
-      {aberta && (
-        <Gaveta
-          titulo={`${aberta.id} · ${aberta.tipo}`}
-          sub={
-            <>
-              Pedido #{aberta.pedido} · {aberta.cliente} · aberto {aberta.aberto}
-            </>
-          }
-          fechar={() => setAberta(null)}
-          rodape={
-            !fechada(aberta) && (
-              <>
-                <Botao
-                  tom="ghost"
-                  className="text-danger ring-danger/30 hover:bg-danger-50"
-                  onClick={() => {
-                    setLista(lista.map((x) => (x.id === aberta.id ? { ...x, status: "Recusado" } : x)));
-                    setAberta(null);
-                    avisar(`${aberta.id} recusada`);
-                  }}
-                >
-                  Recusar
-                </Botao>
-                <Botao tom="ink" onClick={() => avancar(aberta)}>
-                  {aberta.status === "Solicitado" ? "Aprovar e gerar etiqueta reversa" : aberta.status === "Recebido" ? "Concluir" : `Marcar como ${fluxo[fluxo.indexOf(aberta.status) + 1]?.toLowerCase()}`}
-                </Botao>
-              </>
-            )
-          }
-        >
-          {/* Etapas: feitas = preto com ✓ · atual = contorno forte · futuras = contorno claro */}
-          <ol className="mb-5 flex items-center" aria-label="Etapas da troca">
-            {fluxo.map((s, i) => {
-              const atual = fluxo.indexOf(aberta.status);
-              const feito = aberta.status !== "Recusado" && (i < atual || aberta.status === "Concluído");
-              const eAtual = aberta.status !== "Recusado" && aberta.status !== "Concluído" && i === atual;
-              return (
-                <li key={s} className="flex flex-1 items-center last:flex-none" aria-current={eAtual ? "step" : undefined}>
-                  <span className="flex flex-col items-center gap-1">
-                    <span
-                      className={cn(
-                        "grid size-8 place-items-center rounded-full text-xs font-bold",
-                        feito ? "bg-ink text-white" : eAtual ? "bg-white text-ink ring-2 ring-ink" : "bg-white text-faint ring-1 ring-line-2",
-                      )}
-                    >
-                      {feito ? <Icon name="check" className="size-4" /> : i + 1}
-                    </span>
-                    <span className={cn("text-xs whitespace-nowrap", eAtual ? "font-semibold text-ink" : "text-muted")}>{s}</span>
-                  </span>
-                  {i < fluxo.length - 1 && <span className={cn("mx-1 mb-5 h-0.5 flex-1 rounded", feito ? "bg-ink" : "bg-line")} />}
-                </li>
-              );
-            })}
-          </ol>
-
-          {/* Rótulo e valor próximos: grade 140px + resto */}
-          <dl className="grid grid-cols-[140px_1fr] gap-x-3 gap-y-2.5 text-sm">
-            {[
-              ["Produto", aberta.produto],
-              ["Motivo", aberta.motivo],
-              ["Valor", reais(aberta.valor)],
-              ["Etiqueta reversa", aberta.reversa ?? "Gerada ao aprovar"],
-            ].map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-muted">{k}</dt>
-                <dd className="font-semibold">{v}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <ClienteDaTroca troca={aberta} todas={lista} avisar={avisar} />
-
-          <p className="mt-5 mb-2 text-sm font-medium">Fotos enviadas pelo cliente</p>
-          <div className="flex gap-2">
-            {[1, 2, 3].map((i) => (
-              <button
-                key={i}
-                onClick={() => setFoto(i)}
-                className="grid size-24 place-items-center rounded-[var(--radius-tile)] bg-snow text-xs text-faint ring-1 ring-line hover:ring-ink"
-                aria-label={`Ver foto ${i} em tela cheia`}
-              >
-                <span className="grid justify-items-center gap-1">
-                  <Icon name="eye" className="size-5" />
-                  Foto {i}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-5">
-            <SelectPainel
-              label="Resolução"
-              opcoes={["Troca por outro tamanho", "Vale-compra", "Estorno", "A definir"]}
-              value={aberta.resolucao}
-              onChange={(e) => atualizar({ ...aberta, resolucao: e.target.value as Troca["resolucao"] })}
-            />
-          </div>
-          {aberta.resolucao === "Estorno" && <p className="mt-3 text-xs text-muted">Estorno no cartão volta pela Rede; no Pix, pela chave do comprador. A ação fica registrada na auditoria.</p>}
-        </Gaveta>
+      {aberta && <DetalheTroca id={aberta} fechar={() => setAberta(null)} podeEstornar={podeEstornar} avisar={avisar} />}
+      {nova && (
+        <NovaTroca
+          motivos={motivos.filter((m) => m.ativo)}
+          fechar={() => setNova(false)}
+          aberta={(id) => {
+            setNova(false);
+            setAberta(id);
+            router.refresh();
+          }}
+        />
       )}
-
-      {foto != null && (
-        <div className="fixed inset-0 z-[70] grid place-items-center bg-ink/80 p-6" role="dialog" aria-modal aria-label={`Foto ${foto}`} onClick={() => setFoto(null)}>
-          <div className="grid aspect-[4/3] w-full max-w-3xl place-items-center rounded-[var(--radius-card)] bg-snow text-faint">
-            <span className="grid justify-items-center gap-2">
-              <Icon name="eye" className="size-8" />
-              Foto {foto} (no protótipo, sem imagem real)
-            </span>
-          </div>
-          <button onClick={() => setFoto(null)} className="absolute top-5 right-5 grid size-11 place-items-center rounded-full bg-white" aria-label="Fechar foto">
-            <Icon name="close" />
-          </button>
-        </div>
-      )}
+      {verMotivos && <Motivos motivos={motivos} fechar={() => setVerMotivos(false)} />}
       {aviso}
     </div>
   );
 }
 
-function Linha({ k, v, copia, copiar }: { k: string; v: string; copia?: string; copiar: (texto: string, rotulo: string) => void }) {
+/* ---------------------------------------------------------------- detalhe */
+
+function DetalheTroca({ id, fechar, podeEstornar, avisar }: { id: string; fechar: () => void; podeEstornar: boolean; avisar: (t: string) => void }) {
+  const router = useRouter();
+  const [t, setT] = useState<Detalhe | null>(null);
+  const [erro, setErro] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [reversa, setReversa] = useState("");
+  const [obs, setObs] = useState("");
+  const [voltam, setVoltam] = useState<string[]>([]);
+  const [resolucao, setResolucao] = useState<Resolucao>("troca");
+  const [credito, setCredito] = useState("");
+  const [estornoFeito, setEstornoFeito] = useState(false);
+  const [substitutas, setSubstitutas] = useState<Record<string, string>>({});
+  const [recusando, setRecusando] = useState(false);
+  const [motivoRecusa, setMotivoRecusa] = useState("");
+
+  const aplicar = (d: Detalhe | null) => {
+    setT(d);
+    if (d) {
+      setReversa(d.reversa);
+      setObs(d.observacao);
+      setResolucao(d.tipo === "troca" ? "troca" : "estorno");
+      setCredito(emReais(d.valorCentavos));
+      setVoltam(d.itens.filter((i) => !i.erp && i.variacaoId).map((i) => i.id));
+    }
+  };
+  useEffect(() => {
+    let vivo = true;
+    acoes.verTroca(id).then((d) => vivo && aplicar(d));
+    return () => {
+      vivo = false;
+    };
+  }, [id]);
+
+  const rodar = async (fn: () => Promise<{ ok: boolean; erro?: string } & Record<string, unknown>>, ok: string) => {
+    setOcupado(true);
+    setErro("");
+    const r = await fn();
+    setOcupado(false);
+    if (!r.ok) return setErro(r.erro ?? "Não deu certo.");
+    avisar(ok);
+    setRecusando(false);
+    router.refresh();
+    aplicar(await acoes.verTroca(id));
+  };
+
+  if (!t)
+    return (
+      <Gaveta titulo="Troca" fechar={fechar}>
+        <p className="text-sm text-muted">Carregando…</p>
+      </Gaveta>
+    );
+
+  const atual = FLUXO.indexOf(t.status);
+  const fechada = t.status === "concluida" || t.status === "recusada";
+  const end = t.pedido.entrega;
+
+  const rodape = fechada ? null : recusando ? (
+    <>
+      <Botao tom="ghost" onClick={() => setRecusando(false)}>
+        Voltar
+      </Botao>
+      <Botao tom="perigo" disabled={ocupado || motivoRecusa.trim().length < 5} onClick={() => void rodar(() => acoes.recusarTroca(t.id, motivoRecusa), `${numeroTroca(t.numero)} recusada · cliente avisado`)}>
+        Recusar e avisar
+      </Botao>
+    </>
+  ) : (
+    <>
+      <Botao tom="ghost" className="text-danger ring-danger/30 hover:bg-danger-50" onClick={() => setRecusando(true)}>
+        Recusar
+      </Botao>
+      {t.status === "solicitada" && (
+        <Botao disabled={ocupado} onClick={() => void rodar(() => acoes.aprovarTroca(t.id, reversa, obs === t.observacao ? "" : obs), `${numeroTroca(t.numero)} aprovada · cliente avisado`)}>
+          Aprovar
+        </Botao>
+      )}
+      {t.status === "aprovada" && (
+        <Botao disabled={ocupado} onClick={() => void rodar(() => acoes.receberTroca(t.id, voltam), "Peça recebida · cliente avisado")}>
+          Marcar como recebida
+        </Botao>
+      )}
+      {t.status === "recebida" && (
+        <Botao
+          disabled={ocupado || (resolucao === "estorno" && (!podeEstornar || !estornoFeito))}
+          onClick={() =>
+            void rodar(
+              () => acoes.concluirTroca(t.id, resolucao === "troca" ? { resolucao, substitutas } : resolucao === "vale" ? { resolucao, creditoCentavos: centavos(credito) } : { resolucao, creditoCentavos: centavos(credito), estornoFeito }),
+              `${numeroTroca(t.numero)} concluída · cliente avisado`,
+            )
+          }
+        >
+          Concluir
+        </Botao>
+      )}
+    </>
+  );
+
   return (
-    <div className="contents">
-      <dt className="text-muted">{k}</dt>
-      <dd className="flex min-w-0 items-center gap-1 font-medium">
-        <span className="break-words">{v}</span>
-        {copia && (
-          <button onClick={() => copiar(v, copia)} className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-white" aria-label={`Copiar ${copia.toLowerCase()}`} title="Copiar">
-            <Icon name="copy" className="size-3.5" />
-          </button>
+    <Gaveta
+      titulo={`${numeroTroca(t.numero)} · ${ROTULO_TIPO[t.tipo]}`}
+      sub={
+        <>
+          Pedido{" "}
+          <Link href={`/admin/pedidos?pedido=${t.pedido.numero}`} className="font-semibold underline">
+            #{t.pedido.numero}
+          </Link>{" "}
+          de {data(t.pedido.criadoEm)} · aberta em {data(t.criadoEm)} {t.origem === "painel" ? "pela equipe" : "pelo cliente"}
+        </>
+      }
+      fechar={fechar}
+      rodape={rodape}
+      largura="max-w-[640px]"
+    >
+      {/* Etapas: feitas = preto com ✓ · atual = contorno forte · futuras = contorno claro */}
+      {t.status === "recusada" ? (
+        <p className="mb-5 rounded-[var(--radius-tile)] bg-cloud p-3 text-sm">
+          <strong>Recusada.</strong> {t.recusa}
+        </p>
+      ) : (
+        <ol className="mb-5 flex items-center" aria-label="Etapas da troca">
+          {FLUXO.map((s, i) => {
+            const feito = i < atual || t.status === "concluida";
+            const eAtual = t.status !== "concluida" && i === atual;
+            return (
+              <li key={s} className="flex flex-1 items-center last:flex-none" aria-current={eAtual ? "step" : undefined}>
+                <span className="flex flex-col items-center gap-1">
+                  <span className={cn("grid size-8 place-items-center rounded-full text-xs font-bold", feito ? "bg-ink text-white" : eAtual ? "bg-white text-ink ring-2 ring-ink" : "bg-white text-faint ring-1 ring-line-2")}>{feito ? <Icon name="check" className="size-4" /> : i + 1}</span>
+                  <span className={cn("text-xs whitespace-nowrap", eAtual ? "font-semibold text-ink" : "text-muted")}>{ROTULO_STATUS_TROCA[s]}</span>
+                </span>
+                {i < FLUXO.length - 1 && <span className={cn("mx-1 mb-5 h-0.5 flex-1 rounded", feito ? "bg-ink" : "bg-line")} />}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {t.avisos.map((a) => (
+        <p key={a} className="mb-3 flex items-center gap-2 rounded-[var(--radius-tile)] bg-warn-50 px-3 py-2 text-sm text-warn">
+          <Icon name="alert" className="size-4 shrink-0" /> {a}
+        </p>
+      ))}
+
+      <dl className="grid grid-cols-[140px_1fr] gap-x-3 gap-y-2.5 text-sm">
+        <dt className="text-muted">Motivo</dt>
+        <dd className="font-semibold">{t.motivo}</dd>
+        {t.descricao && (
+          <>
+            <dt className="text-muted">O cliente disse</dt>
+            <dd className="whitespace-pre-line">{t.descricao}</dd>
+          </>
         )}
-      </dd>
-    </div>
+        <dt className="text-muted">Valor pago pelas peças</dt>
+        <dd className="font-semibold">{reais(t.valorCentavos)} (sem frete)</dd>
+        {t.resolucao && (
+          <>
+            <dt className="text-muted">Resolução</dt>
+            <dd className="font-semibold">
+              {ROTULO_RESOLUCAO[t.resolucao]}
+              {t.creditoCentavos ? ` de ${reais(t.creditoCentavos)}` : ""}
+              {t.cupomCodigo && <span className="ml-1 rounded bg-snow px-1.5 py-0.5 font-mono text-xs ring-1 ring-line">{t.cupomCodigo}</span>}
+            </dd>
+          </>
+        )}
+      </dl>
+
+      <p className="mt-5 mb-2 text-sm font-semibold">Peças</p>
+      <ul className="space-y-2">
+        {t.itens.map((i) => (
+          <li key={i.id} className="tile p-3 text-sm">
+            <div className="flex items-start gap-2">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">
+                  {i.qtd > 1 && `${i.qtd}x `}
+                  {i.nome}
+                </span>
+                <span className="text-xs text-muted">
+                  {[i.variacaoTexto, `${i.qtd} un.`, reais(i.valorCentavos)].filter(Boolean).join(" · ")}
+                  {i.voltouEstoque && " · voltou para venda"}
+                  {i.substitutaTexto && ` · trocada por ${i.substitutaTexto}`}
+                </span>
+              </span>
+              {i.erp && <Chip>Bruning</Chip>}
+            </div>
+            {t.status === "aprovada" && (
+              <label className={cn("mt-2 flex items-center gap-2 text-xs", (i.erp || !i.variacaoId) && "text-muted")}>
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[var(--color-ink)]"
+                  disabled={i.erp || !i.variacaoId}
+                  checked={voltam.includes(i.id)}
+                  onChange={(e) => setVoltam(e.target.checked ? [...voltam, i.id] : voltam.filter((x) => x !== i.id))}
+                />
+                {i.erp ? "O estoque deste produto vem da Bruning: lance a devolução por lá." : "Volta para venda ao chegar (peça em perfeito estado)"}
+              </label>
+            )}
+            {t.status === "recebida" && resolucao === "troca" && (
+              <SelectPainel
+                className="mt-2"
+                label="Vai no lugar"
+                value={substitutas[i.id] ?? ""}
+                onChange={(e) => setSubstitutas({ ...substitutas, [i.id]: e.target.value })}
+                opcoes={[{ valor: "", rotulo: "Escolha a peça" }, ...i.opcoes.map((o) => ({ valor: o.id, rotulo: `${o.texto}${o.erp ? " (Bruning)" : ` · ${o.livre > 0 ? `${o.livre} em estoque` : "sem estoque"}`}` }))]}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {!fechada && (
+        <div className="mt-5 grid gap-3">
+          <CampoPainel label="Etiqueta reversa (código dos Correios)" value={reversa} onChange={(e) => setReversa(e.target.value.toUpperCase())} maxLength={40} dica="À mão até a integração com os Correios. O cliente recebe o código ao aprovar." />
+          {t.status !== "solicitada" && reversa !== t.reversa && (
+            <Botao tom="ghost" tamanho="card" className="justify-self-start" disabled={ocupado} onClick={() => void rodar(() => acoes.anotarTroca(t.id, { reversa }), "Etiqueta salva")}>
+              Salvar etiqueta
+            </Botao>
+          )}
+        </div>
+      )}
+
+      {t.status === "recebida" && !recusando && (
+        <div className="mt-5 grid gap-3 rounded-[var(--radius-tile)] bg-snow p-4">
+          <SelectPainel label="Como resolver" value={resolucao} onChange={(e) => setResolucao(e.target.value as Resolucao)} opcoes={(["troca", "vale", "estorno"] as const).map((r) => ({ valor: r, rotulo: ROTULO_RESOLUCAO[r] }))} />
+          {resolucao === "troca" && <p className="text-xs text-muted">Outra variação do mesmo produto. Para outro produto, use vale-compra.</p>}
+          {resolucao !== "troca" && <CampoPainel label="Valor (R$)" inputMode="decimal" value={credito} onChange={(e) => setCredito(e.target.value)} dica={`Até ${reais(t.valorCentavos)}, o que foi pago pelas peças.`} />}
+          {resolucao === "vale" && <p className="text-xs text-muted">Vira um cupom de uso único, válido por 1 ano, mandado ao cliente por e-mail.</p>}
+          {resolucao === "estorno" &&
+            (podeEstornar ? (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-ink)]" checked={estornoFeito} onChange={(e) => setEstornoFeito(e.target.checked)} />
+                <span>
+                  O dinheiro já voltou ao cliente ({t.pedido.formaPagamento === "pix" ? "Pix pelo banco" : "cartão pela Rede"}). Até a integração, o estorno é feito lá e marcado aqui.
+                </span>
+              </label>
+            ) : (
+              <p className="text-sm text-warn">O seu perfil não pode estornar. Peça a quem tem a permissão.</p>
+            ))}
+        </div>
+      )}
+
+      {recusando && (
+        <label className="mt-5 block">
+          <span className="mb-1.5 block text-sm font-medium">Motivo da recusa (vai para o cliente)</span>
+          <textarea autoFocus value={motivoRecusa} onChange={(e) => setMotivoRecusa(e.target.value)} maxLength={500} className="campo h-24 w-full resize-none rounded-xl p-3 text-sm" />
+          {t.status === "recebida" && t.itens.some((i) => i.voltouEstoque) && <span className="mt-1 block text-xs text-muted">As peças que voltaram para venda saem do estoque de novo (voltam para o cliente).</span>}
+        </label>
+      )}
+
+      {erro && (
+        <p role="alert" className="mt-4 rounded-xl bg-danger-50 px-3 py-2 text-sm font-medium text-danger">
+          {erro}
+        </p>
+      )}
+
+      {/* Cliente: contato, endereço da coleta e o histórico que ajuda a decidir */}
+      <section className="mt-5 rounded-[var(--radius-tile)] bg-snow p-4 ring-1 ring-line" aria-label="Cliente">
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+              <Icon name="user" className="size-3.5" /> Cliente
+            </p>
+            <p className="mt-0.5 text-base font-bold">{t.cliente.nome}</p>
+          </div>
+          {t.cliente.id && (
+            <Link href={`/admin/clientes/${t.cliente.id}`} className="inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-xs font-semibold ring-1 ring-line hover:bg-paper">
+              Ver perfil <Icon name="chevronRight" className="size-3.5" />
+            </Link>
+          )}
+        </div>
+        {t.outras.total > 0 && (
+          <p className="mt-2">
+            <Chip tom={t.outras.recusadas ? "warn" : "neutro"}>
+              {t.outras.total === 1 ? "1 troca anterior" : `${t.outras.total} trocas anteriores`}
+              {t.outras.recusadas ? ` · ${t.outras.recusadas} recusada${t.outras.recusadas > 1 ? "s" : ""}` : ""}
+            </Chip>
+          </p>
+        )}
+        {!t.cliente.removido && (
+          <dl className="mt-3 grid grid-cols-[120px_1fr] gap-x-3 gap-y-2 text-sm">
+            <dt className="text-muted">E-mail</dt>
+            <dd className="break-words">{t.cliente.email}</dd>
+            <dt className="text-muted">WhatsApp</dt>
+            <dd>{mascaraFone(t.cliente.whatsapp)}</dd>
+            {end && (
+              <>
+                <dt className="text-muted">Coleta</dt>
+                <dd>
+                  {end.logradouro}, {end.numero}
+                  {end.complemento && ` (${end.complemento})`}, {end.bairro}, {end.cidade}/{end.uf}, CEP {end.cep.replace(/^(\d{5})(\d{3})$/, "$1-$2")}
+                </dd>
+              </>
+            )}
+          </dl>
+        )}
+        {t.cliente.whatsapp && (
+          <a href={`https://wa.me/55${t.cliente.whatsapp}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold ring-1 ring-line-2 hover:bg-paper">
+            <Icon name="whatsapp" className="size-4" /> Falar com o cliente
+          </a>
+        )}
+      </section>
+
+      <div className="mt-5">
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium">Observações da equipe (o cliente não vê)</span>
+          <textarea value={obs} onChange={(e) => setObs(e.target.value)} maxLength={2000} className="campo h-20 w-full resize-none rounded-xl p-3 text-sm" />
+        </label>
+        {obs !== t.observacao && (
+          <Botao tom="ghost" tamanho="card" className="mt-2" disabled={ocupado} onClick={() => void rodar(() => acoes.anotarTroca(t.id, { observacao: obs }), "Observação salva")}>
+            Salvar observação
+          </Botao>
+        )}
+      </div>
+
+      <p className="mt-5 mb-2 text-sm font-semibold">Histórico</p>
+      <ol className="space-y-1.5 text-xs text-muted">
+        {t.historico.map((h) => (
+          <li key={h.id}>
+            {dataHora(h.criadoEm)} · <strong className="text-ink-2">{ROTULO_STATUS_TROCA[h.para as StatusTroca] ?? h.para}</strong> · {h.quem}
+            {h.observacao && ` · ${h.observacao}`}
+          </li>
+        ))}
+      </ol>
+    </Gaveta>
   );
 }
 
-/** Dados do cliente dentro da troca: contato, endereço da coleta e o histórico que ajuda a decidir. */
-function ClienteDaTroca({ troca, todas, avisar }: { troca: Troca; todas: Troca[]; avisar: (t: string) => void }) {
-  const c = clientes.find((x) => x.nome === troca.cliente);
-  const end = c ? enderecosClientes[c.id] : undefined;
-  const outras = todas.filter((t) => t.cliente === troca.cliente && t.id !== troca.id);
-  const recusadas = outras.filter((t) => t.status === "Recusado").length;
-  const whats = c?.tel.replace(/\D/g, "") ?? "";
-  const copiar = async (texto: string, rotulo: string) => {
-    try {
-      await navigator.clipboard.writeText(texto);
-      avisar(`${rotulo} copiado`);
-    } catch {
-      avisar("Não foi possível copiar: selecione o texto e use Ctrl C");
-    }
+/* ---------------------------------------------------------------- abrir pelo painel */
+
+function NovaTroca({ motivos, fechar, aberta }: { motivos: Motivo[]; fechar: () => void; aberta: (id: string) => void }) {
+  const [numero, setNumero] = useState("");
+  const [pedido, setPedido] = useState<PedidoAchado | null>(null);
+  const [qtds, setQtds] = useState<Record<string, number>>({});
+  const [tipo, setTipo] = useState<TipoTroca>("troca");
+  const [motivoId, setMotivoId] = useState("");
+  const [descricao, setDescricao] = useState("");
+  const [erro, setErro] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+
+  const buscar = async () => {
+    setErro("");
+    const n = Number(numero.replace(/\D/g, ""));
+    const p = n ? await acoes.buscarPedido(n) : null;
+    if (!p) return setErro("Pedido não encontrado.");
+    if (!p.pago) return setErro("Este pedido não está pago: não dá para abrir troca.");
+    setPedido(p);
+    setQtds({});
+  };
+  const salvar = async () => {
+    if (!pedido) return;
+    setOcupado(true);
+    setErro("");
+    const r = await acoes.abrirTroca(pedido.numero, { tipo, motivoId, descricao, itens: Object.entries(qtds).map(([pedidoItemId, qtd]) => ({ pedidoItemId, qtd })) });
+    setOcupado(false);
+    if (!r.ok) return setErro(r.erro);
+    aberta(r.id);
+  };
+
+  return (
+    <Gaveta
+      titulo="Abrir troca pelo painel"
+      sub="Para quem pediu por telefone, WhatsApp ou na loja. Vale mesmo fora do prazo (fica o aviso)."
+      fechar={fechar}
+      rodape={
+        <>
+          <Botao tom="ghost" onClick={fechar}>
+            Cancelar
+          </Botao>
+          <Botao disabled={!pedido || !motivoId || ocupado || !Object.values(qtds).some((q) => q > 0)} onClick={() => void salvar()}>
+            {ocupado ? "Abrindo…" : "Abrir troca"}
+          </Botao>
+        </>
+      }
+    >
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void buscar();
+        }}
+      >
+        <CampoPainel className="flex-1" label="Número do pedido" inputMode="numeric" value={numero} onChange={(e) => setNumero(e.target.value)} autoFocus />
+        <Botao tom="ghost">Buscar</Botao>
+      </form>
+      {pedido && (
+        <div className="mt-5 grid gap-4">
+          <p className="text-sm">
+            Pedido <strong>#{pedido.numero}</strong> de {data(pedido.criadoEm)} · {pedido.nome}
+          </p>
+          <ul className="space-y-2">
+            {pedido.itens.map((i) => (
+              <li key={i.id} className="tile flex items-center gap-3 p-3 text-sm">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{i.nome}</span>
+                  <span className="text-xs text-muted">
+                    {[i.variacaoTexto, `comprou ${i.qtd}`].filter(Boolean).join(" · ")}
+                    {i.disponivel < i.qtd && ` · ${i.qtd - i.disponivel} já em outra troca`}
+                  </span>
+                </span>
+                <label className="flex items-center gap-1.5 text-xs">
+                  Qtd.
+                  <input
+                    type="number"
+                    min={0}
+                    max={i.disponivel}
+                    disabled={!i.disponivel}
+                    value={qtds[i.id] ?? 0}
+                    onChange={(e) => setQtds({ ...qtds, [i.id]: Math.max(0, Math.min(i.disponivel, Number(e.target.value) || 0)) })}
+                    className="campo h-9 w-16 rounded-lg px-2 text-sm"
+                    aria-label={`Quantidade de ${i.nome}`}
+                  />
+                </label>
+              </li>
+            ))}
+          </ul>
+          <SelectPainel label="O cliente quer" value={tipo} onChange={(e) => setTipo(e.target.value as TipoTroca)} opcoes={[{ valor: "troca", rotulo: "Trocar" }, { valor: "devolucao", rotulo: "Devolver" }]} />
+          <SelectPainel label="Motivo" value={motivoId} onChange={(e) => setMotivoId(e.target.value)} opcoes={[{ valor: "", rotulo: "Escolha" }, ...motivos.map((m) => ({ valor: m.id, rotulo: m.nome }))]} />
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium text-ink-2">O que o cliente contou (opcional)</span>
+            <textarea value={descricao} onChange={(e) => setDescricao(e.target.value)} maxLength={1000} className="campo h-20 w-full resize-none rounded-xl p-3 text-sm" />
+          </label>
+        </div>
+      )}
+      {erro && (
+        <p role="alert" className="mt-4 rounded-xl bg-danger-50 px-3 py-2 text-sm font-medium text-danger">
+          {erro}
+        </p>
+      )}
+    </Gaveta>
+  );
+}
+
+/* ---------------------------------------------------------------- motivos */
+
+function Motivos({ motivos, fechar }: { motivos: Motivo[]; fechar: () => void }) {
+  const router = useRouter();
+  const [novo, setNovo] = useState("");
+  const [erro, setErro] = useState("");
+  const salvar = async (m: { id?: string; nome: string; ativo: boolean }) => {
+    setErro("");
+    const r = await acoes.salvarMotivo(m);
+    if (!r.ok) return setErro(r.erro);
+    if (!m.id) setNovo("");
+    router.refresh();
   };
   return (
-    <section className="mt-5 rounded-[var(--radius-tile)] bg-snow p-4 ring-1 ring-line" aria-label="Cliente">
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-            <Icon name="user" className="size-3.5" /> Cliente
-          </p>
-          <p className="mt-0.5 text-base font-bold">{troca.cliente}</p>
-        </div>
-        {c && (
-          <Link href={`/admin/clientes/${c.id}`} className="inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-xs font-semibold ring-1 ring-line hover:bg-paper">
-            Ver perfil completo <Icon name="chevronRight" className="size-3.5" />
-          </Link>
-        )}
-      </div>
-      {c ? (
-        <>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <Chip>{c.grupo}</Chip>
-            <Chip>Cliente desde {c.desde}</Chip>
-            {outras.length > 0 && <Chip tom={recusadas ? "warn" : "neutro"}>{outras.length === 1 ? "1 troca anterior" : `${outras.length} trocas anteriores`}{recusadas ? ` · ${recusadas} recusada${recusadas > 1 ? "s" : ""}` : ""}</Chip>}
-          </div>
-          <dl className="mt-3 grid grid-cols-[140px_1fr] gap-x-3 gap-y-2 text-sm">
-            <Linha copiar={copiar} k={c.tipo === "PJ" ? "CNPJ" : "CPF"} v={c.doc} />
-            <Linha copiar={copiar} k="E-mail" v={c.email} copia="E-mail" />
-            <Linha copiar={copiar} k="WhatsApp" v={c.tel} copia="Telefone" />
-            <Linha copiar={copiar} k="Coleta da reversa" v={end ? `${end.endereco}, ${end.bairro}, ${end.cidade}/${end.uf}, CEP ${end.cep}` : `${c.cidade}/${c.uf} (endereço do pedido #${troca.pedido})`} copia={end ? "Endereço" : undefined} />
-            <Linha copiar={copiar} k="Compras na loja" v={`${c.pedidos} ${c.pedidos === 1 ? "pedido" : "pedidos"} · ${reais(c.totalGasto)} · última em ${c.ultimaCompra}`} />
-          </dl>
-          {whats && (
-            <a href={`https://wa.me/55${whats}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold ring-1 ring-line-2 hover:bg-paper">
-              <Icon name="whatsapp" className="size-4" /> Falar com o cliente
-            </a>
-          )}
-        </>
-      ) : (
-        <p className="mt-2 text-sm text-muted">Cliente sem cadastro completo. Os dados estão no pedido #{troca.pedido}.</p>
+    <Gaveta titulo="Motivos de troca" sub="Os ativos aparecem para o cliente. Desativar não apaga o histórico." fechar={fechar}>
+      <ul className="space-y-2">
+        {motivos.map((m) => (
+          <li key={m.id} className="tile flex items-center gap-3 p-3 text-sm">
+            <span className={cn("min-w-0 flex-1 font-medium", !m.ativo && "text-muted line-through")}>{m.nome}</span>
+            <Botao tom="ghost" tamanho="card" onClick={() => void salvar({ id: m.id, nome: m.nome, ativo: !m.ativo })}>
+              {m.ativo ? "Desativar" : "Ativar"}
+            </Botao>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="mt-5 flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void salvar({ nome: novo, ativo: true });
+        }}
+      >
+        <CampoPainel className="flex-1" label="Novo motivo" value={novo} onChange={(e) => setNovo(e.target.value)} maxLength={60} />
+        <Botao disabled={novo.trim().length < 3}>Adicionar</Botao>
+      </form>
+      {erro && (
+        <p role="alert" className="mt-3 rounded-xl bg-danger-50 px-3 py-2 text-sm font-medium text-danger">
+          {erro}
+        </p>
       )}
-    </section>
+    </Gaveta>
   );
 }

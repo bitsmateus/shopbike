@@ -1133,3 +1133,112 @@ export const favorito = pgTable(
   },
   (t) => [primaryKey({ columns: [t.clienteId, t.produtoId] }), index("favorito_produto").on(t.produtoId)],
 );
+
+/* ---------------------------------------------------------------- trocas e devoluções (Passo 23) */
+
+/** Motivos de troca cadastráveis no painel. Desativar esconde do cliente sem apagar o histórico. */
+export const trocaMotivo = pgTable("troca_motivo", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nome: text("nome").notNull().unique(),
+  ativo: boolean("ativo").notNull().default(true),
+  ordem: integer("ordem").notNull().default(0),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Números das trocas (T-1001...). */
+export const trocaNumero = pgSequence("troca_numero", { startWith: 1001 });
+
+/**
+ * Troca ou devolução: solicitada → aprovada → recebida → concluída (troca, vale ou estorno), ou recusada.
+ * O motivo é copiado (`motivo`) para o histórico não mudar se o cadastro do motivo mudar.
+ */
+export const troca = pgTable(
+  "troca",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    numero: integer("numero")
+      .notNull()
+      .unique()
+      .default(sql`nextval('troca_numero')`),
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "restrict" }),
+    clienteId: uuid("cliente_id").references(() => cliente.id, { onDelete: "set null" }),
+    /** troca | devolucao (o que o cliente pediu) */
+    tipo: text("tipo").notNull(),
+    motivoId: uuid("motivo_id").references(() => trocaMotivo.id, { onDelete: "set null" }),
+    motivo: text("motivo").notNull(),
+    descricao: text("descricao").notNull().default(""),
+    /** cliente | painel */
+    origem: text("origem").notNull(),
+    /** solicitada | aprovada | recebida | concluida | recusada */
+    status: text("status").notNull().default("solicitada"),
+    /** troca | vale | estorno (na conclusão) */
+    resolucao: text("resolucao"),
+    /** valor pago pelos itens devolvidos (sem frete), base do vale e do estorno */
+    valorCentavos: integer("valor_centavos").notNull(),
+    /** vale ou estorno de fato (pode ser menor que o valor, ex.: produto usado) */
+    creditoCentavos: integer("credito_centavos"),
+    cupomId: uuid("cupom_id").references(() => cupom.id, { onDelete: "set null" }),
+    /** código da etiqueta reversa (à mão até a integração dos Correios, Passo 22) */
+    reversa: text("reversa").notNull().default(""),
+    recusa: text("recusa").notNull().default(""),
+    /** observação interna da equipe */
+    observacao: text("observacao").notNull().default(""),
+    criadoPor: uuid("criado_por").references(() => usuario.id, { onDelete: "set null" }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+    concluidoEm: timestamp("concluido_em", { withTimezone: true }),
+  },
+  (t) => [
+    index("troca_pedido").on(t.pedidoId),
+    index("troca_cliente").on(t.clienteId),
+    index("troca_status").on(t.status, t.criadoEm),
+    check("troca_tipo", sql`${t.tipo} in ('troca', 'devolucao')`),
+    check("troca_origem", sql`${t.origem} in ('cliente', 'painel')`),
+    check("troca_status_valido", sql`${t.status} in ('solicitada', 'aprovada', 'recebida', 'concluida', 'recusada')`),
+    check("troca_resolucao", sql`${t.resolucao} is null or ${t.resolucao} in ('troca', 'vale', 'estorno')`),
+    check("troca_valores", sql`${t.valorCentavos} >= 0 and coalesce(${t.creditoCentavos}, 0) >= 0`),
+  ],
+);
+
+export const trocaItem = pgTable(
+  "troca_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    trocaId: uuid("troca_id")
+      .notNull()
+      .references(() => troca.id, { onDelete: "cascade" }),
+    pedidoItemId: uuid("pedido_item_id")
+      .notNull()
+      .references(() => pedidoItem.id, { onDelete: "restrict" }),
+    variacaoId: uuid("variacao_id").references(() => variacao.id, { onDelete: "set null" }),
+    nome: text("nome").notNull(),
+    variacaoTexto: text("variacao_texto").notNull().default(""),
+    qtd: integer("qtd").notNull(),
+    valorCentavos: integer("valor_centavos").notNull(),
+    /** a peça voltou para venda ao chegar (só produto sem ERP; com ERP o estoque vem da Bruning) */
+    voltouEstoque: boolean("voltou_estoque").notNull().default(false),
+    /** na troca: a variação que foi mandada no lugar */
+    substitutaId: uuid("substituta_id").references(() => variacao.id, { onDelete: "set null" }),
+    substitutaTexto: text("substituta_texto"),
+  },
+  (t) => [index("troca_item_troca").on(t.trocaId), index("troca_item_pedido_item").on(t.pedidoItemId), check("troca_item_qtd", sql`${t.qtd} > 0`)],
+);
+
+export const trocaHistorico = pgTable(
+  "troca_historico",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    trocaId: uuid("troca_id")
+      .notNull()
+      .references(() => troca.id, { onDelete: "cascade" }),
+    de: text("de"),
+    para: text("para").notNull(),
+    quem: text("quem").notNull(),
+    usuarioId: uuid("usuario_id").references(() => usuario.id, { onDelete: "set null" }),
+    observacao: text("observacao").notNull().default(""),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("troca_historico_troca").on(t.trocaId, t.criadoEm)],
+);

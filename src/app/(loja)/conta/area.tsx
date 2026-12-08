@@ -10,6 +10,7 @@ const ABAS = [
   ["/conta", "Meus pedidos"],
   ["/conta/dados", "Meus dados"],
   ["/conta/enderecos", "Endereços"],
+  ["/conta/trocas", "Trocas"],
   ["/conta/favoritos", "Favoritos"],
   ["/conta/privacidade", "Privacidade"],
 ] as const;
