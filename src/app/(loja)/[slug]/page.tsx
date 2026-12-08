@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
+import { destinoDePaginaClimba } from "@/modules/climba/repositorio";
 import { connection } from "next/server";
 import { blocosNoAr, fontesDosBlocos, paginaPorSlug } from "@/modules/vitrine";
 import { vitrinesDaLoja } from "@/modules/loja/repositorio";
@@ -16,8 +17,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function PaginaDoEditor({ params }: { params: Promise<{ slug: string }> }) {
   await connection();
   const site = await sitePublicado();
-  const pagina = paginaPorSlug(site, (await params).slug);
-  if (!pagina) notFound();
+  const { slug } = await params;
+  const pagina = paginaPorSlug(site, slug);
+  if (!pagina) {
+    // página da loja antiga (Climba) sem página no editor: destino manual do painel, se houver
+    const destino = await destinoDePaginaClimba(slug).catch(() => null);
+    if (destino) permanentRedirect(destino);
+    notFound();
+  }
   const blocos = blocosNoAr(pagina);
   const vitrines = await vitrinesDaLoja(fontesDosBlocos(blocos));
   return (

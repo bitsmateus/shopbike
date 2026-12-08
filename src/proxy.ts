@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { permissoesDaSessao } from "./modules/auth/permissao-proxy";
 import { permissaoDaRota } from "./modules/auth/permissoes";
+import { ehEnderecoClimba } from "./modules/climba/regras";
 
 /*
  * Porta de entrada de todas as requisições.
@@ -9,6 +10,8 @@ import { permissaoDaRota } from "./modules/auth/permissoes";
  * 3. Permissão do perfil (Passo 5): telas que exigem permissão são conferidas aqui, porque o
  *    proxy roda também na navegação por link (layouts e templates não são recalculados nela).
  *    Sem permissão, mostra /admin/sem-permissao no lugar da tela.
+ * 4. Endereços da loja antiga (Climba, Passo 28): /{slug}/p/{id}, /.../c/{id}, /marcas/..., /procura
+ *    vão para /api/climba/redirecionar, que responde 301 (ou 302 provisório) para a loja nova.
  * O login em si é conferido de novo no servidor (exigirUsuario).
  */
 
@@ -60,6 +63,13 @@ export async function proxy(request: NextRequest) {
   }
 
   const { pathname, search } = request.nextUrl;
+  if (!pathname.startsWith("/admin") && !pathname.startsWith("/api/") && ehEnderecoClimba(pathname)) {
+    // o caminho e a query originais vão por cabeçalho (a rota reescrita não vê a URL antiga de forma confiável)
+    const h = new Headers(request.headers);
+    h.set("x-sb-climba-caminho", pathname);
+    h.set("x-sb-climba-busca", search);
+    return NextResponse.rewrite(new URL("/api/climba/redirecionar", request.url), { request: { headers: h } });
+  }
   if (!pathname.startsWith("/admin") || ABERTAS_NO_PAINEL.includes(pathname)) return NextResponse.next();
 
   const token = request.cookies.get(COOKIE_SESSAO)?.value;

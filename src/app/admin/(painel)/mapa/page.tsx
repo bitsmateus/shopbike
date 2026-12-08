@@ -23,6 +23,7 @@ const sobre: Record<string, [string, string]> = {
   "/admin/categorias": ["Árvore de categorias, marcas, tabelas de tamanho, etiquetas e tags", "5.1"],
   "/admin/busca": ["Sinônimos, produtos fixados por termo, relevância e termos sem resultado", "5.5"],
   "/admin/importacao": ["Planilha XLSX, fotos em ZIP, exportações e feeds", "5.1 · 10"],
+  "/admin/enderecos-climba": ["Endereços da loja antiga e para onde vão na nova (301), cobertura para a virada", "10"],
   "/admin/seminovas": ["Seminovas com laudo e avaliação de bike usada como parte do pagamento", "5.18"],
   "/admin/cupons": ["Cupons por valor, %, frete grátis, automáticos e de primeira compra", "5.13"],
   "/admin/promocoes": ["Campanhas com período, vitrine, banner e frete grátis", "5.13"],

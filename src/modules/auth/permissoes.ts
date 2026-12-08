@@ -50,6 +50,7 @@ const ROTAS: [string, Permissao][] = [
   ["/admin/categorias", "catalogo"],
   ["/admin/busca", "catalogo"],
   ["/admin/importacao", "catalogo"],
+  ["/admin/enderecos-climba", "catalogo"],
   ["/admin/seminovas", "catalogo"],
   ["/admin/cupons", "marketing"],
   ["/admin/promocoes", "marketing"],

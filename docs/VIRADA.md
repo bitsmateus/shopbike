@@ -1,0 +1,105 @@
+# Virada: da Climba para a loja nova
+
+Roteiro do Passo 28. A Climba fica no ar como plano de volta até tudo estar estável (ESPECIFICACAO §10).
+
+## Onde estamos (08/12/2026)
+
+| Item | Situação |
+|---|---|
+| Endereços da Climba (301) | ✅ sitemap importado (3.009 endereços); tela **Catálogo › Endereços da Climba**; script de conferência |
+| Exportação da Climba (produtos, clientes, pedidos, avaliações, cupons) | ⏳ pedir à Climba (Passo 12) |
+| Servidor e DNS | ⏳ Passo 27 |
+| Rede, Pix, Correios | ⏳ Passos 17, 18 e 22 |
+
+## Endereços antigos (SEO)
+
+A loja antiga tem 3.009 endereços públicos no sitemap. Todos são tratados pela loja nova:
+
+| Endereço da Climba | Quantos | Vai para |
+|---|---|---|
+| `/{slug}/p/{id}` (produto) | 2.324 | `/p/{slug}` do mesmo produto (301) |
+| `/.../{slug}/c/{id}` (categoria) | 293 | `/c/{slug}` da mesma categoria (301); sem ela, a categoria-mãe (302) |
+| `/marcas/{slug}` | 287 | página do editor ou categoria com o mesmo nome; senão a busca pela marca (301) |
+| `/t/{tag}` | 81 | busca pela tag (301) |
+| `/procura?...` | — | `/busca?q=` com o mesmo termo (301) |
+| páginas (`/quem-somos`, `/pages/...`) | 24 | página do editor com o mesmo endereço, ou destino manual |
+
+**Como o destino é escolhido** (`src/modules/climba/regras.ts`):
+
+1. O destino manual digitado na tela vence tudo.
+2. Depois, o vínculo da exportação: id da Climba → produto ou categoria.
+3. Sem vínculo, um produto ou categoria ativo com o mesmo endereço.
+4. Sem nada disso, um **302 provisório** para a busca pelo nome. A visita não cai num 404, mas o 302 não passa a posição no Google: na virada, ele precisa estar zerado.
+
+O parâmetro de campanha (`utm_*`, `gclid`) vai junto para o destino.
+
+**Hoje (com o banco local):**
+
+- 644 endereços com destino definitivo: 441 produtos com o mesmo slug quando ativos, marcas e tags;
+- 2.343 provisórios, porque os produtos ainda estão em rascunho e não há categorias;
+- 22 páginas faltando.
+
+O vínculo exato vem da exportação: a importação do Passo 12 chama `vincularEnderecos` com o id da Climba de cada produto e categoria.
+
+**Páginas para criar no editor** (ou dar destino na tela):
+
+- políticas de troca, privacidade e entrega;
+- termos, formas de pagamento, como comprar, prazo e regulamentos;
+- contato e localização;
+- promoções, lançamentos e destaques;
+- as do `/pages/` (desconto à vista, parcelamento, "ShopBike é confiável", seguro, manutenção, especialista).
+
+A `/pages/pagina-para-testes` pode ir para a home.
+
+## Antes da virada
+
+1. **Exportação da Climba** importada na homologação e conferida por amostragem (Passo 12):
+   - produtos, fotos, categorias, clientes e pedidos antigos;
+   - avaliações, perguntas, cupons e leads.
+2. **Endereços:** na tela, "Baixar de shopbike.com.br" de novo (entram só os novos), depois:
+
+   ```bash
+   VERIFICAR_USUARIO=shopbike VERIFICAR_SENHA='...' node scripts/verificar-redirecionamentos.mjs https://homolog.shopbike.com.br sitemap.xml.gz
+   ```
+
+   A meta é **0 falhas e 0 provisórios**. Corrija pela tela (filtro "302 provisório", ordenado pelos mais visitados).
+
+   Guarde uma cópia do sitemap da Climba: depois da virada, `shopbike.com.br/sitemap.xml` passa a ser o da loja nova. Use "Exportar CSV" na tela.
+3. **Testes com a equipe**, na homologação, cada um com o pedido conferido no painel:
+   - compra com cartão (1x, 12x e, se liberado, 21x), Pix, 2 cartões, Pix + cartão;
+   - antifraude: aprovar, pedir documento, recusar com estorno;
+   - NF da Bruning, etiqueta e rastreio dos Correios;
+   - WhatsApp (confirmação, Pix pendente, carrinho);
+   - link de pagamento do vendedor;
+   - troca e devolução;
+   - área do cliente (login por código).
+4. **Treinamento:**
+   - painel para a equipe: pedidos, expedição, antifraude, catálogo, vitrine;
+   - link de pagamento para os vendedores.
+5. **DNS:** baixar o TTL do registro de `shopbike.com.br` e `www` para 300 s pelo menos 48 h antes.
+6. **Produção:** criar o ambiente com as variáveis da seção 2 do `docs/DEPLOY.md`, ainda sem `LOJA_INDEXAVEL`.
+
+## No dia (horário de pouco movimento)
+
+1. Avisar a equipe; pausar campanhas pagas que apontem para endereços sem 301 definitivo.
+2. **Climba:** colocar a loja em manutenção (ou parar de aceitar pedidos) e anotar o último número de pedido.
+3. **Última sincronização:**
+   - pedidos e clientes desde a exportação;
+   - estoque e preços pela Bruning, com a leitura em dia na tela Integrações.
+4. **Bruning:**
+   - ligar `BRUNING_ENVIAR_PEDIDOS=1` (com as respostas da Bruning);
+   - trocar a URL e o token do lado dela, se a integração for pela API compatível.
+5. **DNS:** apontar `shopbike.com.br` e `www` para o servidor novo e esperar o certificado HTTPS sair.
+6. Ligar `LOJA_INDEXAVEL=sim` e reiniciar o app.
+7. **Conferir:**
+   - `node scripts/verificar-ambiente.mjs https://www.shopbike.com.br` sem falhas;
+   - `VERIFICAR_SEM_PROVISORIO=1 node scripts/verificar-redirecionamentos.mjs https://www.shopbike.com.br <sitemap da Climba>` sem falhas.
+8. **Compra real** com cartão e com Pix, de ponta a ponta, por alguém da equipe.
+9. **Google Search Console:** enviar o `sitemap.xml` novo. **Meta e GA4:** conferir os eventos chegando.
+10. **n8n (Bia):** trocar as chamadas da API da Climba pela `/api/ia` (token criado no painel).
+
+## Depois
+
+- **Primeiros dias:** acompanhar em **Endereços da Climba** a coluna "Acessos". O que ainda chega pelo endereço antigo e cai em provisório é o que mais importa corrigir. Acompanhar também o Search Console (páginas não encontradas) e a tela **Sistema** (erros).
+- **Plano de volta:** se algo grave acontecer (pagamento, estoque), devolver o DNS para a Climba (por isso o TTL baixo). Os pedidos feitos na loja nova nesse intervalo ficam no painel novo e são atendidos à mão.
+- **Desligar a Climba** só com tudo estável. Antes, verificar no contrato o aviso prévio e a multa **[A CONFIRMAR]**.

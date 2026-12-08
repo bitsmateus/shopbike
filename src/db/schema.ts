@@ -1549,3 +1549,37 @@ export const conversaoEnvio = pgTable(
     check("conversao_envio_situacao", sql`${t.situacao} in ('pendente', 'enviado', 'erro')`),
   ],
 );
+
+/* ===================================================================== Migração da Climba (Etapa 9, Passo 28) */
+
+/**
+ * Endereço da loja antiga (Climba) e para onde ele vai na loja nova (301).
+ * Entra pelo sitemap da Climba (todos os endereços públicos) e ganha o vínculo com o produto ou a
+ * categoria na importação da exportação (id da Climba → código). O destino manual vence tudo.
+ * Sem vínculo, a loja resolve pelo slug igual ou manda para a busca com 302 (provisório).
+ */
+export const enderecoClimba = pgTable(
+  "endereco_climba",
+  {
+    /** caminho normalizado, sem domínio e sem query (ex.: /pedal-shimano-m520-clip/p/2366) */
+    caminho: text("caminho").primaryKey(),
+    /** produto | categoria | marca | tag | busca | pagina */
+    tipo: text("tipo").notNull(),
+    climbaId: integer("climba_id"),
+    produtoId: uuid("produto_id").references(() => produto.id, { onDelete: "set null" }),
+    categoriaId: uuid("categoria_id").references(() => categoria.id, { onDelete: "set null" }),
+    destinoManual: text("destino_manual"),
+    /** sitemap | exportacao | manual */
+    origem: text("origem").notNull().default("sitemap"),
+    /** visitas que chegaram pelo endereço antigo (depois da virada: o que ainda é usado) */
+    acessos: integer("acessos").notNull().default(0),
+    ultimoAcesso: timestamp("ultimo_acesso", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("endereco_climba_tipo_id").on(t.tipo, t.climbaId),
+    check("endereco_climba_tipo", sql`${t.tipo} in ('produto', 'categoria', 'marca', 'tag', 'busca', 'pagina')`),
+    check("endereco_climba_origem", sql`${t.origem} in ('sitemap', 'exportacao', 'manual')`),
+  ],
+);

@@ -828,3 +828,41 @@ O servidor da ShopBike ainda não existe. Esta parte deixa a subida reduzida a u
   - quem administra o DNS;
   - os e-mails da equipe para `EMAIL_PERMITIDOS`;
   - onde fica a cópia externa dos backups (já pendente desde o Passo 7).
+
+## 08/12/2026 · Etapa 9, Passo 28 (parte 1): endereços da Climba e roteiro da virada
+
+A exportação da Climba ainda não chegou. Esta parte cuida do que não depende dela: os endereços antigos (SEO) e o roteiro da virada (`docs/VIRADA.md`).
+
+- **Fonte dos endereços:** o sitemap público da loja antiga (3.009 endereços; o índice em `shopbike.com.br/sitemap.xml` aponta para `feeds.climbacommerce.com.br`). Só o sitemap foi baixado, nenhuma página da loja. Ele traz cinco padrões:
+  - produto `/{slug}/p/{id}` (2.324);
+  - categoria `/.../c/{id}` (293);
+  - marca `/marcas/{slug}` (287);
+  - tag `/t/{tag}` (81);
+  - páginas (24).
+- **Tabela `endereco_climba`:** guarda caminho, tipo, id da Climba, vínculo com produto ou categoria (por id, então segue o slug atual), destino manual e contador de acessos. Os produtos e as categorias do catálogo não ganharam coluna nova. Reimportar o sitemap não mexe no que já existe.
+- **Destino** (`regras.ts`, puro, com teste): manual → vínculo da exportação → mesmo slug (produto ou categoria ativos; slug antigo também vale) → provisório.
+  - Marcas e tags vão para a busca (a loja nova não tem página de marca), a menos que exista página do editor ou categoria com o mesmo nome.
+  - O provisório é um 302 para a busca pelo nome, ou para a categoria-mãe. Motivo: um 404 perde a visita, e um 301 para a busca diria ao Google que o produto virou a busca para sempre. O 302 sai com `no-store`, para não ficar no cache do navegador.
+- **Na loja:**
+  - o proxy reconhece os padrões só por regex e reescreve para `/api/climba/redirecionar`;
+  - o caminho e a query originais vão em cabeçalhos definidos pelo proxy (na rota reescrita, a URL antiga não chega de forma confiável);
+  - a resposta usa `Location` relativo, porque atrás do Caddy ou do Easypanel o host interno do container é `0.0.0.0`;
+  - páginas de um segmento continuam na rota `[slug]`, que consulta o destino manual antes do 404;
+  - `utm_*` e `gclid` seguem para o destino.
+- **Painel:** a tela "Endereços da Climba" (Catálogo, permissão `catalogo`) tem:
+  - cobertura por tipo;
+  - filtro por situação, ordenado pelos mais visitados;
+  - destino manual, só interno e auditado (`climba.destino_alterado`);
+  - importação do sitemap pelo site ou por arquivo `.xml`/`.gz` (só os domínios da loja e da Climba, sem seguir redirecionamento);
+  - exportação CSV.
+- **`scripts/verificar-redirecionamentos.mjs`:** visita cada endereço antigo na loja nova e confere se o 301 (ou 308 das páginas) leva a uma página que abre.
+  - No dia da virada, roda com `VERIFICAR_SEM_PROVISORIO=1`.
+  - No Docker local, 3.009 endereços em 15 s, com os mesmos números da tela.
+- **Teste na prática (imagem Docker):**
+  - importação pelo botão: 3.009 endereços em 2 s;
+  - com os 441 produtos de slug igual publicados de propósito (voltaram para rascunho depois): 644 definitivos, 2.343 provisórios e 22 páginas faltando;
+  - os redirecionamentos de produto, categoria, marca, tag, busca e `/pages/` foram conferidos um a um; o destino manual pela tela também.
+- **Pendências:**
+  - o vínculo exato depende da exportação (o Passo 12 chama `vincularEnderecos`);
+  - as 22 páginas institucionais precisam ser criadas no editor ou ganhar destino;
+  - **[A CONFIRMAR]** o aviso prévio e a multa do contrato da Climba.

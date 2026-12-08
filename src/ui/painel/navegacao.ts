@@ -35,6 +35,7 @@ export const areas: Area[] = [
       { href: "/admin/categorias", rotulo: "Categorias e marcas" },
       { href: "/admin/busca", rotulo: "Busca da loja" },
       { href: "/admin/importacao", rotulo: "Importação e exportação" },
+      { href: "/admin/enderecos-climba", rotulo: "Endereços da Climba" },
       { href: "/admin/seminovas", rotulo: "Seminovas e bike na troca", fase: 2 },
     ],
   },

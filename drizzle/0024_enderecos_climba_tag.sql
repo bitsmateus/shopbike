@@ -1,0 +1,2 @@
+ALTER TABLE "endereco_climba" DROP CONSTRAINT "endereco_climba_tipo";--> statement-breakpoint
+ALTER TABLE "endereco_climba" ADD CONSTRAINT "endereco_climba_tipo" CHECK ("endereco_climba"."tipo" in ('produto', 'categoria', 'marca', 'tag', 'busca', 'pagina'));
