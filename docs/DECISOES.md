@@ -705,3 +705,35 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
   - contadores do painel e auditoria batem;
   - os dois tokens de teste foram revogados.
 - **Pendente de testar:** o frete local só devolveu a retirada na loja, porque não há transportadora configurada neste ambiente. O caso de pedido encontrado ficou no teste de integração, porque o banco local não tem pedidos.
+
+## 08/12/2026 · Etapa 9, Passo 26 (parte 2): leads e vendas no CRM NX
+
+- **Como:** pela API Z-PRO da NX (`/v2/api/external/{NX_API_ID}/…`, token Bearer).
+  - Cada envio é **uma oportunidade** (`createOpportunity`). A própria rota cria ou acha o contato pelo número.
+  - Depois vem a **tag do site** no contato (`addTagContact`). Se a tag falhar, o envio não é desfeito; fica como aviso.
+  - **Lead do site** (pop-up, rodapé, avise-me) vira oportunidade **aberta** na etapa do lead, com o interesse e a página na descrição.
+  - **Pedido pago** vira oportunidade **ganha** na etapa da venda:
+    - valor em reais (a API pede decimal; a loja continua em centavos);
+    - fechamento na data do pagamento, no fuso da loja;
+    - na descrição: itens, forma de pagamento, canal, cupom e vendedor. Sem CPF nem endereço.
+- **Sem WhatsApp não vai** (status "Sem WhatsApp"): o CRM identifica o contato pelo número. O lead só com e-mail continua na base da loja e na exportação.
+- **Fila e repetição:**
+  - mesma ideia da fila da Bruning: 20 por rodada, a cada minuto, numa rotina separada (o CRM fora do ar não atrasa a expiração de pedidos);
+  - em erro de rede, 5xx ou 429, tenta de novo em 2, 4, 8, 16 min, até 5 vezes;
+  - 4xx (ex.: etapa errada) para de tentar sozinho;
+  - "Enviar agora" em Integrações devolve os erros à fila e envia (auditado: `integracao.crm_reenviar`).
+- **Vendas que entram:** pedidos em pago, separação, faturado, enviado ou entregue, **pagos nos últimos 30 dias**. Ligar o envio não manda o histórico inteiro.
+- **Log:** `integracao_log` (serviço `nx_crm`), sem nome, e-mail, telefone, CPF nem token. Sequências longas de dígitos em mensagens de erro saem trocadas por •••.
+- **Configuração (ambiente):**
+  - `NX_API_URL`, `NX_API_ID`, `NX_API_TOKEN` (os mesmos das notificações do Passo 24);
+  - `NX_CRM_LIGADO=1`;
+  - funil, etapa do lead, etapa da venda, responsável e tag.
+  - Só envia com tudo obrigatório preenchido. O painel mostra o que falta (nunca o valor).
+- **[A CONFIRMAR] com a ShopBike/NX:**
+  - em que etapa do funil 62 (o da Bia) entram o lead e a venda (a Bia usa 187 a 190);
+  - se o responsável é o 797 (o padrão da Bia);
+  - se a tag é a "site" (1445);
+  - TODO(confirmar): a venda do vendedor deveria ir com o responsável dele no CRM. Hoje vai o padrão e o nome do vendedor na descrição, porque não há ligação entre usuário do painel e usuário da NX.
+- **Limite conhecido:** a API não tem chave de idempotência na oportunidade. Se o CRM gravar e a resposta se perder (timeout), a nova tentativa cria uma oportunidade repetida. Raro; dá para apagar no CRM.
+- **Ainda não:** atualizar a oportunidade aberta pela Bia na mesma conversa em vez de criar outra. A documentação não diz como buscar oportunidade por contato. Fica para quando a NX disser.
+- **Teste na prática (imagem Docker, com um CRM NX falso no computador; o CRM real não foi chamado):** um lead do pop-up (inserido no banco) e um do formulário do site (só e-mail) foram processados pela rotina.

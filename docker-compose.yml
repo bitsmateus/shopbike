@@ -88,6 +88,16 @@ services:
       BRUNING_ENVIAR_PEDIDOS: ${BRUNING_ENVIAR_PEDIDOS:-}
       BRUNING_ID_REPRESENTANTE: ${BRUNING_ID_REPRESENTANTE:-}
       BRUNING_ID_ORIGEM: ${BRUNING_ID_ORIGEM:-}
+      # CRM NX (Passo 26); o token é segredo (ver .env.example)
+      NX_API_URL: ${NX_API_URL:-}
+      NX_API_ID: ${NX_API_ID:-}
+      NX_API_TOKEN: ${NX_API_TOKEN:-}
+      NX_CRM_LIGADO: ${NX_CRM_LIGADO:-}
+      NX_CRM_FUNIL_ID: ${NX_CRM_FUNIL_ID:-}
+      NX_CRM_ETAPA_LEAD_ID: ${NX_CRM_ETAPA_LEAD_ID:-}
+      NX_CRM_ETAPA_VENDA_ID: ${NX_CRM_ETAPA_VENDA_ID:-}
+      NX_CRM_RESPONSAVEL_ID: ${NX_CRM_RESPONSAVEL_ID:-}
+      NX_CRM_TAG_SITE_ID: ${NX_CRM_TAG_SITE_ID:-}
       # busca (rede interna do Docker; a porta 7700 não fica aberta para fora)
       MEILISEARCH_URL: http://busca:7700
       MEILISEARCH_CHAVE: ${MEILI_CHAVE:-shopbike-local-chave-da-busca}

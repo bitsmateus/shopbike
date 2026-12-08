@@ -5,15 +5,17 @@ import { exigirUsuario } from "@/modules/auth";
 import { painelBruning } from "@/modules/erp-bruning/repositorio";
 import { numero } from "@/lib/format";
 import { listarTokens, resumoApi } from "@/modules/api/repositorio";
+import { painelCrm } from "@/modules/crm-nx/repositorio";
 import { cn } from "@/lib/format";
 import { Icon, type IconName } from "@/ui/icons";
 import { Cabecalho, Card } from "@/ui/painel/ui";
 import { LogBruning, SaudeBruning, VendasComErro } from "./bruning";
+import { CrmNx } from "./crm";
 import { TokensApi } from "./tokens";
 
 export const metadata: Metadata = { title: "Integrações" };
 
-// TODO(passos 17, 18, 22 e 26): status das outras integrações lido da configuração e do log reais.
+// TODO(passos 17, 18, 22 e 24): status das outras integrações lido da configuração e do log reais.
 const servicos: { nome: string; uso: string; status: "ok" | "aviso" | "pendente"; detalhe: string; icon: IconName }[] = [
   { nome: "e.Rede", uso: "Cartão até 21x, 3DS", status: "pendente", detalhe: "Aguardando PV e token", icon: "card" },
   { nome: "Pix", uso: "QR dinâmico e baixa automática", status: "pendente", detalhe: "Provedor a definir", icon: "pix" },
@@ -30,7 +32,7 @@ export default async function IntegracoesPage() {
   await connection();
   await exigirUsuario();
   const banco = bancoConfigurado();
-  const [b, tokens, api] = banco ? await Promise.all([painelBruning(), listarTokens(), resumoApi()]) : [null, [], { ativos: 0, ultimoUso: null }];
+  const [b, tokens, api, crm] = banco ? await Promise.all([painelBruning(), listarTokens(), resumoApi(), painelCrm()]) : [null, [], { ativos: 0, ultimoUso: null }, null];
   const ia = {
     nome: "Agente de IA (n8n)",
     uso: "Catálogo e status de pedido",
@@ -72,6 +74,11 @@ export default async function IntegracoesPage() {
 
       <VendasComErro itens={b?.comErro ?? []} />
       {b && <LogBruning log={b.log} />}
+      {crm && (
+        <div className="mt-4">
+          <CrmNx p={crm} />
+        </div>
+      )}
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.4fr_1fr]">
         <TokensApi tokens={tokens.map((t) => ({ ...t, criadoEm: t.criadoEm.toISOString(), ultimoUsoEm: t.ultimoUsoEm?.toISOString() ?? null }))} />
         <Card titulo="API para a IA de vendas">

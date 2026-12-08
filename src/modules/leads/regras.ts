@@ -10,7 +10,7 @@ export const ORIGENS_LEAD = ["popup", "rodape", "avise_me", "outro"] as const;
 export type OrigemLead = (typeof ORIGENS_LEAD)[number];
 export const ROTULO_ORIGEM: Record<OrigemLead, string> = { popup: "Pop-up", rodape: "Rodapé", avise_me: "Avise-me", outro: "Outro" };
 
-export const ROTULO_CRM: Record<string, string> = { pendente: "Pendente", enviado: "Enviado", erro: "Erro" };
+export const ROTULO_CRM: Record<string, string> = { pendente: "Pendente", enviado: "Enviado", erro: "Erro", ignorado: "Sem WhatsApp" };
 
 /** O texto que a pessoa aceita; vai gravado no lead. Mudou o texto, os novos cadastros gravam o novo. */
 export const TEXTO_CONSENTIMENTO = "Aceito receber da ShopBike novidades e promoções por e-mail e WhatsApp. Posso cancelar quando quiser.";

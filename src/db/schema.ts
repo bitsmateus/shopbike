@@ -1349,10 +1349,13 @@ export const lead = pgTable(
     pagina: text("pagina").notNull().default(""),
     /** texto que a pessoa aceitou (LGPD) */
     consentimento: text("consentimento").notNull(),
-    /** pendente | enviado | erro (envio ao CRM NX, Passo 26) */
+    /** pendente | enviado | erro | ignorado (sem WhatsApp: o CRM NX identifica pelo número) — envio ao CRM NX, Passo 26 */
     crmStatus: text("crm_status").notNull().default("pendente"),
     crmErro: text("crm_erro"),
     crmEnviadoEm: timestamp("crm_enviado_em", { withTimezone: true }),
+    crmTentativas: integer("crm_tentativas").notNull().default(0),
+    /** null = não tenta sozinho (só pelo botão do painel) */
+    crmProximaTentativa: timestamp("crm_proxima_tentativa", { withTimezone: true }).defaultNow(),
     /** hash do IP, só para limitar cadastros em sequência (não guarda o IP) */
     ipHash: text("ip_hash"),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
@@ -1365,7 +1368,7 @@ export const lead = pgTable(
     index("lead_ip_hash").on(t.ipHash, t.criadoEm),
     check("lead_contato", sql`${t.email} is not null or ${t.whatsapp} is not null`),
     check("lead_origem", sql`${t.origem} in ('popup', 'rodape', 'avise_me', 'outro')`),
-    check("lead_crm", sql`${t.crmStatus} in ('pendente', 'enviado', 'erro')`),
+    check("lead_crm", sql`${t.crmStatus} in ('pendente', 'enviado', 'erro', 'ignorado')`),
   ],
 );
 
@@ -1488,4 +1491,29 @@ export const apiLog = pgTable(
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("api_log_token").on(t.tokenId, t.criadoEm), index("api_log_criado").on(t.criadoEm)],
+);
+
+/* ===================================================================== CRM NX (Etapa 9, Passo 26) */
+
+/**
+ * Venda do site no CRM NX (Z-PRO): uma linha por pedido pago, enviada como oportunidade ganha.
+ * pendente → enviado | erro (tenta de novo com espera crescente; depois de 5, só pelo painel) | ignorado (sem WhatsApp).
+ */
+export const crmVenda = pgTable(
+  "crm_venda",
+  {
+    pedidoId: uuid("pedido_id")
+      .primaryKey()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    situacao: text("situacao").notNull().default("pendente"),
+    /** id da oportunidade no CRM NX, quando a resposta traz */
+    oportunidadeId: text("oportunidade_id"),
+    tentativas: integer("tentativas").notNull().default(0),
+    ultimoErro: text("ultimo_erro"),
+    proximaTentativa: timestamp("proxima_tentativa", { withTimezone: true }).defaultNow(),
+    enviadoEm: timestamp("enviado_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("crm_venda_situacao").on(t.situacao, t.proximaTentativa), check("crm_venda_situacao_valida", sql`${t.situacao} in ('pendente', 'enviado', 'erro', 'ignorado')`)],
 );

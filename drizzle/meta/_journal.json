@@ -148,6 +148,13 @@
       "when": 1796748542300,
       "tag": "0020_api_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796749749991,
+      "tag": "0021_crm_nx",
+      "breakpoints": true
     }
   ]
 }

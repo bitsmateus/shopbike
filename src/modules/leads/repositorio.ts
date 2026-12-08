@@ -216,7 +216,7 @@ export async function resumoLeads() {
         total: count(),
         novos: sql<number>`count(*) filter (where ${lead.criadoEm} >= ${seteDias})`.mapWith(Number),
         popup: sql<number>`count(*) filter (where ${lead.criadoEm} >= ${seteDias} and ${lead.origem} = 'popup')`.mapWith(Number),
-        pendentes: sql<number>`count(*) filter (where ${lead.crmStatus} <> 'enviado')`.mapWith(Number),
+        pendentes: sql<number>`count(*) filter (where ${lead.crmStatus} in ('pendente', 'erro'))`.mapWith(Number),
       })
       .from(lead),
     db()
