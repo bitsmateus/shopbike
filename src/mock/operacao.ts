@@ -43,29 +43,4 @@ export const filaRevisao = pedidos.filter((p) => p.status === "Em análise");
 
 /* Link de pagamento: no banco desde o Passo 25 (src/modules/links). */
 
-export const integracaoLog: { quando: string; endpoint: string; origem: string; resultado: "ok" | "erro"; detalhe: string }[] = [];
-
-export const dashboard: {
-  kpis: { rotulo: string; valor: number; tipo: "dinheiro" | "numero" | "pct"; variacao: number; meta?: number }[];
-  projecaoMes: number;
-  serie: { dia: number; site: number; link: number; ia: number }[];
-  canais: { canal: string; valor: number; pedidos: number }[];
-} = {
-  kpis: [
-    { rotulo: "Vendas", valor: 0, tipo: "dinheiro", variacao: 0 },
-    { rotulo: "Pedidos pagos", valor: 0, tipo: "numero", variacao: 0 },
-    { rotulo: "Ticket médio", valor: 0, tipo: "dinheiro", variacao: 0 },
-    { rotulo: "Conversão", valor: 0, tipo: "pct", variacao: 0 },
-    { rotulo: "Visitas", valor: 0, tipo: "numero", variacao: 0 },
-    { rotulo: "Carrinhos abandonados", valor: 0, tipo: "numero", variacao: 0 },
-  ],
-  projecaoMes: 0,
-  serie: [],
-  canais: [
-    { canal: "Site", valor: 0, pedidos: 0 },
-    { canal: "Link do vendedor", valor: 0, pedidos: 0 },
-    { canal: "IA no WhatsApp", valor: 0, pedidos: 0 },
-  ],
-};
-
-export const equipe: { nome: string; vendas: number; pedidos: number }[] = [];
+/* Dashboard, equipe e log de integração: lidos do banco desde o Passo 26 (src/modules/relatorios/dashboard.ts). */

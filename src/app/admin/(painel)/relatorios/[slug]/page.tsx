@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { numero, pct, reais, reaisCurto } from "@/lib/format";
 import { dataBr, executarRelatorio, isoDoDia, PERIODOS, relatorioPorSlug, type Kpi, type Linha, type TipoValor } from "@/modules/relatorios";
+import { baseDoBanco } from "@/modules/relatorios/repositorio";
 import { Icon } from "@/ui/icons";
 import { Card, Chip } from "@/ui/painel/ui";
 import { FiltrosRelatorio } from "./filtros";
@@ -57,7 +58,7 @@ export default async function RelatorioPage({ params, searchParams }: Props) {
   if (!def) notFound();
   const sp = await searchParams;
   const p: Record<string, string> = Object.fromEntries(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : Array.isArray(v) && v[0] ? [[k, v[0]]] : [])));
-  const e = executarRelatorio(def, p);
+  const e = executarRelatorio(def, p, await baseDoBanco());
   const pagina = Math.max(1, Number(p.pagina) || 1);
   const paginas = Math.max(1, Math.ceil(e.linhas.length / POR_PAGINA));
   const visiveis = e.linhas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);

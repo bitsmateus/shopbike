@@ -1,10 +1,8 @@
 /*
- * Base de dados dos relatórios.
- * Os relatórios ainda não leem o banco: por enquanto a base vem vazia (sistema começando do zero).
- * O histórico fictício do protótipo foi removido em 07/12/2026.
- * TODO(passo 24): trocar por consultas no Postgres (pedidos, sessões, buscas, trocas).
+ * Base de dados dos relatórios: tipos e funções de data, sem banco.
+ * Desde o Passo 26 a base vem do Postgres (repositorio.ts: pedidos, clientes, trocas, buscas,
+ * avise-me, favoritos e carrinhos). Visitas e visualizações entram com o GA4 (Passo 26, parte 4).
  */
-import { estoqueTotal, type Produto } from "@/mock/catalogo";
 
 /* ---------- datas (Brasília, UTC-3, sem horário de verão) ---------- */
 
@@ -33,7 +31,9 @@ export const partes = (dia: number) => {
 export type Regiao = "Sul" | "Sudeste" | "Centro-Oeste" | "Nordeste" | "Norte";
 export type Dispositivo = "Celular" | "Computador" | "Tablet";
 export type CanalR = "Site" | "Link do vendedor" | "IA no WhatsApp";
-export type GrupoCliente = "Varejo" | "Ciclista frequente" | "Equipe de pedal" | "Lojista (B2B)";
+/** Nome do grupo do cliente no painel; sem grupo = SEM_GRUPO. */
+export type GrupoCliente = string;
+export const SEM_GRUPO = "Sem grupo";
 
 export type ClienteR = {
   id: string;
@@ -84,9 +84,17 @@ export type VisualizacaoDia = { dia: number; produtoId: string; visualizacoes: n
 export type SemEstoqueDia = { dia: number; produtoId: string; sku: string; variacao: string; tentativas: number; aviseMe: number };
 export type TrocaR = { dia: number; numero: string; produtoId: string; motivo: string; tipo: "Troca" | "Devolução"; valor: number };
 
+/** Produto como os relatórios de catálogo precisam (foto de agora). */
+export type ProdutoR = { id: string; nome: string; marca: string; ativo: boolean; categoria: string; preco: number; precoDe: number | null; variacoes: { estoque: number }[]; nota: number };
+export type CategoriaR = { slug: string; nome: string };
+
 export type Base = {
   inicio: number;
   hoje: number;
+  produtos: ProdutoR[];
+  categorias: CategoriaR[];
+  /** grupos de cliente cadastrados (ordem do painel) */
+  grupos: string[];
   vendas: VendaR[];
   clientes: ClienteR[];
   visitas: VisitaDia[];
@@ -98,15 +106,19 @@ export type Base = {
 
 /* ---------- geografia ---------- */
 
-const REGIAO: Record<string, Regiao> = { SC: "Sul", RS: "Sul", PR: "Sul", SP: "Sudeste", RJ: "Sudeste", MG: "Sudeste", ES: "Sudeste", GO: "Centro-Oeste", DF: "Centro-Oeste", MT: "Centro-Oeste", MS: "Centro-Oeste", BA: "Nordeste", PE: "Nordeste", CE: "Nordeste", AM: "Norte", PA: "Norte" };
+const REGIAO: Record<string, Regiao> = {
+  SC: "Sul", RS: "Sul", PR: "Sul",
+  SP: "Sudeste", RJ: "Sudeste", MG: "Sudeste", ES: "Sudeste",
+  GO: "Centro-Oeste", DF: "Centro-Oeste", MT: "Centro-Oeste", MS: "Centro-Oeste",
+  BA: "Nordeste", PE: "Nordeste", CE: "Nordeste", MA: "Nordeste", PB: "Nordeste", RN: "Nordeste", AL: "Nordeste", SE: "Nordeste", PI: "Nordeste",
+  AM: "Norte", PA: "Norte", AC: "Norte", RO: "Norte", RR: "Norte", AP: "Norte", TO: "Norte",
+};
 export const regiaoDe = (uf: string): Regiao => REGIAO[uf] ?? "Sul";
 
-/** Catálogo usado pelos relatórios de produto (vazio até ler o banco). */
-const produtos: Produto[] = [];
+export const estoqueTotal = (p: Pick<ProdutoR, "variacoes">) => p.variacoes.reduce((s, v) => s + v.estoque, 0);
 
-export function baseRelatorios(agora = Date.now()): Base {
+/** Base sem nada (sem banco ou loja começando). */
+export function baseVazia(agora = Date.now()): Base {
   const hoje = diaDe(agora);
-  return { inicio: hoje, hoje, vendas: [], clientes: [], visitas: [], buscas: [], visualizacoes: [], semEstoque: [], trocas: [] };
+  return { inicio: hoje, hoje, produtos: [], categorias: [], grupos: [], vendas: [], clientes: [], visitas: [], buscas: [], visualizacoes: [], semEstoque: [], trocas: [] };
 }
-
-export { estoqueTotal, produtos };

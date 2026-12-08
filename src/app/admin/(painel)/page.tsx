@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { dashboard, equipe, integracaoLog } from "@/mock/operacao";
 import { exigirUsuario, pode } from "@/modules/auth";
 import { listarFila, resumoAntifraude } from "@/modules/antifraude/repositorio";
 import { listarPedidos } from "@/modules/pedidos/repositorio";
 import { ROTULO_STATUS, type StatusPedido } from "@/modules/pedidos";
 import type { StatusPedido as RotuloStatus } from "@/mock/operacao";
+import { bancoConfigurado } from "@/db";
+import { painelBruning } from "@/modules/erp-bruning/repositorio";
+import { baseVazia } from "@/modules/relatorios";
+import { resumoDashboard } from "@/modules/relatorios/dashboard";
+import { baseDoBanco } from "@/modules/relatorios/repositorio";
 import { reaisCurto } from "@/lib/format";
 import { BarrasHorizontais } from "@/ui/painel/graficos";
 import { CardVendas } from "@/ui/painel/card-vendas";
@@ -16,9 +20,7 @@ const destinoKpi: Record<string, string> = {
   Vendas: "/admin/relatorios/vendas-por-periodo",
   "Pedidos pagos": "/admin/pedidos",
   "Ticket médio": "/admin/relatorios/relatorio-de-pedidos",
-  Conversão: "/admin/relatorios/taxa-de-conversao",
-  Visitas: "/admin/relatorios/analise-de-canal",
-  "Carrinhos abandonados": "/admin/recuperacao",
+  "Clientes novos": "/admin/relatorios/relatorio-de-clientes",
 };
 
 /** Quantos casos da fila do antifraude aparecem direto no card; acima disso, "Ver todos". */
@@ -36,22 +38,28 @@ function mesAtual() {
   return { mes: { nome: MESES[agora.getUTCMonth()], numero: agora.getUTCMonth() + 1, ano: agora.getUTCFullYear() }, hoje: agora.getUTCDate() };
 }
 
+const dataHora = (d: string) => new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 /*
- * Visão geral. Antifraude e pedidos que pedem ação já leem o banco.
- * TODO(passo 24): vendas, canais, vendedores e mais vendidos com os pedidos reais (hoje zerados).
- * TODO(passo 11): status da integração Bruning a partir do log real.
+ * Visão geral: tudo do banco (Passo 26). Vendas, canais, vendedores e mais vendidos vêm da mesma
+ * base dos relatórios; antifraude e pedidos que pedem ação, dos módulos deles; Bruning, do log real.
+ * Visitas e conversão entram quando houver medição (GA4, Passo 26 parte 4).
  */
 export default async function VisaoGeral() {
   await connection();
   const u = await exigirUsuario();
   const veAntifraude = pode(u.permissoes, "antifraude.fila");
-  const [af, filaToda, pedidos] = await Promise.all([
+  const banco = bancoConfigurado();
+  const [af, filaToda, pedidos, base, bruning] = await Promise.all([
     resumoAntifraude(),
     veAntifraude ? listarFila() : Promise.resolve([]),
     listarPedidos({ limite: 200 }),
+    banco ? baseDoBanco() : Promise.resolve(baseVazia()),
+    banco ? painelBruning() : Promise.resolve(null),
   ]);
+  const dashboard = resumoDashboard(base);
   const fila = filaToda.filter((f) => f.status !== "bloqueado");
   const revisao = Math.max(0, af.analisados - af.aprovadosAuto - af.bloqueados);
   const faixasAf = [
@@ -61,11 +69,8 @@ export default async function VisaoGeral() {
   ];
   const acao = pedidos.filter((p) => PROXIMA_ACAO[p.status]);
   const aExpedir = pedidos.filter((p) => p.status === "pago").length;
-  const ultimaSync = integracaoLog[0];
 
-  const { mes, hoje } = mesAtual();
-  // Dia 1 até hoje, zerado até os relatórios lerem o banco.
-  const serie = dashboard.serie.length ? dashboard.serie : Array.from({ length: hoje }, (_, i) => ({ dia: i + 1, site: 0, link: 0, ia: 0 }));
+  const { mes } = mesAtual();
 
   return (
     <>
@@ -78,7 +83,7 @@ export default async function VisaoGeral() {
       />
 
       <div className="grid gap-4 xl:grid-cols-12">
-        <CardVendas kpis={dashboard.kpis.map((k) => ({ ...k, href: destinoKpi[k.rotulo] }))} serie={serie} mes={mes} />
+        <CardVendas kpis={dashboard.kpis.map((k) => ({ ...k, href: destinoKpi[k.rotulo] }))} serie={dashboard.serie} mes={mes} />
 
         <Card titulo="Antifraude · 30 dias" tom="red" className="flex flex-col xl:col-span-4" ferramentas={veAntifraude ? <LinkCard href="/admin/antifraude">Abrir fila</LinkCard> : undefined}>
           {af.analisados === 0 ? (
@@ -184,11 +189,11 @@ export default async function VisaoGeral() {
           <BarrasHorizontais itens={dashboard.canais.map((c) => ({ rotulo: c.canal, valor: c.valor, sub: `${c.pedidos} pedidos` }))} />
           <div className="mt-5 border-t border-line pt-3">
             <LinkCard href="/admin/vendedores">Vendedores</LinkCard>
-            {equipe.length === 0 ? (
+            {dashboard.equipe.length === 0 ? (
               <p className="mt-2 text-sm text-muted">Nenhuma venda de vendedor ainda.</p>
             ) : (
               <ol className="mt-1 space-y-2">
-                {equipe.map((e, i) => (
+                {dashboard.equipe.map((e, i) => (
                   <li key={e.nome} className="flex items-center gap-3 text-sm">
                     <span className="grid size-7 place-items-center rounded-full bg-snow text-xs font-bold ring-1 ring-line">{i + 1}</span>
                     <span className="flex-1 font-medium">{e.nome}</span>
@@ -204,18 +209,33 @@ export default async function VisaoGeral() {
         <div className="grid min-w-0 gap-4 xl:col-span-3">
           <Card titulo="Mais vendidos" ferramentas={<LinkCard href="/admin/relatorios/top-produtos">Ver todos</LinkCard>}>
             <p className="-mt-2 mb-2 text-xs text-muted">Unidades vendidas nos últimos 30 dias</p>
-            <p className="rounded-xl bg-snow px-3 py-4 text-center text-[13px] text-muted">Nenhuma venda ainda.</p>
+            {dashboard.maisVendidos.length === 0 ? (
+              <p className="rounded-xl bg-snow px-3 py-4 text-center text-[13px] text-muted">Nenhuma venda nos últimos 30 dias.</p>
+            ) : (
+              <ol className="space-y-1.5">
+                {dashboard.maisVendidos.map((p, i) => (
+                  <li key={p.nome + i} className="flex items-center gap-2 text-sm">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-snow text-xs font-bold ring-1 ring-line">{i + 1}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium">{p.nome}</span>
+                    <span className="font-semibold tabular">{p.qtd}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
           </Card>
           <Card titulo="Integração Bruning">
-            {ultimaSync ? (
+            {bruning?.config.configurado && bruning.ultima ? (
               <>
-                <p className="text-sm font-semibold">Última sincronização {ultimaSync.quando}</p>
-                <p className="mt-2 text-sm text-muted">{ultimaSync.detalhe}</p>
+                <div className="flex items-center gap-2 text-sm">
+                  <span className={`inline-flex size-2.5 rounded-full ${bruning.parada || bruning.ultima.resultado === "erro" ? "bg-danger" : "bg-ok"}`} />
+                  <span className="font-semibold">{bruning.ultimaOk ? `Última sincronização ${dataHora(bruning.ultimaOk)}` : "Ainda sem leitura certa"}</span>
+                </div>
+                <p className="mt-2 line-clamp-3 text-sm text-muted">{bruning.ultima.mensagem}</p>
               </>
             ) : (
               <div className="flex items-center gap-2 text-sm">
                 <span className="inline-flex size-2.5 rounded-full bg-line" />
-                <span className="font-semibold">Ainda não conectada</span>
+                <span className="font-semibold">{bruning?.config.configurado ? "Aguardando a primeira leitura" : "Ainda não conectada"}</span>
               </div>
             )}
             <div className="mt-2">

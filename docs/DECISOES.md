@@ -737,3 +737,30 @@ O Passo 23 foi dividido em três entregas: área do cliente (esta), clientes no 
 - **Limite conhecido:** a API não tem chave de idempotência na oportunidade. Se o CRM gravar e a resposta se perder (timeout), a nova tentativa cria uma oportunidade repetida. Raro; dá para apagar no CRM.
 - **Ainda não:** atualizar a oportunidade aberta pela Bia na mesma conversa em vez de criar outra. A documentação não diz como buscar oportunidade por contato. Fica para quando a NX disser.
 - **Teste na prática (imagem Docker, com um CRM NX falso no computador; o CRM real não foi chamado):** um lead do pop-up (inserido no banco) e um do formulário do site (só e-mail) foram processados pela rotina.
+
+## 08/12/2026 · Etapa 9, Passo 26 (parte 3): relatórios e Visão geral lendo o banco
+
+- **Uma base só:** `baseDoBanco` (src/modules/relatorios/repositorio.ts) monta, a cada abertura, a mesma estrutura que os relatórios já usavam. Os cálculos continuam puros em `definicoes.ts`, iguais na tela e na exportação. A Visão geral usa a mesma base (`dashboard.ts`), então os números do painel e dos relatórios batem.
+- **O que entra:**
+  - pedidos dos últimos 3 anos, com itens, canal, vendedor, cupom, frete, pagamento e o endereço do pedido (cidade/UF de cada venda);
+  - clientes e grupos do cadastro (o relatório de clientes usa os grupos do painel mais "Sem grupo", não mais a lista fixa do protótipo);
+  - catálogo de agora, com a nota de cadastro gravada (`nota_cadastro`) e o estoque livre (estoque − reservado);
+  - trocas e devoluções;
+  - buscas (`busca_log`), avise-me (como procura por variação esgotada), favoritos e adições ao carrinho.
+- **Regras da tradução** (mapear.ts, com teste):
+  - venda = pago, separação, faturado/NF autorizada, enviado, entregue;
+  - cliente novo = a primeira venda válida do cliente;
+  - faixas de pagamento Pix / 1x / 2x a 12x / 13x a 21x;
+  - prazo do frete = o maior número do texto do checkout;
+  - dispositivo pelo navegador do pedido (o texto não é copiado para os relatórios).
+- **Ainda sem dado, e por isso zerado nos relatórios** (não inventamos número):
+  - visitas, visualizações, conversão e origem (Google/Meta) dependem de medição: entram com GA4/Meta (parte 4). Até lá, "origem" mostra o canal;
+  - "tentativas" sem estoque: só o avise-me é registrado.
+- **Visão geral:**
+  - os indicadores são Vendas, Pedidos pagos, Ticket médio e Clientes novos (mês até hoje contra os mesmos dias do mês anterior). "Conversão", "Visitas" e "Carrinhos abandonados" saíram até haver medição: mostrar 0 enganaria;
+  - também: projeção do mês, gráfico diário por canal, vendas por canal, vendedores (top 5) e mais vendidos (30 dias);
+  - o card da Bruning lê o log real.
+- **Desempenho:** com o banco local (1.826 produtos, 3.092 SKUs) cada relatório abre em menos de 1 s. Se o histórico crescer muito, o próximo passo é guardar a base em cache por alguns minutos.
+- **Teste na prática (imagem Docker):**
+  - Visão geral, estatísticas de cadastro (1.826 produtos "Sem categoria", 1.029 SKUs zerados), estoque por marca (252 marcas, R$ 2.459.001,92 a preço de venda), vendas, clientes e pesquisas abriram sem erro;
+  - a exportação CSV trouxe os mesmos números.

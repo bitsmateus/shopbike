@@ -3,9 +3,7 @@
  * linhas e indicadores para um período. O executor aplica comparação com o
  * período anterior, ordenação e filtro de texto, iguais na tela e na exportação.
  */
-import { categorias } from "@/mock/catalogo";
-import { notaCadastro } from "@/modules/catalogo/qualidade";
-import { baseRelatorios, dataBr, estoqueTotal, partes, produtos, valida, type Base, type VendaR } from "./dados";
+import { dataBr, estoqueTotal, partes, SEM_GRUPO, valida, type Base, type ProdutoR, type VendaR } from "./dados";
 import { noIntervalo, resolverPeriodo, type Intervalo, type Periodo } from "./periodo";
 
 export type TipoValor = "texto" | "inteiro" | "reais" | "pct" | "classe" | "dias" | "decimal";
@@ -35,8 +33,18 @@ export type Definicao = {
 
 /* ---------- auxiliares ---------- */
 
-const NOME_CATEGORIA = Object.fromEntries(categorias.map((c) => [c.slug, c.nome])) as Record<string, string>;
-const PRODUTO = Object.fromEntries(produtos.map((p) => [p.id, p]));
+/** Índices da base (produto por id, nome da categoria por slug), calculados uma vez por base. */
+const indices = new WeakMap<Base, { produto: Record<string, ProdutoR>; categoria: Record<string, string> }>();
+function ix(b: Base) {
+  let i = indices.get(b);
+  if (!i) {
+    i = { produto: Object.fromEntries(b.produtos.map((p) => [p.id, p])), categoria: Object.fromEntries(b.categorias.map((c) => [c.slug, c.nome])) };
+    indices.set(b, i);
+  }
+  return i;
+}
+/** Produtos à venda hoje (os relatórios de interesse não listam rascunho). */
+const ativos = (b: Base) => b.produtos.filter((p) => p.ativo);
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 const vendasNo = (b: Base, i: Intervalo) => b.vendas.filter((v) => noIntervalo(v.dia, i) && valida(v));
@@ -95,6 +103,7 @@ function porDimensao(vs: VendaR[], rotulo: string, chave: (v: VendaR) => string,
 function curvaAbc(b: Base, i: Intervalo, por: "qtd" | "vendas"): Calculo {
   const vs = vendasNo(b, i);
   const m = agruparItens(vs, (it) => it.produtoId);
+  const { produto: PRODUTO, categoria: NOME_CATEGORIA } = ix(b);
   const linhas = [...m].map(([id, g]) => ({ item: PRODUTO[id]?.nome ?? id, categoria: NOME_CATEGORIA[PRODUTO[id]?.categoria] ?? "—", qtd: g.qtd, vendas: g.vendas })).sort((a, b) => b[por] - a[por]);
   const total = soma(linhas, (l) => l[por]);
   let acc = 0;
@@ -264,7 +273,7 @@ export const RELATORIOS: Definicao[] = [
     calcular: (b, i) => {
       const vs = vendasNo(b, i);
       const m = agruparItens(vs, (it) => it.produtoId);
-      const linhas = produtos.map((p) => {
+      const linhas = ativos(b).map((p) => {
         const vz = b.visualizacoes.filter((x) => x.produtoId === p.id && noIntervalo(x.dia, i));
         const views = soma(vz, (x) => x.visualizacoes);
         const g = m.get(p.id);
@@ -324,6 +333,7 @@ export const RELATORIOS: Definicao[] = [
     calcular: (b, i) => {
       const m = agruparItens(vendasNo(b, i), (it) => it.produtoId);
       const total = soma([...m.values()], (g) => g.vendas);
+      const PRODUTO = ix(b).produto;
       const linhas = [...m]
         .map(([id, g]) => ({ item: PRODUTO[id]?.nome ?? id, marca: PRODUTO[id]?.marca ?? "—", qtd: g.qtd, vendas: g.vendas, pedidos: g.pedidos.size, part: div(g.vendas, total) * 100 }))
         .sort((a, b) => b.vendas - a.vendas)
@@ -350,7 +360,7 @@ export const RELATORIOS: Definicao[] = [
     chave: "item",
     principal: "vendas",
     calcular: (b, i) => {
-      const m = agruparItens(vendasNo(b, i), (it) => NOME_CATEGORIA[it.categoria] ?? it.categoria);
+      const m = agruparItens(vendasNo(b, i), (it) => ix(b).categoria[it.categoria] ?? (it.categoria || "Sem categoria"));
       const total = soma([...m.values()], (g) => g.vendas);
       const linhas = [...m].map(([k, g]) => ({ item: k, qtd: g.qtd, pedidos: g.pedidos.size, vendas: g.vendas, part: div(g.vendas, total) * 100 }));
       const top = [...linhas].sort((a, b) => b.vendas - a.vendas)[0];
@@ -505,6 +515,7 @@ export const RELATORIOS: Definicao[] = [
         g.aviseMe += e.aviseMe;
         m.set(e.sku, g);
       }
+      const PRODUTO = ix(b).produto;
       const linhas = [...m.values()].map((g) => ({ chave: g.sku, item: PRODUTO[g.produtoId]?.nome ?? g.produtoId, variacao: g.variacao, sku: g.sku, tentativas: g.tentativas, aviseMe: g.aviseMe, valor: g.tentativas * (PRODUTO[g.produtoId]?.preco ?? 0) }));
       return {
         colunas: [C("item", "Produto"), C("variacao", "Variação"), C("sku", "SKU"), C("tentativas", "Tentativas", "inteiro"), C("aviseMe", "Pediram aviso", "inteiro"), C("valor", "Valor das tentativas", "reais")],
@@ -556,7 +567,7 @@ export const RELATORIOS: Definicao[] = [
     principal: "visualizacoes",
     calcular: (b, i) => {
       const m = agruparItens(vendasNo(b, i), (it) => it.produtoId);
-      const linhas = produtos.map((p) => {
+      const linhas = ativos(b).map((p) => {
         const vz = b.visualizacoes.filter((x) => x.produtoId === p.id && noIntervalo(x.dia, i));
         const views = soma(vz, (x) => x.visualizacoes);
         const car = soma(vz, (x) => x.carrinhos);
@@ -586,6 +597,7 @@ export const RELATORIOS: Definicao[] = [
       const ts = b.trocas.filter((t) => noIntervalo(t.dia, i));
       const vendidos = agruparItens(vendasNo(b, i), (it) => it.produtoId);
       const ids = [...new Set(ts.map((t) => t.produtoId))];
+      const PRODUTO = ix(b).produto;
       const linhas = ids.map((id) => {
         const g = ts.filter((t) => t.produtoId === id);
         const motivos = new Map<string, number>();
@@ -617,7 +629,7 @@ export const RELATORIOS: Definicao[] = [
     principal: "favoritos",
     calcular: (b, i) => {
       const m = agruparItens(vendasNo(b, i), (it) => it.produtoId);
-      const linhas = produtos.map((p) => ({ item: p.nome, favoritos: soma(b.visualizacoes.filter((x) => x.produtoId === p.id && noIntervalo(x.dia, i)), (x) => x.favoritos), vendidos: m.get(p.id)?.qtd ?? 0, preco: p.preco, emPromocao: p.precoDe && p.precoDe > p.preco ? "Sim" : "Não", estoque: estoqueTotal(p) }));
+      const linhas = ativos(b).map((p) => ({ item: p.nome, favoritos: soma(b.visualizacoes.filter((x) => x.produtoId === p.id && noIntervalo(x.dia, i)), (x) => x.favoritos), vendidos: m.get(p.id)?.qtd ?? 0, preco: p.preco, emPromocao: p.precoDe && p.precoDe > p.preco ? "Sim" : "Não", estoque: estoqueTotal(p) }));
       const semEstoque = linhas.filter((l) => l.estoque === 0);
       return {
         colunas: [C("item", "Produto"), C("favoritos", "Favoritado", "inteiro"), C("vendidos", "Unidades vendidas", "inteiro"), C("preco", "Preço hoje", "reais"), C("emPromocao", "Em promoção"), C("estoque", "Estoque hoje", "inteiro")],
@@ -640,11 +652,11 @@ export const RELATORIOS: Definicao[] = [
     semPeriodo: true,
     chave: "item",
     principal: "produtos",
-    calcular: () => {
-      const linhas = categorias
+    calcular: (b) => {
+      const linhas = b.categorias
         .map((c) => {
-          const ps = produtos.filter((p) => p.categoria === c.slug);
-          const notas = ps.map((p) => notaCadastro({ fotos: p.qualidade.fotos, video: p.qualidade.video, descricaoCompleta: p.qualidade.descricao, itensFicha: p.caracteristicas.length, tamanhoDescricaoSeo: p.descricao.length }));
+          const ps = b.produtos.filter((p) => p.categoria === c.slug);
+          const notas = ps.map((p) => p.nota);
           return { item: c.nome, produtos: ps.length, skus: soma(ps, (p) => p.variacoes.length), comEstoque: ps.filter((p) => estoqueTotal(p) > 0).length, skusZerados: soma(ps, (p) => p.variacoes.filter((v) => v.estoque === 0).length), nota: Math.round(div(soma(notas, (n) => n), notas.length)), fracos: notas.filter((n) => n < 80).length };
         })
         .filter((l) => l.produtos > 0);
@@ -669,13 +681,13 @@ export const RELATORIOS: Definicao[] = [
     semPeriodo: true,
     chave: "item",
     principal: "valor",
-    calcular: (_b, _i, extra) => {
+    calcular: (b, _i, extra) => {
       const porCategoria = extra.agrupar === "categoria";
-      const chaves = porCategoria ? categorias.map((c) => c.slug) : [...new Set(produtos.map((p) => p.marca))];
+      const chaves = porCategoria ? b.categorias.map((c) => c.slug) : [...new Set(b.produtos.map((p) => p.marca))];
       const linhas = chaves
         .map((k) => {
-          const ps = produtos.filter((p) => (porCategoria ? p.categoria === k : p.marca === k));
-          return { item: porCategoria ? NOME_CATEGORIA[k] : k, produtos: ps.length, skus: soma(ps, (p) => p.variacoes.length), unidades: soma(ps, (p) => estoqueTotal(p)), valor: soma(ps, (p) => estoqueTotal(p) * p.preco), zerados: soma(ps, (p) => p.variacoes.filter((v) => v.estoque === 0).length) };
+          const ps = b.produtos.filter((p) => (porCategoria ? p.categoria === k : p.marca === k));
+          return { item: porCategoria ? ix(b).categoria[k] : k, produtos: ps.length, skus: soma(ps, (p) => p.variacoes.length), unidades: soma(ps, (p) => estoqueTotal(p)), valor: soma(ps, (p) => estoqueTotal(p) * p.preco), zerados: soma(ps, (p) => p.variacoes.filter((v) => v.estoque === 0).length) };
         })
         .filter((l) => l.produtos > 0);
       return {
@@ -700,7 +712,7 @@ export const RELATORIOS: Definicao[] = [
     principal: "vendas",
     calcular: (b, i) => {
       const vs = vendasNo(b, i);
-      const grupos = ["Varejo", "Ciclista frequente", "Equipe de pedal", "Lojista (B2B)"] as const;
+      const grupos = [...b.grupos, SEM_GRUPO];
       const base = b.clientes.filter((c) => c.desde <= i.ate);
       const linhas = grupos.map((g) => {
         const cs = base.filter((c) => c.grupo === g);
@@ -829,8 +841,8 @@ export type Execucao = {
   inicio: number;
 };
 
-export function executarRelatorio(def: Definicao, p: Parametros, agora = Date.now()): Execucao {
-  const base = baseRelatorios(agora);
+/** Executa sobre uma base já carregada (do banco: `baseDoBanco` em repositorio.ts; nos testes, montada à mão). */
+export function executarRelatorio(def: Definicao, p: Parametros, base: Base): Execucao {
   const periodo = resolverPeriodo(p, base.hoje, base.inicio);
   const pediuComparar = !def.semPeriodo && p.comparar !== "0";
   // o histórico começa em base.inicio: sem período anterior completo, não há comparação justa
