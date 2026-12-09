@@ -35,6 +35,7 @@ import {
   normalizarCodigo,
   opcoesDeFrete,
   podeCancelar,
+  simulacaoDoStatus,
   ROTULO_STATUS,
   soDigitos,
   STATUS_COM_RESERVA,
@@ -590,6 +591,19 @@ export async function confirmarPagamento(id: string, motivo: string, autor: Auto
     await tx.update(pedido).set({ status: "pago", pagoEm: new Date(), expiraEm: null, atualizadoEm: new Date() }).where(eq(pedido.id, p.id));
     await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de, para: "pago", motivo, quem: nomeAutor(autor), usuarioId: autor.tipo === "usuario" ? autor.u.id : null });
     return { ok: true, status: "pago" };
+  });
+}
+
+/** Homologação: marca o pedido como enviado ou entregue (sem Correios). Quem chama confere o ambiente. */
+export async function simularAvanco(id: string, para: "enviado" | "entregue", autor: Autor): Promise<{ ok: true; numero: number } | { ok: false; erro: string }> {
+  return db().transaction(async (tx) => {
+    const [p] = await tx.select({ id: pedido.id, numero: pedido.numero, status: pedido.status }).from(pedido).where(eq(pedido.id, id)).for("update");
+    if (!p) return { ok: false, erro: "Pedido não encontrado." };
+    const de = p.status as StatusPedido;
+    if (simulacaoDoStatus(de) !== (para === "enviado" ? "envio" : "entrega")) return { ok: false, erro: `Pedido ${ROTULO_STATUS[de].toLowerCase()} não pode ser marcado como ${ROTULO_STATUS[para].toLowerCase()}.` };
+    await tx.update(pedido).set({ status: para, atualizadoEm: new Date() }).where(eq(pedido.id, p.id));
+    await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de, para, motivo: "Simulação da homologação", quem: nomeAutor(autor), usuarioId: autor.tipo === "usuario" ? autor.u.id : null });
+    return { ok: true, numero: p.numero };
   });
 }
 

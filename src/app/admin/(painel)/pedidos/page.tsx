@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { exigirUsuario, pode } from "@/modules/auth";
-import { STATUS_PEDIDO, type StatusPedido } from "@/modules/pedidos";
+import { simulacaoLiberada, STATUS_PEDIDO, type StatusPedido } from "@/modules/pedidos";
 import { listarPedidos, resumoPedidos } from "@/modules/pedidos/repositorio";
 import { numero, reaisCurto } from "@/lib/format";
 import { Cabecalho } from "@/ui/painel/ui";
@@ -33,7 +33,7 @@ export default async function PedidosPage({ searchParams }: Props) {
           { icon: "check", rotulo: "Pagos (30 dias)", valor: reaisCurto(resumo.pagos30d) },
         ]}
       />
-      <ListaPedidos lista={lista} status={status} q={q} abrir={aberto} podeAlterar={pode(u.permissoes, "pedidos.alterar")} podeEstornar={pode(u.permissoes, "pagamentos.estornar")} />
+      <ListaPedidos lista={lista} status={status} q={q} abrir={aberto} podeAlterar={pode(u.permissoes, "pedidos.alterar")} podeEstornar={pode(u.permissoes, "pagamentos.estornar")} simular={simulacaoLiberada(process.env)} />
     </>
   );
 }

@@ -89,6 +89,24 @@ export const STATUS_VENDIDOS: StatusPedido[] = ["pago", "em_separacao", "faturad
 /** Cancelar devolve a reserva. Depois de pago, o cancelamento passa pelo estorno (Passos 17 e 22). */
 export const podeCancelar = (s: StatusPedido) => STATUS_COM_RESERVA.includes(s);
 
+/*
+ * Simulação da homologação: enquanto Rede, Pix e Correios não estão ligados (Passos 17, 18 e 22), a equipe
+ * avança o pedido à mão para testar antifraude, trocas e avaliações. Nunca na produção.
+ */
+export type Simulacao = "pagamento" | "envio" | "entrega";
+
+export const simulacaoLiberada = (env: Record<string, string | undefined>) => (env.APP_AMBIENTE || "local") !== "producao";
+
+/** Qual simulação vale para o status (o pagamento passa pelo antifraude como o de verdade). */
+export function simulacaoDoStatus(s: StatusPedido): Simulacao | null {
+  if (s === "aguardando_pagamento") return "pagamento";
+  if (s === "pago" || s === "em_separacao" || s === "faturado" || s === "autorizado") return "envio";
+  if (s === "enviado") return "entrega";
+  return null;
+}
+
+export const ROTULO_SIMULACAO: Record<Simulacao, string> = { pagamento: "Simular pagamento", envio: "Simular envio", entrega: "Simular entrega" };
+
 export const FORMAS_PAGAMENTO = ["pix", "cartao"] as const;
 export type FormaPagamento = (typeof FORMAS_PAGAMENTO)[number];
 export const ROTULO_FORMA: Record<FormaPagamento, string> = { pix: "Pix", cartao: "Cartão de crédito" };

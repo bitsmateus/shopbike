@@ -9,9 +9,11 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { exigirUsuarioAcao } from "@/modules/auth";
+import { registrar } from "@/modules/auditoria";
 import { buscarProdutos } from "@/modules/precos/repositorio";
 import * as cupons from "./cupons";
 import * as frete from "./frete";
+import { ROTULO_STATUS, simulacaoLiberada } from "./regras";
 import * as repo from "./repositorio";
 
 async function contexto() {
@@ -34,6 +36,29 @@ export async function cancelarPedido(id: string, motivo: string) {
   const r = await repo.cancelarPedido(Id.parse(id), m.data, { tipo: "usuario", u, ctx: await contexto() });
   revalidatePath("/admin/pedidos");
   return r;
+}
+
+/**
+ * Homologação (sem Rede, Pix e Correios): avança o pedido para a equipe testar o resto. O pagamento
+ * simulado passa pelo antifraude como o de verdade. Bloqueado na produção, e fica na auditoria.
+ */
+export async function simularNoPedido(id: string, qual: unknown) {
+  const u = await exigirUsuarioAcao("pedidos.alterar");
+  if (!simulacaoLiberada(process.env)) return { ok: false as const, erro: "Simulação não existe na produção." };
+  const q = z.enum(["pagamento", "envio", "entrega"]).safeParse(qual);
+  if (!q.success) return { ok: false as const, erro: "Simulação inválida." };
+  const ctx = await contexto();
+  const autor = { tipo: "usuario" as const, u, ctx };
+  const pid = Id.parse(id);
+  const r =
+    q.data === "pagamento"
+      ? await repo.confirmarPagamento(pid, "Pagamento simulado (homologação)", autor)
+      : await repo.simularAvanco(pid, q.data === "envio" ? "enviado" : "entregue", autor);
+  if (!r.ok) return r;
+  const status = "status" in r ? r.status : q.data === "envio" ? "enviado" : "entregue";
+  await registrar({ categoria: "acao", acao: `pedido.simulacao_${q.data}`, descricao: `Simulou ${q.data} do pedido na homologação: ${ROTULO_STATUS[status].toLowerCase()}`, usuario: u, alvo: `pedido:${pid}`, ip: ctx.ip });
+  revalidatePath("/admin/pedidos");
+  return { ok: true as const, status };
 }
 
 /* ---------------------------------------------------------------- cupons */

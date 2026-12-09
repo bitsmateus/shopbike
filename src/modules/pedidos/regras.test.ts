@@ -7,6 +7,8 @@ import {
   faixaDoCep,
   opcoesDeFrete,
   podeCancelar,
+  simulacaoDoStatus,
+  simulacaoLiberada,
   ratear,
   telefoneValido,
   tipoDocumento,
@@ -168,5 +170,20 @@ describe("totais", () => {
     expect(podeCancelar("aguardando_pagamento")).toBe(true);
     expect(podeCancelar("pago")).toBe(false);
     expect(podeCancelar("cancelado")).toBe(false);
+  });
+});
+
+describe("simulação da homologação", () => {
+  it("só fora da produção", () => {
+    expect(simulacaoLiberada({ APP_AMBIENTE: "homologacao" })).toBe(true);
+    expect(simulacaoLiberada({})).toBe(true);
+    expect(simulacaoLiberada({ APP_AMBIENTE: "producao" })).toBe(false);
+  });
+  it("a próxima etapa de cada status", () => {
+    expect(simulacaoDoStatus("aguardando_pagamento")).toBe("pagamento");
+    expect(simulacaoDoStatus("pago")).toBe("envio");
+    expect(simulacaoDoStatus("faturado")).toBe("envio");
+    expect(simulacaoDoStatus("enviado")).toBe("entrega");
+    for (const s of ["em_analise", "bloqueado", "cancelado", "entregue"] as const) expect(simulacaoDoStatus(s)).toBeNull();
   });
 });

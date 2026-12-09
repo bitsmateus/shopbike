@@ -61,7 +61,7 @@ Antes da virada, a ShopBike revisa os textos jurídicos e os regulamentos (ver D
    A meta é **0 falhas e 0 provisórios**. Corrija pela tela (filtro "302 provisório", ordenado pelos mais visitados).
 
    Guarde uma cópia do sitemap da Climba: depois da virada, `shopbike.com.br/sitemap.xml` passa a ser o da loja nova. Use "Exportar CSV" na tela.
-3. **Testes com a equipe**, na homologação, cada um com o pedido conferido no painel:
+3. **Testes com a equipe**, na homologação, pelo `docs/ROTEIRO-TESTES.md` (casos A a J, com registro). Enquanto pagamento e Correios não estão ligados, o pedido avança com **Simular pagamento / envio / entrega**. Quando entrarem, testar também:
    - compra com cartão (1x, 12x e, se liberado, 21x), Pix, 2 cartões, Pix + cartão;
    - antifraude: aprovar, pedir documento, recusar com estorno;
    - NF da Bruning, etiqueta e rastreio dos Correios;
@@ -69,9 +69,7 @@ Antes da virada, a ShopBike revisa os textos jurídicos e os regulamentos (ver D
    - link de pagamento do vendedor;
    - troca e devolução;
    - área do cliente (login por código).
-4. **Treinamento:**
-   - painel para a equipe: pedidos, expedição, antifraude, catálogo, vitrine;
-   - link de pagamento para os vendedores.
+4. **Treinamento:** pelo `docs/TREINAMENTO.md` (rotina por função, situações do pedido, antifraude, link de pagamento, trocas). Uma sessão por função, usando a homologação.
 5. **DNS:** baixar o TTL do registro de `shopbike.com.br` e `www` para 300 s pelo menos 48 h antes.
 6. **Produção:** criar o ambiente com as variáveis da seção 2 do `docs/DEPLOY.md`, ainda sem `LOJA_INDEXAVEL`.
 

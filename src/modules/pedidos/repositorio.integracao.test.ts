@@ -20,6 +20,7 @@ import {
   expirarPedidos,
   listarPedidos,
   pedidoPorToken,
+  simularAvanco,
   visaoDoCarrinho,
 } from "./repositorio";
 
@@ -132,6 +133,13 @@ describe("pedido e estoque", () => {
     expect(await estoqueDe(variacaoId)).toEqual({ estoque: 1, reservado: 0 });
     expect(await cancelarPedido(p2.id, "tarde demais", { tipo: "sistema" })).toMatchObject({ ok: false });
     expect(await confirmarPagamento(p2.id, "de novo", { tipo: "sistema" })).toMatchObject({ ok: false });
+    // homologação: envio e entrega simulados, só na ordem certa
+    expect(await simularAvanco(p2.id, "entregue", { tipo: "sistema" })).toMatchObject({ ok: false });
+    expect(await simularAvanco(p2.id, "enviado", { tipo: "sistema" })).toMatchObject({ ok: true });
+    expect(await simularAvanco(p2.id, "enviado", { tipo: "sistema" })).toMatchObject({ ok: false });
+    expect(await simularAvanco(p2.id, "entregue", { tipo: "sistema" })).toMatchObject({ ok: true });
+    expect((await detalhePedido(p2.id))?.status).toBe("entregue");
+    expect(await estoqueDe(variacaoId)).toEqual({ estoque: 1, reservado: 0 });
     expect(await estoqueDe(variacaoId)).toEqual({ estoque: 1, reservado: 0 });
     // a lista do painel soma as unidades do pedido
     expect((await listarPedidos({ busca: String(p2.numero) })).find((x) => x.id === p2.id)?.itens).toBe(2);

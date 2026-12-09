@@ -889,3 +889,15 @@ A exportação da Climba ainda não chegou. Esta parte cuida do que não depende
   - as regras do frete grátis (valores por estado e seminovas para todo o Brasil) iguais às cadastradas no painel;
   - as condições do seguro grátis de 14 meses das MTB;
   - o WhatsApp (48) 3632-2030, que hoje é o mesmo número do telefone.
+
+## 09/12/2026 · Etapa 9, Passo 28 (parte 3): roteiro de testes, treinamento e simulação na homologação
+
+- **Roteiro de testes** (`docs/ROTEIRO-TESTES.md`): casos A a J para a equipe da ShopBike (acesso, catálogo, compra, antifraude, link de pagamento, trocas, avaliações, vitrine, endereços antigos, relatórios e LGPD). Cada caso diz quem faz, os passos e o resultado esperado, e há uma planilha de registro. Deixa de fora o que ainda é demonstração (Expedição, Importação, Conteúdo, Recuperação, Notificações e as abas de Configurações, menos Frete).
+- **Guia do painel** (`docs/TREINAMENTO.md`): entrada com Authenticator, perfis, situações do pedido, estoque, nota de risco, a rotina de cada função, atendimento e trocas.
+- **Simulação de pagamento, envio e entrega (homologação):**
+  - Por quê: o levantamento das telas mostrou que nenhum pedido chegava a "Pago" sem a Rede e o Pix (Passos 17 e 18). Sem isso, não dava para testar aprovação com baixa de estoque, trocas, avaliação de compra nem relatórios de venda.
+  - O quê: no detalhe do pedido, os botões **Simular pagamento**, **Simular envio** e **Simular entrega**, conforme a situação.
+  - O pagamento simulado usa o mesmo `confirmarPagamento` do pagamento real, então passa pelo antifraude e pode cair em "Em análise". Envio e entrega só seguem a ordem (pago/faturado → enviado → entregue) e não mexem no estoque.
+  - Travas: exige `pedidos.alterar`; é recusado no servidor quando `APP_AMBIENTE=producao` (o botão nem aparece); fica no histórico do pedido ("Simulação da homologação") e na auditoria (`pedido.simulacao_*`).
+  - Sai quando os Passos 17, 18 e 22 entrarem? Fica: continua útil para testar na homologação depois da virada.
+- **Testes (correção da parte 2):** o `unico()` dos testes ganhou um trecho aleatório; dois arquivos em paralelo geravam o mesmo nome e um teste via o cliente do outro.

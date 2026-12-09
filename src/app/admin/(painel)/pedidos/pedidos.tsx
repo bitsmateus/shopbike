@@ -6,7 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import type { StatusPedido as RotuloStatus } from "@/mock/operacao";
 import { cn, reais } from "@/lib/format";
 import type { Faixa } from "@/modules/antifraude";
-import { podeCancelar, ROTULO_FORMA, ROTULO_STATUS, STATUS_PEDIDO, type StatusPedido } from "@/modules/pedidos";
+import { podeCancelar, ROTULO_SIMULACAO, simulacaoDoStatus, ROTULO_FORMA, ROTULO_STATUS, STATUS_PEDIDO, type StatusPedido } from "@/modules/pedidos";
 import * as acoesAntifraude from "@/modules/antifraude/acoes-painel";
 import * as acoes from "@/modules/pedidos/acoes-painel";
 import * as acoesErp from "@/modules/erp-bruning/acoes";
@@ -22,7 +22,7 @@ const chip = (s: StatusPedido) => <StatusChip status={ROTULO_STATUS[s] as Rotulo
 const documento = (d: string) => (d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5"));
 const fone = (d: string) => d.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 
-export function ListaPedidos({ lista, status, q, abrir, podeAlterar, podeEstornar }: { lista: PedidoLista[]; status: StatusPedido | "todos"; q: string; abrir?: string; podeAlterar: boolean; podeEstornar: boolean }) {
+export function ListaPedidos({ lista, status, q, abrir, podeAlterar, podeEstornar, simular }: { lista: PedidoLista[]; status: StatusPedido | "todos"; q: string; abrir?: string; podeAlterar: boolean; podeEstornar: boolean; simular: boolean }) {
   const router = useRouter();
   const [busca, setBusca] = useState(q);
   const [aberto, setAberto] = useState<string | null>(abrir ?? null);
@@ -101,12 +101,12 @@ export function ListaPedidos({ lista, status, q, abrir, podeAlterar, podeEstorna
           </div>
         )}
       </Card>
-      {aberto && <DetalhePedido id={aberto} fechar={() => setAberto(null)} podeAlterar={podeAlterar} podeEstornar={podeEstornar} />}
+      {aberto && <DetalhePedido id={aberto} fechar={() => setAberto(null)} podeAlterar={podeAlterar} podeEstornar={podeEstornar} simular={simular} />}
     </>
   );
 }
 
-function DetalhePedido({ id, fechar, podeAlterar, podeEstornar }: { id: string; fechar: () => void; podeAlterar: boolean; podeEstornar: boolean }) {
+function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id: string; fechar: () => void; podeAlterar: boolean; podeEstornar: boolean; simular: boolean }) {
   const router = useRouter();
   const { avisar, aviso } = useAviso();
   const [p, setP] = useState<PedidoDetalhe | null | undefined>(undefined);
@@ -129,6 +129,17 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar }: { id: string; 
       if (!r.ok) return setErro(r.erro);
       avisar("Pedido cancelado; o estoque voltou");
       setCancelando(false);
+      setP(await acoes.verPedido(id));
+      router.refresh();
+    });
+
+  const simulacao = p && simular && podeAlterar ? simulacaoDoStatus(p.status) : null;
+  const simularAgora = () =>
+    comecar(async () => {
+      if (!simulacao) return;
+      const r = await acoes.simularNoPedido(id, simulacao);
+      if (!r.ok) return avisar(r.erro);
+      avisar(`Simulado: pedido ${ROTULO_STATUS[r.status].toLowerCase()}`);
       setP(await acoes.verPedido(id));
       router.refresh();
     });
@@ -302,6 +313,15 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar }: { id: string; 
               ))}
             </ol>
           </section>
+          {simulacao && (
+            <section className="tile p-4">
+              <h3 className="mb-1 text-sm font-bold">Homologação</h3>
+              <p className="mb-3 text-xs text-muted">Enquanto cartão, Pix e Correios não estão ligados, avance o pedido à mão para testar o resto. O pagamento simulado passa pelo antifraude. Não existe na produção.</p>
+              <Botao tom="ghost" disabled={pendente} onClick={simularAgora}>
+                {ROTULO_SIMULACAO[simulacao]}
+              </Botao>
+            </section>
+          )}
           <a href={`/pedido/${p.token}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold underline-offset-2 hover:underline">
             <Icon name="eye" className="size-4" /> Ver como o cliente vê
           </a>
