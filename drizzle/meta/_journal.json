@@ -218,6 +218,13 @@
       "when": 1796931255907,
       "tag": "0030_pagamento_estorno",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796932126750,
+      "tag": "0031_pagamento_dois_cartoes",
+      "breakpoints": true
     }
   ]
 }

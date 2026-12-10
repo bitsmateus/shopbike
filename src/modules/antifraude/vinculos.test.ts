@@ -46,4 +46,10 @@ describe("normalização dos dados ligados", () => {
     expect(d.map((x) => x.tipo)).toEqual(["documento", "email", "telefone", "endereco", "aparelho"]);
     expect(dadosDoPedido({ documento: "52998224725", email: "a@x.com", whatsapp: "1", entrega: null, cobranca: end, aparelho: "curto" }).map((x) => x.tipo)).toEqual(["documento", "email", "endereco"]);
   });
+
+  it("um ou dois cartões (Passo 19); chave inválida fica de fora", () => {
+    const base = { documento: "52998224725", email: "a@x.com", whatsapp: "1" };
+    expect(dadosDoPedido({ ...base, cartao: "544828|0007" }).filter((x) => x.tipo === "cartao")).toEqual([{ tipo: "cartao", valor: "544828|0007" }]);
+    expect(dadosDoPedido({ ...base, cartao: ["544828|0007", "411111|1111", "x", "544828|0007"] }).filter((x) => x.tipo === "cartao").map((x) => x.valor)).toEqual(["544828|0007", "411111|1111"]);
+  });
 });

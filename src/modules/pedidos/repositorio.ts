@@ -955,7 +955,7 @@ export async function detalhePedido(id: string) {
       .select({ referencia: pagamento.referencia, status: pagamento.status, parcelas: pagamento.parcelas, bin: pagamento.bin, final: pagamento.final, titularConfere: pagamento.titularConfere, tresDS: pagamento.tresDS, tid: pagamento.tid, nsu: pagamento.nsu, autorizacao: pagamento.autorizacao, codigo: pagamento.codigoRetorno, mensagem: pagamento.mensagemRetorno, valorCentavos: pagamento.valorCentavos, estornadoCentavos: pagamento.estornadoCentavos, criadoEm: pagamento.criadoEm })
       .from(pagamento)
       .where(eq(pagamento.pedidoId, p.id))
-      .orderBy(asc(pagamento.criadoEm)),
+      .orderBy(asc(pagamento.criadoEm), sql`length(${pagamento.referencia})`, asc(pagamento.referencia)),
   ]);
   return {
     id: p.id,

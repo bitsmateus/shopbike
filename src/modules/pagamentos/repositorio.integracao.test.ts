@@ -7,7 +7,7 @@ import { auditoriaDe, db } from "@/test/apoio";
 import { admin, cpf, ctx, endereco, entrada, estoqueDe, formaTabela, ipUnico, novoProduto, unico } from "@/test/loja";
 import { redeFalsa } from "@/test/rede-falsa";
 import { esquecerToken } from "./rede";
-import { cartaoEstornavel, estornarNoCartao, estornarPedidoNaRede, pagarComCartao, retornoDoBanco, rotinaCartoes, situacaoDoCartao } from "./repositorio";
+import { cartaoEstornavel, estornarNoCartao, estornarPedidoNaRede, pagarComCartao, pagarComDoisCartoes, retornoDoBanco, rotinaCartoes, situacaoDoCartao } from "./repositorio";
 
 /* Cartão pela Rede (Passo 17) contra a Rede falsa: autorização sem captura, 3DS, antifraude, captura e cancelamento. */
 const PV = `pv${Date.now()}`;
@@ -59,7 +59,8 @@ async function pedidoCartao(o: { revisao?: boolean; parcelas?: number } = {}) {
 const cartao = (o: Partial<{ numero: string; titular: string; cvv: string }> = {}) => ({ cartao: { numero: o.numero ?? NUMERO, cvv: o.cvv ?? "123", mes: "12", ano: "30", titular: o.titular ?? "BRUNO LIMA" }, aparelho: { screenWidth: 1440, screenHeight: 900 } });
 const pagar = (token: string, o?: Parameters<typeof cartao>[0]) => pagarComCartao(token, cartao(o), { ip: ipUnico(), navegador: "Mozilla/5.0 (teste)" });
 const pedidoAtual = async (id: string) => (await db().select().from(schema.pedido).where(eq(schema.pedido.id, id)))[0];
-const pagamentos = (id: string) => db().select().from(schema.pagamento).where(eq(schema.pagamento.pedidoId, id)).orderBy(schema.pagamento.criadoEm);
+/** na ordem das tentativas (as 2 partes de uma cobrança têm o mesmo criadoEm) */
+const pagamentos = async (id: string) => (await db().select().from(schema.pagamento).where(eq(schema.pagamento.pedidoId, id))).sort((a, b) => Number(a.referencia.split("-").pop()) - Number(b.referencia.split("-").pop()));
 const ultimaAnalise = async (id: string) => (await db().select().from(schema.analiseRisco).where(eq(schema.analiseRisco.pedidoId, id)).orderBy(desc(schema.analiseRisco.criadoEm)).limit(1))[0];
 const historico = async (id: string) => (await db().select().from(schema.pedidoHistorico).where(eq(schema.pedidoHistorico.pedidoId, id))).map((h) => h.motivo).join("\n");
 const logs = async (id: string) => JSON.stringify(await db().select().from(schema.integracaoLog).where(and(eq(schema.integracaoLog.servico, "rede"), eq(schema.integracaoLog.pedidoId, id))));
@@ -375,5 +376,137 @@ describe("estorno no cartão já capturado", () => {
     expect(fim).toMatchObject({ status: "concluida", resolucao: "estorno", creditoCentavos: valor });
     expect(fim!.historico.at(-1)?.observacao).toContain("no cartão (final 0007) pela Rede");
     expect(await auditoriaDe(u.id)).toContain("troca.estorno");
+  });
+});
+
+describe("2 cartões no mesmo pedido (Passo 19)", () => {
+  const OUTRO = "4111111111111111";
+  const dois = (token: string, primeira = 30_000, o: { outro?: string } = {}) =>
+    pagarComDoisCartoes(token, { cartoes: [cartao().cartao, cartao({ numero: o.outro ?? OUTRO }).cartao], primeiraCentavos: primeira, aparelho: { screenWidth: 1440 } }, { ip: ipUnico(), navegador: "Mozilla/5.0 (teste)" });
+  beforeAll(() => {
+    process.env.REDE_DOIS_CARTOES = "sim";
+  });
+  afterAll(() => {
+    delete process.env.REDE_DOIS_CARTOES;
+  });
+  beforeEach(() => falsa.estado.modoPorFinal.clear());
+
+  it("os dois aprovados: um só antifraude, Pago e as duas partes capturadas", async () => {
+    const { p, token } = await pedidoCartao({ parcelas: 3 });
+    expect(await dois(token)).toEqual({ ok: true, status: "pago" });
+    const pgs = await pagamentos(p.id);
+    expect(pgs.map((x) => [x.referencia, x.grupo, x.valorCentavos, x.parcelas, x.final, x.status])).toEqual([
+      [`${p.numero}-1`, `${p.numero}-1`, 30_000, 3, "0007", "capturado"],
+      [`${p.numero}-2`, `${p.numero}-1`, p.totalCentavos - 30_000, 3, "1111", "capturado"],
+    ]);
+    expect(falsa.transacao(`${p.numero}-1`)).toMatchObject({ valor: 30_000, status: "captured", capture: false });
+    expect(falsa.transacao(`${p.numero}-2`)).toMatchObject({ valor: p.totalCentavos - 30_000, status: "captured", capture: false });
+    const h = await historico(p.id);
+    expect(h).toContain("2 cartões autorizados na Rede");
+    expect(h.match(/Pagamento capturado na Rede/g)).toHaveLength(2);
+    // os dois cartões entram na rede de vínculos; a análise do pagamento é uma só
+    const vinc = await db().select().from(schema.vinculo).where(and(eq(schema.vinculo.pedidoId, p.id), eq(schema.vinculo.tipo, "cartao")));
+    expect(vinc.map((v) => v.valor).sort()).toEqual(["411111|1111", "544828|0007"]);
+    const analises = await db().select().from(schema.analiseRisco).where(and(eq(schema.analiseRisco.pedidoId, p.id), eq(schema.analiseRisco.momento, "pagamento")));
+    expect(analises).toHaveLength(1);
+    expect(JSON.stringify([pgs, h, await logs(p.id)])).not.toMatch(/5448280000000007|4111111111111111|BRUNO LIMA/);
+  });
+
+  it("2º recusado: a autorização do 1º é cancelada, nada é cobrado e dá para tentar de novo", async () => {
+    falsa.estado.modoPorFinal.set("1111", "recusar");
+    const { p, token } = await pedidoCartao();
+    const r = await dois(token);
+    expect(r).toMatchObject({ ok: false, erro: expect.stringContaining("2º cartão (final 1111)") });
+    expect(r).toMatchObject({ erro: expect.stringContaining("desfeita") });
+    expect(falsa.transacao(`${p.numero}-1`)!.status).toBe("canceled");
+    expect((await pagamentos(p.id)).map((x) => x.status)).toEqual(["cancelado", "recusado"]);
+    expect(await pedidoAtual(p.id)).toMatchObject({ status: "aguardando_pagamento", estorno: null });
+    expect(await situacaoDoCartao(token)).toMatchObject({ emCurso: false, tentativasRestantes: 4, ultimaRecusa: expect.stringContaining("2º cartão (final 1111)") });
+    expect(await historico(p.id)).toContain("Autorização do cartão cancelada na Rede (final 0007)");
+    // nova tentativa, com um cartão só
+    expect(await pagar(token)).toEqual({ ok: true, status: "pago" });
+  });
+
+  it("1º recusado: o 2º nem vai para a Rede", async () => {
+    falsa.estado.modoPorFinal.set("0007", "recusar");
+    const { p, token } = await pedidoCartao();
+    expect(await dois(token)).toMatchObject({ ok: false, erro: expect.stringContaining("1º cartão (final 0007)") });
+    expect(falsa.transacao(`${p.numero}-2`)).toBeUndefined();
+    expect((await pagamentos(p.id)).map((x) => x.status)).toEqual(["recusado", "cancelado"]);
+  });
+
+  it("cancelamento que falha é refeito pela rotina, mesmo com o pedido ainda aguardando", async () => {
+    falsa.estado.modoPorFinal.set("1111", "recusar");
+    falsa.estado.falharCancelamento = 1;
+    const { p, token } = await pedidoCartao();
+    expect(await dois(token)).toMatchObject({ ok: false });
+    expect((await pagamentos(p.id))[0]).toMatchObject({ status: "autorizado", tentativasAcerto: 1 });
+    // o cartão que ficou aberto não impede uma nova tentativa
+    expect((await situacaoDoCartao(token)).emCurso).toBe(false);
+    await rotinaCartoes(daqui(5));
+    expect((await pagamentos(p.id))[0]).toMatchObject({ status: "cancelado" });
+    expect(falsa.transacao(`${p.numero}-1`)!.status).toBe("canceled");
+  });
+
+  it("3DS nos dois: volta do 1º banco oferece o 2º; os dois confirmados viram Pago", async () => {
+    falsa.estado.modo = "3ds";
+    const { p, token } = await pedidoCartao();
+    const r = await dois(token);
+    expect(r).toMatchObject({ ok: true, status: "autenticar" });
+    const [pg1, pg2] = await pagamentos(p.id);
+    expect(r).toMatchObject({ url: expect.stringContaining(pg1.tid!) });
+    expect([pg1.urlAutenticacao, pg2.urlAutenticacao?.includes(pg2.tid!)]).toEqual([null, true]);
+    falsa.autenticar(pg1.tid!, true);
+    await retornoDoBanco(token, "ok", [0], pg1.id);
+    expect((await pagamentos(p.id)).map((x) => x.status)).toEqual(["autorizado", "autenticando"]);
+    const s = await situacaoDoCartao(token);
+    expect(s).toMatchObject({ emCurso: false, autenticar: { ordem: "2º", final: "1111", url: expect.stringContaining(pg2.tid!) }, pendentes: [] });
+    falsa.autenticar(pg2.tid!, true);
+    await retornoDoBanco(token, "ok", [0], pg2.id);
+    expect(await pedidoAtual(p.id)).toMatchObject({ status: "pago" });
+    expect((await pagamentos(p.id)).map((x) => [x.status, x.tresDS, x.urlAutenticacao])).toEqual([
+      ["capturado", true, null],
+      ["capturado", true, null],
+    ]);
+    expect((await ultimaAnalise(p.id)).sinais).toContainEqual(expect.objectContaining({ codigo: "autenticado_3ds" }));
+  });
+
+  it("3DS: o 2º não é confirmado em 20 minutos e o 1º é cancelado", async () => {
+    falsa.estado.modo = "3ds";
+    const { p, token } = await pedidoCartao();
+    await dois(token);
+    const [pg1] = await pagamentos(p.id);
+    falsa.autenticar(pg1.tid!, true);
+    await retornoDoBanco(token, "ok", [0], pg1.id);
+    await rotinaCartoes(daqui(25));
+    expect((await pagamentos(p.id)).map((x) => x.status)).toEqual(["cancelado", "abandonado"]);
+    expect(falsa.transacao(`${p.numero}-1`)!.status).toBe("canceled");
+    expect((await situacaoDoCartao(token)).ultimaRecusa).toContain("2º cartão (final 1111): A autenticação no banco não foi concluída");
+  });
+
+  it("estorno passa de um cartão para o outro", async () => {
+    const u = await admin();
+    const quem = { id: u.id, nome: u.nome };
+    const { p, token } = await pedidoCartao();
+    await dois(token);
+    const segundo = p.totalCentavos - 30_000;
+    expect(await cartaoEstornavel(p.id)).toEqual({ final: "1111 e 0007", disponivelCentavos: p.totalCentavos });
+    expect(await estornarNoCartao(p.id, segundo + 10_000, "devolução", quem)).toEqual({ ok: true, final: "1111 e 0007" });
+    expect(falsa.transacao(`${p.numero}-2`)).toMatchObject({ estornado: segundo, status: "canceled" });
+    expect(falsa.transacao(`${p.numero}-1`)).toMatchObject({ estornado: 10_000, status: "captured" });
+    expect((await pagamentos(p.id)).map((x) => x.estornadoCentavos)).toEqual([10_000, segundo]);
+    expect(await cartaoEstornavel(p.id)).toMatchObject({ disponivelCentavos: 20_000 });
+  });
+
+  it("valida antes de ir à Rede: mesmo cartão, valor fora do limite e recurso desligado", async () => {
+    const { p, token } = await pedidoCartao();
+    const n = falsa.estado.transacoes.length;
+    expect(await dois(token, 30_000, { outro: NUMERO })).toMatchObject({ ok: false, erro: "Use dois cartões diferentes." });
+    expect(await dois(token, 500)).toMatchObject({ ok: false, erro: expect.stringContaining("pelo menos") });
+    expect(await dois(token, p.totalCentavos)).toMatchObject({ ok: false });
+    delete process.env.REDE_DOIS_CARTOES;
+    expect(await dois(token)).toMatchObject({ ok: false, erro: expect.stringContaining("não está disponível") });
+    process.env.REDE_DOIS_CARTOES = "sim";
+    expect(falsa.estado.transacoes).toHaveLength(n);
   });
 });

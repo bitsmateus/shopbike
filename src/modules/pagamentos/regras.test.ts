@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   aparelho3DS,
   binEFinal,
+  cartaoDaCobranca,
   configRede,
+  dividirEmDoisCartoes,
+  doisCartoesLigado,
+  situacaoDoGrupo,
   esperaAcertoMin,
   lerAutorizacao,
   lerCancelamento,
@@ -148,5 +152,45 @@ describe("recusas e limites", () => {
   });
   it("espera entre tentativas de captura/cancelamento cresce até 1 h", () => {
     expect([1, 2, 3, 4, 5, 6, 7].map(esperaAcertoMin)).toEqual([2, 4, 8, 16, 32, 60, 60]);
+  });
+});
+
+describe("2 cartões (Passo 19)", () => {
+  it("divide o total e ajusta as parcelas de cada parte à parcela mínima", () => {
+    expect(dividirEmDoisCartoes(100_000, 30_000, 10)).toEqual({ ok: true, partes: [{ valorCentavos: 30_000, parcelas: 6 }, { valorCentavos: 70_000, parcelas: 10 }] });
+    expect(dividirEmDoisCartoes(100_000, 4_000, 10)).toMatchObject({ ok: true, partes: [{ parcelas: 1 }, { valorCentavos: 96_000, parcelas: 10 }] });
+    expect(dividirEmDoisCartoes(100_000, 50_000, 1)).toMatchObject({ ok: true, partes: [{ parcelas: 1 }, { parcelas: 1 }] });
+  });
+
+  it("recusa parte abaixo do mínimo, a soma errada e pedido pequeno", () => {
+    expect(dividirEmDoisCartoes(100_000, 999, 1)).toMatchObject({ ok: false });
+    expect(dividirEmDoisCartoes(100_000, 99_500, 1)).toMatchObject({ ok: false });
+    expect(dividirEmDoisCartoes(100_000, 100_000, 1)).toMatchObject({ ok: false });
+    expect(dividirEmDoisCartoes(1_500, 750, 1)).toMatchObject({ ok: false, erro: expect.stringContaining("não pode ser dividido") });
+    expect(dividirEmDoisCartoes(2_000, 1_000, 1)).toMatchObject({ ok: true });
+  });
+
+  it("situação da cobrança pelas partes", () => {
+    expect(situacaoDoGrupo(["autorizado"])).toBe("completa");
+    expect(situacaoDoGrupo(["autorizado", "capturado"])).toBe("completa");
+    expect(situacaoDoGrupo(["autorizado", "autenticando"])).toBe("aguardando");
+    expect(situacaoDoGrupo(["autorizado", "desconhecido"])).toBe("aguardando");
+    expect(situacaoDoGrupo(["autorizado", "recusado"])).toBe("falhou");
+    expect(situacaoDoGrupo(["abandonado", "autenticando"])).toBe("falhou");
+    expect(situacaoDoGrupo(["recusado", "cancelado"])).toBe("falhou");
+    expect(situacaoDoGrupo([])).toBe("aguardando");
+  });
+
+  it("antifraude: titular e 3DS valem só se valem nos dois cartões", () => {
+    const a = { bin: "544828", final: "0007", titularConfere: true, tresDS: true };
+    const b = { bin: "411111", final: "1111", titularConfere: false, tresDS: false };
+    expect(cartaoDaCobranca([a])).toEqual({ chaves: ["544828|0007"], titularConfere: true, tresDS: true });
+    expect(cartaoDaCobranca([a, b])).toEqual({ chaves: ["544828|0007", "411111|1111"], titularConfere: false, tresDS: false });
+    expect(cartaoDaCobranca([])).toBeNull();
+  });
+
+  it("desligado por padrão", () => {
+    expect(doisCartoesLigado({})).toBe(false);
+    expect(doisCartoesLigado({ REDE_DOIS_CARTOES: "sim" })).toBe(true);
   });
 });

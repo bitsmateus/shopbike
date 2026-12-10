@@ -48,7 +48,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 | 16 | Carrinho persistente, frete por CEP, cupom; pedido e reserva de estoque | ✅ (+ pagar na retirada, 10/12/2026) |
 | 17 | Cartão pela e.Rede com 3DS (porta do `rede.js` do `sbplace`), no sandbox | ✅ base pronta e testada contra uma Rede falsa (autorização sem captura, 3DS, captura e cancelamento ligados ao antifraude); ⏳ PV e token de sandbox da Rede para conferir captura, cancelamento e 3DS |
 | 18 | Pix com QR dinâmico e baixa automática | ⏳ Pix pela Rede (decidido); credenciais da Rede |
-| 19 | 2 cartões e Pix + cartão, com estorno automático se uma parte falhar | ✅ estorno automático do cartão capturado (pedido e troca, 10/12/2026); ⏳ 2 cartões, Pix + cartão |
+| 19 | 2 cartões e Pix + cartão, com estorno automático se uma parte falhar | ✅ estorno automático do cartão capturado (pedido e troca) e 2 cartões contra a Rede falsa, desligado até o texto das páginas mudar (10/12/2026); ⏳ Pix + cartão (com o 18) |
 
 ## Etapa 5 · Antifraude (§5.8)
 

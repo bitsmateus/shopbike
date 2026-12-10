@@ -904,6 +904,10 @@ export const pagamento = pgTable(
     gateway: text("gateway").notNull().default("rede"),
     /** referência única na Rede: número do pedido + tentativa (ex.: 10234-2) */
     referencia: text("referencia").notNull().unique(),
+    /** cobrança dividida em 2 cartões: as duas partes têm o mesmo grupo (a referência da 1ª); 1 cartão: a própria referência */
+    grupo: text("grupo").notNull(),
+    /** página do banco (3DS) enquanto a autenticação está aberta: a do 2º cartão é oferecida na volta do 1º */
+    urlAutenticacao: text("url_autenticacao"),
     valorCentavos: integer("valor_centavos").notNull(),
     parcelas: integer("parcelas").notNull(),
     /** enviando | autenticando | autorizado | capturado | cancelado | recusado | desconhecido | abandonado | erro */
@@ -933,6 +937,7 @@ export const pagamento = pgTable(
   (t) => [
     index("pagamento_pedido").on(t.pedidoId),
     index("pagamento_status").on(t.status),
+    index("pagamento_grupo").on(t.grupo),
     check("pagamento_status_valido", sql`${t.status} in ('enviando', 'autenticando', 'autorizado', 'capturado', 'cancelado', 'recusado', 'desconhecido', 'abandonado', 'erro')`),
     check("pagamento_valor", sql`${t.valorCentavos} > 0`),
     check("pagamento_estornado", sql`${t.estornadoCentavos} between 0 and ${t.valorCentavos}`),

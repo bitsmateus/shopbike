@@ -19,8 +19,8 @@ export default async function PedidoConcluido({ params }: Props) {
   if (!p) notFound();
   // cartão esperando o banco (3DS) ou sem resposta da Rede: confere antes de mostrar
   let cartao = p.formaPagamento === "cartao" && p.status === "aguardando_pagamento" ? await situacaoDoCartao(token) : null;
-  if (cartao?.pendenteId) {
-    await resolverPagamento(cartao.pendenteId);
+  if (cartao?.pendentes.length) {
+    for (const id of cartao.pendentes) await resolverPagamento(id);
     p = (await pedidoPorToken(token)) ?? p;
     cartao = p.status === "aguardando_pagamento" ? await situacaoDoCartao(token) : null;
   }
@@ -75,7 +75,16 @@ export default async function PedidoConcluido({ params }: Props) {
           {retirada ? (
             <p className="mt-4 text-sm text-muted">Venha retirar na loja e pague na hora (Pix, cartão ou dinheiro). Leve um documento com foto.</p>
           ) : cartao?.disponivel ? (
-            <CartaoPedido token={token} totalCentavos={p.totalCentavos} parcelas={p.parcelas} emCurso={cartao.emCurso} tentativasRestantes={cartao.tentativasRestantes} ultimaRecusa={cartao.ultimaRecusa} />
+            <CartaoPedido
+              token={token}
+              totalCentavos={p.totalCentavos}
+              parcelas={p.parcelas}
+              emCurso={cartao.emCurso}
+              autenticar={cartao.autenticar}
+              doisCartoes={cartao.doisCartoes}
+              tentativasRestantes={cartao.tentativasRestantes}
+              ultimaRecusa={cartao.ultimaRecusa}
+            />
           ) : cartao ? (
             <p className="mt-4 text-sm text-muted">O pagamento com cartão está indisponível no momento. Fale com a gente no WhatsApp que finalizamos por lá.</p>
           ) : (

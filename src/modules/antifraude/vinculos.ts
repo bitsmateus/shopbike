@@ -129,8 +129,8 @@ export function dadosDoPedido(p: {
   entrega?: EnderecoMin | null;
   cobranca?: EnderecoMin | null;
   aparelho?: string | null;
-  /** chave do cartão usado (6 primeiros | 4 últimos), quando o pedido já tem pagamento */
-  cartao?: string | null;
+  /** chave(s) do(s) cartão(ões) usado(s) (6 primeiros | 4 últimos), quando o pedido já tem pagamento */
+  cartao?: string | string[] | null;
 }): Dado[] {
   const lista: (Dado | null)[] = [
     { tipo: "documento", valor: digitos(p.documento) },
@@ -139,7 +139,7 @@ export function dadosDoPedido(p: {
     ((v) => (v ? { tipo: "endereco" as const, valor: v } : null))(p.entrega ? chaveEndereco(p.entrega) : null),
     ((v) => (v ? { tipo: "endereco" as const, valor: v } : null))(p.cobranca ? chaveEndereco(p.cobranca) : null),
     p.aparelho && normalizarDado("aparelho", p.aparelho) ? { tipo: "aparelho", valor: p.aparelho } : null,
-    p.cartao && /^\d{6}\|\d{4}$/.test(p.cartao) ? { tipo: "cartao", valor: p.cartao } : null,
+    ...[p.cartao ?? []].flat().map((c): Dado | null => (/^\d{6}\|\d{4}$/.test(c) ? { tipo: "cartao", valor: c } : null)),
   ];
   const vistos = new Set<string>();
   return lista.filter((d): d is Dado => {

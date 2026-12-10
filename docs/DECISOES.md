@@ -1006,3 +1006,39 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
 - **Pix e pedidos sem cartão capturado** continuam com o estorno marcado à mão (o do Pix entra com o Passo 18).
 - **TODO(confirmar) no sandbox da ShopBike:** estorno parcial no mesmo dia da captura (algumas adquirentes só aceitam cancelamento total no D0) e os códigos de retorno do estorno (359, 360).
 - **Teste prático (imagem de produção, Rede falsa):** pedido pago no cartão, cancelado com estorno pendente; "Estornar no cartão (Rede)" no painel deixou o pedido com "estorno feito", o pagamento com R$ 9,00 de R$ 9,00 estornado, a transação cancelada na Rede falsa e a auditoria "Estornou R$ 9,00 do pedido #100012 no cartão, pela Rede". Dados apagados e o container voltou sem a Rede.
+
+## 10/12/2026 · Passo 19 (parte 1): pagar o pedido com 2 cartões
+
+- **Onde:** na página do pedido, junto do cartão, a escolha "1 cartão / 2 cartões". O cliente diz quanto vai no 1º cartão; o resto vai no 2º. Os dois números vão juntos para o servidor e seguem para a Rede só em memória, como no Passo 17.
+- **Desligado por padrão** (`REDE_DOIS_CARTOES=sim` liga). Motivo: as páginas institucionais publicadas em 08/12/2026 dizem que não há pagamento com 2 cartões; ligar junto com a mudança do texto.
+- **Regras da divisão** (`dividirEmDoisCartoes`, com teste):
+  - cada parte com pelo menos R$ 10,00, e as duas somam o total do pedido;
+  - cada cartão usa as parcelas do pedido, limitadas pela parcela mínima da loja (R$ 50) no valor da parte. Exemplo: pedido em 10x, parte de R$ 300 → 6x;
+  - os dois cartões precisam ser diferentes.
+- **Como cobra:** as duas partes formam uma cobrança (coluna `grupo` na tabela `pagamento`; 1 cartão = grupo de 1, e o fluxo é o mesmo).
+  - Cada cartão é autorizado sem captura. O 2º só vai para a Rede se o 1º não foi recusado.
+  - Se uma parte é recusada, abandonada no banco ou dá erro, a autorização da outra é cancelada na Rede e nada é cobrado. O cancelamento que falha é refeito pela rotina (2, 4, 8… min), mesmo com o pedido ainda aguardando pagamento.
+  - Só com as duas autorizadas o pedido passa pelo antifraude (uma análise só). Pago → as duas são capturadas; em análise → ficam seguras até a decisão.
+- **3DS nos dois cartões:** o cliente vai ao banco do 1º; na volta, a página mostra "Confirmar no banco" para o 2º. O link do banco fica em `pagamento.url_autenticacao` até ser usado; não é dado do cartão. Se o 2º não for confirmado em 20 minutos, a cobrança é desfeita.
+- **Antifraude:**
+  - os dois cartões entram na rede de vínculos e na lista de bloqueio;
+  - "titular diferente" vale se um dos dois não confere;
+  - o −30 do 3DS só vale se os dois passaram pelo banco;
+  - "mais de 2 cartões" continua contando os cartões tentados.
+- **Limite de tentativas:** 5 cobranças por pedido (uma cobrança com 2 cartões conta como 1).
+- **Estorno:** o estorno no cartão (pedido com estorno pendente ou troca) passa de um cartão para o outro, começando pelo último.
+  - Se a Rede recusar no meio, a mensagem diz quanto já foi devolvido.
+  - Correção junto: a reserva do valor do estorno agora é feita por cartão (antes, com 2 cartões capturados, marcaria os dois).
+- **Painel:** cada cartão aparece com o próprio valor, em ordem.
+- **Testes:**
+  - unidade: divisão, situação da cobrança, cartão para o antifraude, chaves de vínculo;
+  - integração contra a Rede falsa (8 testes): os dois aprovados, 2º recusado, 1º recusado, cancelamento que falha e é refeito pela rotina, 3DS nos dois, 2º não confirmado em 20 minutos, estorno passando de um cartão para o outro e validações.
+  - A Rede falsa ganhou um modo por final do cartão, para recusar só um deles.
+- **Teste prático (imagem de produção, Rede falsa, R$ 27,00 em R$ 10,00 + R$ 17,00):**
+  - os dois aprovados → "Pedido confirmado!" e as duas capturadas;
+  - 2º recusado → a mensagem aparece e a autorização do 1º é cancelada na Rede;
+  - 3DS nos dois → banco do 1º, a volta oferece o 2º, depois "Pedido confirmado!";
+  - estorno pendente pelo painel → R$ 10,00 + R$ 17,00 devolvidos e a auditoria "Estornou R$ 27,00…";
+  - números e nome impresso não aparecem no banco nem no log;
+  - dados apagados e o container voltou sem a Rede.
+- **Fica para depois:** Pix + cartão e Pix + 2 cartões (com o Pix, Passo 18). TODO(confirmar) no sandbox: a Rede aceita duas autorizações do mesmo pedido com referências diferentes (`10234-1`, `10234-2`).

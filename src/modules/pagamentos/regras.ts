@@ -7,6 +7,8 @@
  * confere com o comprador.
  */
 
+import { PARCELA_MINIMA_CENTAVOS } from "@/modules/precos/parcelamento";
+
 /* ================================================================ configuração */
 
 export type AmbienteRede = "sandbox" | "producao";
@@ -282,3 +284,45 @@ export const ROTULO_STATUS_PAGAMENTO: Record<string, string> = {
   abandonado: "Autenticação abandonada",
   erro: "Erro de configuração",
 };
+
+/* ================================================================ 2 cartões (Passo 19) */
+
+/** Liga a divisão em 2 cartões na página do pedido. Desligada por padrão: as páginas institucionais ainda dizem que não há. */
+export const doisCartoesLigado = (env: Env = process.env) => env.REDE_DOIS_CARTOES === "sim";
+
+/** Menor valor de cada parte. */
+export const PARTE_MINIMA_CENTAVOS = 1_000;
+
+export type Parte = { valorCentavos: number; parcelas: number };
+
+/**
+ * Divide o total do pedido em 2 cartões. Cada parte usa as parcelas do pedido, limitadas pela parcela
+ * mínima no valor da parte (R$ 300 em 10x no pedido vira 6x numa parte de R$ 300; nunca menos de 1x).
+ */
+export function dividirEmDoisCartoes(totalCentavos: number, primeiraCentavos: number, parcelasPedido: number): { ok: true; partes: [Parte, Parte] } | { ok: false; erro: string } {
+  const p1 = Math.round(primeiraCentavos);
+  const p2 = totalCentavos - p1;
+  if (!Number.isInteger(totalCentavos) || totalCentavos < 2 * PARTE_MINIMA_CENTAVOS) return { ok: false, erro: "Este pedido não pode ser dividido em 2 cartões." };
+  if (!(p1 >= PARTE_MINIMA_CENTAVOS && p2 >= PARTE_MINIMA_CENTAVOS)) return { ok: false, erro: `Cada cartão precisa pagar pelo menos ${(PARTE_MINIMA_CENTAVOS / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.` };
+  const parcelas = (v: number) => Math.max(1, Math.min(parcelasPedido, Math.floor(v / PARCELA_MINIMA_CENTAVOS)));
+  return { ok: true, partes: [{ valorCentavos: p1, parcelas: parcelas(p1) }, { valorCentavos: p2, parcelas: parcelas(p2) }] };
+}
+
+/** Status que encerram uma parte sem cobrança: o grupo inteiro é desfeito. */
+export const STATUS_FALHOS = ["recusado", "abandonado", "erro", "cancelado"] as const;
+
+/**
+ * Situação de uma cobrança (1 ou 2 cartões) pelo status das partes: falhou se alguma parte falhou
+ * (as autorizadas são canceladas), completa se todas estão autorizadas ou capturadas, senão aguardando.
+ */
+export function situacaoDoGrupo(status: string[]): "falhou" | "completa" | "aguardando" {
+  if (status.some((s) => (STATUS_FALHOS as readonly string[]).includes(s))) return "falhou";
+  if (status.length && status.every((s) => s === "autorizado" || s === "capturado")) return "completa";
+  return "aguardando";
+}
+
+/** Para o antifraude: com 2 cartões, o titular confere só se confere nos dois, e o 3DS vale só se os dois passaram. */
+export function cartaoDaCobranca(partes: { bin: string; final: string; titularConfere: boolean; tresDS: boolean }[]) {
+  if (!partes.length) return null;
+  return { chaves: partes.map((p) => `${p.bin}|${p.final}`), titularConfere: partes.every((p) => p.titularConfere), tresDS: partes.every((p) => p.tresDS) };
+}

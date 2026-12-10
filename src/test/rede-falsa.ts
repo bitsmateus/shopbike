@@ -31,6 +31,8 @@ export type TransacaoFalsa = {
 export function redeFalsa(o: { pv: string; token: string }) {
   const estado = {
     modo: "aprovar" as ModoRede,
+    /** modo só para o cartão com este final (2 cartões: um aprova, o outro recusa) */
+    modoPorFinal: new Map<string, ModoRede>(),
     transacoes: [] as TransacaoFalsa[],
     chamadas: [] as { metodo: string; rota: string }[],
     /** próximas N capturas / cancelamentos respondem 503 */
@@ -104,13 +106,14 @@ export function redeFalsa(o: { pv: string; token: string }) {
         codigo: "00",
         mensagem: "Success.",
       };
-      if (estado.modo === "recusar") Object.assign(t, { status: "denied", codigo: "101", mensagem: "Unauthorized. Problems on the card, contact the issuer." });
-      if (estado.modo === "cvv_errado") Object.assign(t, { status: "denied", codigo: "119", mensagem: "SecurityCode: Invalid parameter format." });
-      if (estado.modo === "parcelas") Object.assign(t, { status: "denied", codigo: "57", mensagem: "Installments: Invalid value." });
+      const modo = estado.modoPorFinal.get(t.final) ?? estado.modo;
+      if (modo === "recusar") Object.assign(t, { status: "denied", codigo: "101", mensagem: "Unauthorized. Problems on the card, contact the issuer." });
+      if (modo === "cvv_errado") Object.assign(t, { status: "denied", codigo: "119", mensagem: "SecurityCode: Invalid parameter format." });
+      if (modo === "parcelas") Object.assign(t, { status: "denied", codigo: "57", mensagem: "Installments: Invalid value." });
       estado.transacoes.push(t);
       // a Rede aprovou, mas a resposta se perdeu no caminho
-      if (estado.modo === "sem_resposta") return responder(res, 500, { message: "Internal error" });
-      if (estado.modo === "3ds" && t.tresDS) {
+      if (modo === "sem_resposta") return responder(res, 500, { message: "Internal error" });
+      if (modo === "3ds" && t.tresDS) {
         const urls = (c.urls as { kind: string; url: string }[]) ?? [];
         t.urls = { ok: urls.find((u) => u.kind === "threeDSecureSuccess")?.url ?? "", falha: urls.find((u) => u.kind === "threeDSecureFailure")?.url ?? "" };
         Object.assign(t, { status: "pending", codigo: "220", mensagem: "Transaction request with authentication received. Redirect URL sent" });

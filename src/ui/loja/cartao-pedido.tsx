@@ -1,14 +1,16 @@
 "use client";
 
 /*
- * Pagamento com cartão na página do pedido (Passo 17). O cartão vai direto para a ação do servidor,
- * que o leva à Rede em memória; aqui ele vive só no estado do formulário e é apagado ao enviar.
- * Com 3DS, o cliente segue para a página do banco e volta para esta mesma tela.
+ * Pagamento com cartão na página do pedido (Passos 17 e 19). Os cartões vão direto para a ação do
+ * servidor, que os leva à Rede em memória; aqui eles vivem só no estado do formulário e o CVV é
+ * apagado ao enviar. Com 3DS, o cliente segue para a página do banco e volta para esta mesma tela;
+ * com 2 cartões e 3DS nos dois, a volta do 1º oferece o banco do 2º.
  */
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { reais } from "@/lib/format";
-import { pagarComCartaoNaLoja } from "@/modules/pagamentos/acoes-loja";
+import { cn, reais } from "@/lib/format";
+import { dividirEmDoisCartoes, PARTE_MINIMA_CENTAVOS } from "@/modules/pagamentos";
+import { pagarComCartaoNaLoja, pagarComDoisCartoesNaLoja } from "@/modules/pagamentos/acoes-loja";
 import { valorParcela } from "@/modules/precos/parcelamento";
 import { Icon } from "@/ui/icons";
 import { Campo } from "./pagamento";
@@ -18,18 +20,35 @@ type Props = {
   totalCentavos: number;
   parcelas: number;
   emCurso: boolean;
+  /** 2 cartões: o 1º já voltou do banco, falta confirmar o outro */
+  autenticar: { url: string; ordem: string; final: string } | null;
+  doisCartoes: boolean;
   tentativasRestantes: number;
   ultimaRecusa: string | null;
 };
 
-const so = (s: string, n: number) => s.replace(/\D/g, "").slice(0, n);
+type Dados = { numero: string; titular: string; validade: string; cvv: string };
+const VAZIO: Dados = { numero: "", titular: "", validade: "", cvv: "" };
 
-export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, tentativasRestantes, ultimaRecusa }: Props) {
+const so = (s: string, n: number) => s.replace(/\D/g, "").slice(0, n);
+/** "150,00" ou "150" → 15000 centavos */
+const centavosDe = (s: string) => {
+  const [r = "", c = ""] = s.replace(/[^\d,]/g, "").split(",");
+  return Number(r || 0) * 100 + Number((c + "00").slice(0, 2));
+};
+const paraEnvio = (d: Dados) => {
+  const [mes = "", ano = ""] = d.validade.split("/");
+  return { numero: d.numero, titular: d.titular, mes, ano, cvv: d.cvv };
+};
+const textoParcelas = (valor: number, parcelas: number) => (parcelas > 1 ? `${parcelas}x de ${reais(valorParcela(valor, parcelas))}` : `${reais(valor)} em 1x`);
+
+export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, autenticar, doisCartoes, tentativasRestantes, ultimaRecusa }: Props) {
   const router = useRouter();
-  const [numero, setNumero] = useState("");
-  const [titular, setTitular] = useState("");
-  const [validade, setValidade] = useState("");
-  const [cvv, setCvv] = useState("");
+  const podeDividir = doisCartoes && totalCentavos >= 2 * PARTE_MINIMA_CENTAVOS;
+  const [dois, setDois] = useState(false);
+  const [c1, setC1] = useState<Dados>(VAZIO);
+  const [c2, setC2] = useState<Dados>(VAZIO);
+  const [primeira, setPrimeira] = useState(((Math.round(totalCentavos / 2) / 100).toFixed(2)).replace(".", ","));
   const [erro, setErro] = useState<string | null>(ultimaRecusa);
   const [indo, comecar] = useTransition();
 
@@ -40,6 +59,18 @@ export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, tentativ
     return () => clearInterval(t);
   }, [emCurso, router]);
 
+  if (autenticar)
+    return (
+      <div className="mt-4 rounded-2xl bg-snow p-4 text-sm" role="status">
+        <p>
+          O outro cartão já foi autorizado. Falta o banco confirmar o {autenticar.ordem} cartão (final {autenticar.final}).
+        </p>
+        <a href={autenticar.url} className="mt-3 inline-flex h-11 items-center rounded-full bg-red px-6 font-semibold text-white hover:bg-red-600">
+          Confirmar no banco
+        </a>
+        <p className="mt-2 text-xs text-muted">Se não confirmar em 20 minutos, a cobrança nos 2 cartões é desfeita e nada é cobrado.</p>
+      </div>
+    );
   if (emCurso)
     return (
       <p className="mt-4 flex items-center gap-2 rounded-2xl bg-snow p-4 text-sm" role="status" aria-live="polite">
@@ -49,43 +80,95 @@ export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, tentativ
   if (tentativasRestantes <= 0)
     return <p className="mt-4 rounded-2xl bg-snow p-4 text-sm">{ultimaRecusa ?? "O pagamento não foi concluído."} Chegou o limite de tentativas neste pedido: fale com a gente no WhatsApp.</p>;
 
+  const divisao = dois ? dividirEmDoisCartoes(totalCentavos, centavosDe(primeira), parcelas) : null;
+
   const enviar = (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
-    const [mes = "", ano = ""] = validade.split("/");
-    const dados = { token, cartao: { numero, titular, mes, ano, cvv }, aparelho: { colorDepth: screen.colorDepth, screenHeight: screen.height, screenWidth: screen.width, timeZoneOffset: Math.round(new Date().getTimezoneOffset() / 60) } };
-    setCvv("");
+    if (divisao && !divisao.ok) return setErro(divisao.erro);
+    const aparelho = { colorDepth: screen.colorDepth, screenHeight: screen.height, screenWidth: screen.width, timeZoneOffset: Math.round(new Date().getTimezoneOffset() / 60) };
+    const pedidoDois = dois ? { token, cartoes: [paraEnvio(c1), paraEnvio(c2)], primeiraCentavos: centavosDe(primeira), aparelho } : null;
+    const pedidoUm = { token, cartao: paraEnvio(c1), aparelho };
+    setC1((d) => ({ ...d, cvv: "" }));
+    setC2((d) => ({ ...d, cvv: "" }));
     comecar(async () => {
-      const r = await pagarComCartaoNaLoja(dados);
+      const r = pedidoDois ? await pagarComDoisCartoesNaLoja(pedidoDois) : await pagarComCartaoNaLoja(pedidoUm);
       if (!r.ok) return setErro(r.erro);
       if (r.status === "autenticar") {
         window.location.assign(r.url);
         return;
       }
-      setNumero("");
-      setValidade("");
+      setC1(VAZIO);
+      setC2(VAZIO);
       router.refresh();
     });
   };
 
-  const parcela = valorParcela(totalCentavos, parcelas);
+  const botao = dois ? "Pagar com os 2 cartões" : parcelas > 1 ? `Pagar ${parcelas}x de ${reais(valorParcela(totalCentavos, parcelas))}` : `Pagar ${reais(totalCentavos)}`;
   return (
     <form onSubmit={enviar} className="mt-5 space-y-3" aria-label="Pagar com cartão de crédito">
-      <Campo
-        label="Número do cartão"
-        inputMode="numeric"
-        autoComplete="cc-number"
-        placeholder="0000 0000 0000 0000"
-        required
-        value={numero}
-        onChange={(e) =>
-          setNumero(
-            so(e.target.value, 19)
-              .replace(/(\d{4})(?=\d)/g, "$1 "),
-          )
-        }
-      />
-      <Campo label="Nome impresso no cartão" autoComplete="cc-name" placeholder="Como está no cartão" required maxLength={40} value={titular} onChange={(e) => setTitular(e.target.value)} />
+      {podeDividir && (
+        <div role="radiogroup" aria-label="Quantos cartões" className="grid grid-cols-2 gap-2">
+          {[false, true].map((d) => (
+            <button
+              key={String(d)}
+              type="button"
+              role="radio"
+              aria-checked={dois === d}
+              onClick={() => setDois(d)}
+              className={cn("rounded-full px-4 py-2 text-sm font-semibold ring-1 transition", dois === d ? "bg-white ring-2 ring-ink" : "bg-snow ring-transparent hover:ring-line-2")}
+            >
+              {d ? "2 cartões" : "1 cartão"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {dois ? (
+        <>
+          <Campo label="Valor no 1º cartão (R$)" inputMode="decimal" required value={primeira} onChange={(e) => setPrimeira(e.target.value.replace(/[^\d,]/g, "").slice(0, 12))} />
+          {divisao?.ok ? (
+            <p className="text-xs text-muted">
+              1º cartão: {textoParcelas(divisao.partes[0].valorCentavos, divisao.partes[0].parcelas)} · 2º cartão: {textoParcelas(divisao.partes[1].valorCentavos, divisao.partes[1].parcelas)}
+            </p>
+          ) : (
+            divisao && <p className="text-xs font-semibold text-danger">{divisao.erro}</p>
+          )}
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-semibold">1º cartão</legend>
+            <CamposCartao dados={c1} mudar={setC1} />
+          </fieldset>
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-semibold">2º cartão</legend>
+            <CamposCartao dados={c2} mudar={setC2} />
+          </fieldset>
+        </>
+      ) : (
+        <CamposCartao dados={c1} mudar={setC1} />
+      )}
+
+      {erro && (
+        <p className="rounded-2xl bg-danger-50 p-3 text-sm font-semibold text-danger" role="alert">
+          {erro}
+        </p>
+      )}
+      <button type="submit" disabled={indo} className="h-12 w-full rounded-full bg-red font-semibold text-white transition hover:bg-red-600 disabled:opacity-60">
+        {indo ? "Processando…" : botao}
+      </button>
+      <p className="flex items-center gap-1.5 text-xs text-muted">
+        <Icon name="lock" className="size-3.5" /> Os dados do cartão vão direto para a Rede e não ficam salvos. Seu banco pode pedir uma confirmação no app.
+      </p>
+      {dois && <p className="text-xs text-muted">Se um dos cartões for recusado, a autorização do outro é cancelada e nada é cobrado.</p>}
+    </form>
+  );
+}
+
+function CamposCartao({ dados, mudar }: { dados: Dados; mudar: (f: (d: Dados) => Dados) => void }) {
+  const set = (k: keyof Dados, v: string) => mudar((d) => ({ ...d, [k]: v }));
+  return (
+    <>
+      <Campo label="Número do cartão" inputMode="numeric" autoComplete="cc-number" placeholder="0000 0000 0000 0000" required value={dados.numero} onChange={(e) => set("numero", so(e.target.value, 19).replace(/(\d{4})(?=\d)/g, "$1 "))} />
+      <Campo label="Nome impresso no cartão" autoComplete="cc-name" placeholder="Como está no cartão" required maxLength={40} value={dados.titular} onChange={(e) => set("titular", e.target.value)} />
       <div className="grid grid-cols-2 gap-3">
         <Campo
           label="Validade"
@@ -93,25 +176,14 @@ export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, tentativ
           placeholder="MM/AA"
           inputMode="numeric"
           required
-          value={validade}
+          value={dados.validade}
           onChange={(e) => {
             const d = so(e.target.value, 4);
-            setValidade(d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d);
+            set("validade", d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d);
           }}
         />
-        <Campo label="CVV" autoComplete="cc-csc" placeholder="123" inputMode="numeric" required value={cvv} onChange={(e) => setCvv(so(e.target.value, 4))} />
+        <Campo label="CVV" autoComplete="cc-csc" placeholder="123" inputMode="numeric" required value={dados.cvv} onChange={(e) => set("cvv", so(e.target.value, 4))} />
       </div>
-      {erro && (
-        <p className="rounded-2xl bg-danger-50 p-3 text-sm font-semibold text-danger" role="alert">
-          {erro}
-        </p>
-      )}
-      <button type="submit" disabled={indo} className="h-12 w-full rounded-full bg-red font-semibold text-white transition hover:bg-red-600 disabled:opacity-60">
-        {indo ? "Processando…" : parcelas > 1 ? `Pagar ${parcelas}x de ${reais(parcela)}` : `Pagar ${reais(totalCentavos)}`}
-      </button>
-      <p className="flex items-center gap-1.5 text-xs text-muted">
-        <Icon name="lock" className="size-3.5" /> Os dados do cartão vão direto para a Rede e não ficam salvos. Seu banco pode pedir uma confirmação no app.
-      </p>
-    </form>
+    </>
   );
 }

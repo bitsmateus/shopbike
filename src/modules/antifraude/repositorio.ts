@@ -13,6 +13,7 @@ import type { EnderecoPedido } from "@/db/schema";
 import { registrar } from "@/modules/auditoria";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import { cifrar, decifrar, sha256 } from "@/modules/auth/cripto";
+import { cartaoDaCobranca } from "@/modules/pagamentos";
 import { STATUS_VENDIDOS, type StatusPedido } from "@/modules/pedidos";
 import { dataParaApagar, FOTOS_DOCUMENTO, HORAS_LINK_DOCUMENTO, percentual, podeEnviarDocumento, regrasMaisFrequentes, ROTULO_CHARGEBACK, ROTULO_SITUACAO, type AcaoRisco, type ChargebackTipo, type FotoDocumento, type SituacaoChargeback, type StatusDocumento } from "./decisao";
 import { DIAS_CLIENTE_RECORRENTE, detectarSinais } from "./detectar";
@@ -133,8 +134,8 @@ export type EntradaAnalise = {
   cobranca: EnderecoPedido | null;
   aparelho?: string | null;
   totalCentavos: number;
-  /** cartão autorizado na Rede (Passo 17): chave 6 primeiros | 4 últimos, titular e 3DS */
-  cartao?: { chave: string; titularConfere: boolean; tresDS: boolean } | null;
+  /** cartão(ões) autorizado(s) na Rede (Passos 17 e 19): chaves 6 primeiros | 4 últimos, titular e 3DS de todos */
+  cartao?: { chaves: string[]; titularConfere: boolean; tresDS: boolean } | null;
 };
 
 export type ResultadoAnalise = { sinais: Sinal[]; nota: number; faixa: Faixa; motivos: Motivo[]; dados: Dado[]; ms: number };
@@ -143,7 +144,7 @@ export type ResultadoAnalise = { sinais: Sinal[]; nota: number; faixa: Faixa; mo
 export async function analisar(ex: Executor, e: EntradaAnalise, rr?: RegrasRisco): Promise<ResultadoAnalise> {
   const inicio = performance.now();
   const { regras, config } = rr ?? (await carregarRegras(ex));
-  const dados = dadosDoPedido({ ...e, cartao: e.cartao?.chave ?? null });
+  const dados = dadosDoPedido({ ...e, cartao: e.cartao?.chaves ?? null });
   const outroPedido = e.pedidoId ? ne(vinculo.pedidoId, e.pedidoId) : undefined;
 
   const naLista = dados.length
@@ -220,13 +221,13 @@ export async function entradaDoPedido(ex: Executor, pedidoId: string): Promise<E
     .from(vinculo)
     .where(and(eq(vinculo.pedidoId, pedidoId), eq(vinculo.tipo, "aparelho")))
     .limit(1);
-  // o cartão que vale é o da última autorização aprovada (as recusadas contam só como "cartões tentados")
-  const [pg] = await ex
-    .select({ bin: pagamento.bin, final: pagamento.final, titularConfere: pagamento.titularConfere, tresDS: pagamento.tresDS })
+  // os cartões que valem são os da última cobrança aprovada (1 ou 2 cartões); as recusadas contam só como "cartões tentados"
+  const aprovados = await ex
+    .select({ grupo: pagamento.grupo, bin: pagamento.bin, final: pagamento.final, titularConfere: pagamento.titularConfere, tresDS: pagamento.tresDS })
     .from(pagamento)
     .where(and(eq(pagamento.pedidoId, pedidoId), inArray(pagamento.status, ["autorizado", "capturado"])))
-    .orderBy(desc(pagamento.criadoEm))
-    .limit(1);
+    .orderBy(desc(pagamento.criadoEm));
+  const cartao = cartaoDaCobranca(aprovados.filter((a) => a.grupo === aprovados[0]?.grupo));
   return {
     pedidoId,
     documento: p.contato.documento,
@@ -237,7 +238,7 @@ export async function entradaDoPedido(ex: Executor, pedidoId: string): Promise<E
     cobranca: p.cobranca,
     aparelho: ap?.valor ?? null,
     totalCentavos: p.totalCentavos,
-    cartao: pg ? { chave: `${pg.bin}|${pg.final}`, titularConfere: pg.titularConfere, tresDS: pg.tresDS } : null,
+    cartao,
   };
 }
 
