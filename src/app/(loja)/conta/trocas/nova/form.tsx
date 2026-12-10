@@ -12,7 +12,6 @@ const campo = "w-full rounded-xl bg-white px-3 ring-1 ring-line-2 outline-none f
 export function FormTroca({ numero, itens, motivos }: { numero: number; itens: Item[]; motivos: { id: string; nome: string }[] }) {
   const router = useRouter();
   const [qtds, setQtds] = useState<Record<string, number>>(() => (itens.length === 1 && itens[0].disponivel === 1 ? { [itens[0].id]: 1 } : {}));
-  const [tipo, setTipo] = useState<"troca" | "devolucao">("troca");
   const [motivoId, setMotivoId] = useState("");
   const [descricao, setDescricao] = useState("");
   const [erro, setErro] = useState("");
@@ -22,7 +21,7 @@ export function FormTroca({ numero, itens, motivos }: { numero: number; itens: I
   const enviar = async () => {
     setOcupado(true);
     setErro("");
-    const r = await pedirTroca(numero, { tipo, motivoId, descricao, itens: Object.entries(qtds).map(([pedidoItemId, qtd]) => ({ pedidoItemId, qtd })) });
+    const r = await pedirTroca(numero, { tipo: "devolucao", motivoId, descricao, itens: Object.entries(qtds).map(([pedidoItemId, qtd]) => ({ pedidoItemId, qtd })) });
     setOcupado(false);
     if (!r.ok) return setErro(r.erro);
     router.push("/conta/trocas");
@@ -72,22 +71,7 @@ export function FormTroca({ numero, itens, motivos }: { numero: number; itens: I
           ))}
         </ul>
       </fieldset>
-      <fieldset>
-        <legend className="mb-2 text-sm font-semibold">O que você quer</legend>
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              ["troca", "Trocar (outro tamanho ou cor)"],
-              ["devolucao", "Devolver"],
-            ] as const
-          ).map(([v, r]) => (
-            <label key={v} className={`flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-medium ring-1 ${tipo === v ? "bg-ink text-white ring-ink" : "ring-line-2"}`}>
-              <input type="radio" name="tipo" value={v} checked={tipo === v} onChange={() => setTipo(v)} className="sr-only" />
-              {r}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <p className="rounded-2xl bg-snow px-4 py-3 text-sm text-muted">A ShopBike não faz troca de produtos. Você pode devolver em até 7 dias (arrependimento) ou pedir a garantia em caso de defeito; a resolução é por estorno ou vale-compra.</p>
       <label className="block">
         <span className="mb-1.5 block text-sm font-semibold">Motivo</span>
         <select aria-label="Motivo" className={`${campo} h-12`} value={motivoId} onChange={(e) => setMotivoId(e.target.value)} required>
@@ -101,7 +85,7 @@ export function FormTroca({ numero, itens, motivos }: { numero: number; itens: I
       </label>
       <label className="block">
         <span className="mb-1.5 block text-sm font-semibold">Conte o que aconteceu (opcional)</span>
-        <textarea className={`${campo} h-28 resize-none py-3`} value={descricao} onChange={(e) => setDescricao(e.target.value)} maxLength={1000} placeholder="Ex.: o quadro M ficou grande, quero o S" />
+        <textarea className={`${campo} h-28 resize-none py-3`} value={descricao} onChange={(e) => setDescricao(e.target.value)} maxLength={1000} placeholder="Ex.: o câmbio veio com defeito" />
       </label>
       {erro && (
         <p role="alert" className="rounded-2xl bg-danger-50 px-4 py-3 text-sm font-medium text-danger">

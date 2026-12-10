@@ -901,3 +901,45 @@ A exportação da Climba ainda não chegou. Esta parte cuida do que não depende
   - Travas: exige `pedidos.alterar`; é recusado no servidor quando `APP_AMBIENTE=producao` (o botão nem aparece); fica no histórico do pedido ("Simulação da homologação") e na auditoria (`pedido.simulacao_*`).
   - Sai quando os Passos 17, 18 e 22 entrarem? Fica: continua útil para testar na homologação depois da virada.
 - **Testes (correção da parte 2):** o `unico()` dos testes ganhou um trecho aleatório; dois arquivos em paralelo geravam o mesmo nome e um teste via o cliente do outro.
+
+## 10/12/2026 · Decisões pendentes da especificação (rodada com a NX)
+
+Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CONFIRMAR]** na especificação.
+
+- **Pagamentos:**
+  - boleto continua desligado; sem gateway reserva por enquanto; Pix pela Rede (o Passo 18 usa a Rede);
+  - forma manual: só **pagar na retirada**. Aparece no checkout só com a entrega "retirada na loja", sem desconto à vista (nem o do cartão 1x), e reserva o estoque por 48 h (`EXPIRA_RETIRADA_HORAS`, **[A CONFIRMAR o prazo]**). No painel, o detalhe do pedido ganhou **Confirmar pagamento na loja** (`pedidos.alterar`): usa o mesmo `confirmarPagamento`, então passa pelo antifraude, e fica no histórico e na auditoria (`pedido.pago_na_retirada`). O link de pagamento continua só com Pix e cartão (`FORMAS_ONLINE`). Migração 0027 (`pedido_forma_valida`);
+  - a combinar, depósito, financiamento e condicional não entram.
+- **Pedidos:**
+  - numeração continua a da Climba: último número + 1. O Passo 12 ajusta a sequência (`setval('pedido_numero', ...)`) depois de importar o histórico;
+  - histórico de pedidos da Climba: importado só para leitura, quando o servidor existir, para consulta;
+  - pedido sem pagamento expira em 30 min (o mesmo do Pix);
+  - status "Autorizado" saiu: NF autorizada é "Faturado". Migração 0025 converte o que houver e troca a regra do banco; os relatórios ainda leem "autorizado" para o histórico da Climba;
+  - frete como na Climba: contrato dos Correios e tabelas das transportadoras (São Miguel, Translovato, Jamef, Rodonaves, Coopex). Perguntar à ShopBike quais têm API.
+- **Antifraude:**
+  - pesos e faixas ficam como estão e são ajustados pelo painel com os pedidos reais;
+  - cliente recorrente: compra paga há mais de 30 dias;
+  - documento com selfie: link vale 72 h e as fotos são apagadas 90 dias depois da decisão;
+  - sem bureau de dados nem serviço de IP/VPN na virada (as regras "estado diferente" e "VPN" continuam pendentes no painel).
+- **Trocas:**
+  - a ShopBike não faz troca de produtos: só devolução (arrependimento, 7 dias) e garantia (defeito, 90 dias), resolvidas com estorno ou vale-compra. A área do cliente e o painel só abrem devolução; "Troca por outra peça" saiu das opções e as server functions recusam. O tipo "troca" fica no banco para ler histórico;
+  - vale-compra vale 365 dias, e o que sobrar de uma compra menor vira um vale novo. Como: o cupom ganhou `vale` (migração 0026, que marca os vales já gerados por trocas). Quando o pedido com vale fica pago (no pagamento ou na aprovação do antifraude), a mesma transação cria um vale novo com o saldo e a mesma validade, grava no histórico do pedido e manda o código por e-mail (falha no envio não desfaz o pagamento). Motivo de nascer no pagamento e não no pedido: pedido que expira devolve o vale, e o saldo não pode existir duas vezes;
+  - o texto da página de troca/garantia ganhou a frase do vale.
+- **Clientes:**
+  - lojista / preço por grupo: desligado (a ShopBike não vende para lojista pelo site). Os grupos continuam só para organizar; a tela de listas de preço diz isso. Se voltar, entra como evolução;
+  - senhas da Climba não vêm: o cliente cria uma nova ou entra com código no e-mail (já é assim).
+- **Integrações e marketing:**
+  - Mercado Livre (ANYMARKET): pausado na virada;
+  - Mailbiz, MailChimp, SmartHint, Trustvox, Ebit, CartStack e blog WordPress: nenhum continua;
+  - CRM NX: funil 62, lead na etapa 187, venda paga na 190, responsável 797 e tag "site" 1445. Os valores entraram no `.env.example` (não são segredo); o envio só liga com `NX_CRM_LIGADO=1`;
+  - vitrine **Lançamentos**: nova fonte de produtos no editor, com os últimos que entraram na loja. O produto ganhou `ativado_em` (migração 0028; os já ativos usam a data do cadastro), gravado quando passa a "ativo" pelo cadastro ou em lote. A página /lancamentos passou a usar a fonte.
+- **Infra:**
+  - VPS com Easypanel; DNS e proxy no Cloudflare, administrados pela NX; cópia do backup fora do servidor num bucket privado do Cloudflare R2;
+  - estoque da Bruning a cada 15 min (`BRUNING_INTERVALO_MIN`); registro de buscas guardado 1 ano.
+- **Selos e telas:** o rodapé deixou de mostrar o selo de boleto e o padrão da vitrine deixou de citar o Ebit; Configurações › Pagamentos descreve as decisões (Pix pela Rede, só pagar na retirada, sem gateway reserva).
+- **Correção achada no teste prático:** o campo de cupom do checkout ficava dentro do formulário da compra (form dentro de form): "Aplicar" recarregava a página e perdia o que o cliente tinha digitado, sem aplicar o cupom. Virou um grupo sem `<form>` (botão e Enter aplicam). No carrinho já funcionava.
+- **Teste prático (imagem de produção):** pagar na retirada só aparece com a retirada, sem desconto, reserva até 48 h, e o "Confirmar pagamento na loja" deixou o pedido pago e auditado; um vale de R$ 15,00 numa compra de R$ 10,00 gerou o vale novo de R$ 5,00 com a mesma validade, no histórico do pedido (e-mail barrado pela trava fora da produção); a página /lancamentos mostrou o produto ativado. Dados de teste apagados.
+- **Pendências desta rodada:**
+  - a vitrine publicada no banco ainda tem o conteúdo antigo (o botão das institucionais não mexe em página que já existe). No editor: tirar "Ebit" dos selos do rodapé, trocar a fonte do bloco "Novidades da loja" da página Lançamentos para "Lançamentos" e atualizar os textos de Forma de pagamento (pagar na retirada) e Troca, devolução e garantia (vale-compra);
+  - pedido com total zero (vale que cobre tudo) fica aguardando pagamento; os Passos 17 e 18 precisam confirmar esse pedido sem cobrança.
+- **Continua [A CONFIRMAR] (depende de terceiros):** Rede (PV, 13x a 21x, prazo de captura), Bruning (endpoints, `grade_agrupa`, unidades, baixa de estoque, NF, código do vendedor), Climba (exportação, aviso prévio e multa), credenciais dos Correios, IDs do GA4 e da Meta, revisão jurídica dos textos, condições do seguro, número do WhatsApp, regras do frete grátis iguais às do painel e quais transportadoras têm API.

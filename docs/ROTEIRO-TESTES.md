@@ -94,6 +94,12 @@ Esperado: abre a tela do pedido com o número, o valor com o desconto do Pix e d
 
 Esperado: o pedido vira **Cancelado** ("Pagamento não recebido no prazo") e o estoque reservado volta.
 
+**C3b · Pagar na retirada** (qualquer pessoa + Operação)
+1. No checkout, escolha a entrega **Retirada na loja** e o pagamento **Pagar na retirada** (só aparece com a retirada).
+2. Finalize. No painel, abra o pedido e clique em **Confirmar pagamento na loja**.
+
+Esperado: o pedido não tem desconto à vista, reserva o estoque por 48 horas e, confirmado, vira **Pago** (ou **Em análise**, se o antifraude reter). A confirmação aparece na auditoria. Trocando a entrega para uma transportadora, a opção some e o pagamento volta para Pix.
+
 **C4 · Área do cliente** (qualquer pessoa)
 1. Em Entrar, crie uma conta com o **mesmo CPF e e-mail** do caso C2 (chega um código por e-mail).
 2. Saia e entre de novo pela aba **Com código**.
@@ -156,7 +162,7 @@ Esperado: acima do limite do perfil o desconto não passa. O pedido aparece com 
 3. No painel, em Trocas e devoluções: **Aprovar** → **Marcar como recebida** (escolha se a peça volta ao estoque) → **Concluir** com **Vale-compra**.
 4. Use o código `VALE-…` que chegou no e-mail numa nova compra.
 
-Esperado: o cliente recebe um e-mail a cada etapa; o vale tem o valor pago pelas peças e só pode ser usado uma vez.
+Esperado: o cliente recebe um e-mail a cada etapa; o vale tem o valor pago pelas peças e só pode ser usado uma vez. Na área do cliente só existe a opção de devolver (a loja não troca). Se a nova compra for menor que o vale, quando ela for paga (Simular pagamento) chega por e-mail um vale novo com o saldo, que aparece também no histórico do pedido.
 
 **F2 · Troca recusada** (Operação)
 1. Abra outra solicitação e use **Recusar** com o motivo.

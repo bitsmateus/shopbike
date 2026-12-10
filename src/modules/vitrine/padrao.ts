@@ -143,7 +143,7 @@ export function sitePadrao(): Site {
       telefone: "(48) 3632-2030",
       email: "atendimento@shopbike.com.br",
       horarios: "Segunda à sexta\n09:00 - 12:00 e 13:30 - 18:30\nSábado\n08:00 - 12:00",
-      selos: "Loja 100% segura, Google Safe Browsing, Empresa associada ABCOMM, Ebit",
+      selos: "Loja 100% segura, Google Safe Browsing, Empresa associada ABCOMM",
       dadosEmpresa:
         "JLF Comercio de Bicicletas Ltda, Avenida Presidente Getúlio Vargas - 1965 - Loja Shopbike - Centro - 88704-577 - Tubarão - SC\nCNPJ: 13.140.533/0001-10 | © Todos os direitos reservados - Shopbike - 2026",
     },

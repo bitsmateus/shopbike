@@ -36,7 +36,7 @@ export const REGRAS_PADRAO: RegraRisco[] = [
   { codigo: "estado_diferente", descricao: "Acesso de um estado e entrega em outro", peso: 15, ativa: true },
   { codigo: "vpn_proxy", descricao: "Acesso por VPN ou proxy", peso: 15, ativa: true },
   // Sinais do próprio e-mail (antifraude/email.ts). Não pune cliente novo; decisão de 04/12/2026.
-  // TODO(confirmar): pesos com a loja.
+  // Pesos e faixas mantidos na virada e ajustados com os pedidos reais pelo painel (decisão de 10/12/2026).
   { codigo: "email_descartavel", descricao: "E-mail de provedor descartável", peso: 20, ativa: true },
   { codigo: "email_gerado", descricao: "E-mail com cara de gerado (números ou letras aleatórias)", peso: 10, ativa: true },
   { codigo: "email_nome_diferente", descricao: "E-mail não lembra o nome do comprador", peso: 5, ativa: true },
@@ -53,7 +53,7 @@ export const REGRAS_PENDENTES: Record<string, string> = {
   muitos_cartoes: "Entra com o pagamento por cartão (Passo 17).",
   autenticado_3ds: "Entra com o pagamento por cartão (Passo 17).",
   pix_cpf_diferente: "Entra com o Pix (Passo 18).",
-  // TODO(confirmar): fonte de localização do IP e de detecção de VPN (base própria ou serviço pago)
+  // Sem serviço pago (bureau, IP/VPN) na virada (decisão de 10/12/2026); volta a avaliar com os pedidos reais.
   estado_diferente: "Precisa de uma base de localização de IP (a definir).",
   vpn_proxy: "Precisa de uma base de detecção de VPN e proxy (a definir).",
 };

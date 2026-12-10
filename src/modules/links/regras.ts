@@ -37,7 +37,7 @@ export const ROTULO_STATUS_LINK: Record<StatusLink, string> = {
   cancelado: "Cancelado",
 };
 
-const VENDIDOS: StatusPedido[] = ["pago", "em_separacao", "faturado", "autorizado", "enviado", "entregue"];
+const VENDIDOS: StatusPedido[] = ["pago", "em_separacao", "faturado", "enviado", "entregue"];
 
 /**
  * Status de verdade do link. Sem pedido, vale o gravado (e "ativo" vencido já conta como expirado,

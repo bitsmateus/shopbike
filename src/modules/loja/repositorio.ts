@@ -338,6 +338,11 @@ async function produtosDaFonte(fonte: FonteProdutos): Promise<CardLoja[]> {
     const ls = await linhas(eq(produto.sobConsulta, false), [desc(vendidos), desc(produto.atualizadoEm)], POR_VITRINE * 2);
     return (await montarCards(ls)).filter((c) => c.disponivel > 0).slice(0, POR_VITRINE);
   }
+  if (fonte === "lancamentos") {
+    // os últimos que entraram na loja (decisão de 10/12/2026); sem data de ativação, o cadastro mais novo
+    const ls = await linhas(eq(produto.sobConsulta, false), [sql`${produto.ativadoEm} desc nulls last`, desc(produto.criadoEm)], POR_VITRINE * 2);
+    return (await montarCards(ls)).filter((c) => c.disponivel > 0).slice(0, POR_VITRINE);
+  }
   const cats = await todasCategorias();
   const c = cats.find((x) => x.slug === fonte);
   if (!c || !visivel(cats, c.id)) return [];

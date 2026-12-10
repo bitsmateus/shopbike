@@ -144,7 +144,6 @@ const PAGAMENTOS: [string, string, string][] = [
   ["AMEX", "#2E77BB", "#fff"],
   ["Hiper", "#B3131B", "#fff"],
   ["Diners", "#D5E8F5", "#0079BE"],
-  ["BOLETO", "#fff", "#111"],
 ];
 
 export function RodapeSite({ r, editor }: { r: Rodape; editor?: ModoEditor }) {

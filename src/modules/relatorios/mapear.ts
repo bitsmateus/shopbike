@@ -9,7 +9,7 @@ const STATUS: Record<string, StatusR> = {
   pago: "Pago",
   em_separacao: "Em separação",
   faturado: "Faturado",
-  // NF autorizada: para os relatórios é o mesmo que faturado
+  // "autorizado" saiu dos status (10/12/2026); fica aqui para o histórico importado da Climba
   autorizado: "Faturado",
   enviado: "Enviado",
   entregue: "Entregue",

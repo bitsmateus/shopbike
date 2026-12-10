@@ -176,6 +176,34 @@
       "when": 1796759112889,
       "tag": "0024_enderecos_climba_tag",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796904052410,
+      "tag": "0025_sem_autorizado",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796904968925,
+      "tag": "0026_cupom_vale",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796905120898,
+      "tag": "0027_pagar_na_retirada",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796905202497,
+      "tag": "0028_produto_ativado_em",
+      "breakpoints": true
     }
   ]
 }

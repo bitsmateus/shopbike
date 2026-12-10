@@ -815,7 +815,7 @@ function AVista({ config, avisar }: { config: ConfigPrecos; avisar: Avisar }) {
           Salvar
         </Botao>
       </div>
-      {/* TODO(confirmar): formas manuais (retirada, depósito, financiamento…) e regra de cupom com desconto à vista entram com o checkout (Passo 16) */}
+      <p className="mt-4 text-sm text-muted">Forma manual: só <strong>Pagar na retirada</strong>, com a entrega “retirada na loja”, sem desconto à vista. Boleto, depósito e financiamento não entram (decisão de 10/12/2026).</p>
     </Card>
   );
 }
@@ -826,9 +826,9 @@ function Listas() {
   return (
     <Card titulo="Listas de preço" className="max-w-3xl">
       <p className="text-sm text-ink-2">
-        Listas de preço (lojista B2B, equipes de pedal) dependem dos <strong>grupos de cliente</strong>, que chegam com Clientes e área do cliente (Passo 23). Até lá, todo cliente vê o preço do site.
+        Desligado: a ShopBike não vende para lojista pelo site (decisão de 10/12/2026). Todo cliente vê o preço do site.
       </p>
-      <p className="mt-2 text-sm text-muted">Previsto: cópia de lista, preço por grupo de cliente e pedido mínimo por lista.</p>
+      <p className="mt-2 text-sm text-muted">Os grupos de cliente continuam só para organizar. Se a venda para lojista voltar, o preço por grupo entra como evolução.</p>
     </Card>
   );
 }

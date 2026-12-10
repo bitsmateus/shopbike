@@ -27,7 +27,7 @@ function db() {
 type Quem = Pick<UsuarioSessao, "id" | "nome">;
 
 /** Pedidos nestes status já foram pagos e aprovados no antifraude. */
-const STATUS_VENDIDO = ["pago", "em_separacao", "faturado", "autorizado", "enviado", "entregue"] as const;
+const STATUS_VENDIDO = ["pago", "em_separacao", "faturado", "enviado", "entregue"] as const;
 /** Pedido pago há mais tempo que isso não entra na fila (evita mandar o histórico todo ao ligar). */
 const DIAS_FILA_VENDA = 30;
 const POR_RODADA = 20;

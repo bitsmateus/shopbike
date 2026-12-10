@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { detalheTroca, listarTrocas, pedidoPeloNumero, resumoTrocas } from "@/modules/trocas/repositorio";
 import * as acoes from "@/modules/trocas/acoes-painel";
-import { FLUXO, numeroTroca, ROTULO_RESOLUCAO, ROTULO_STATUS_TROCA, ROTULO_TIPO, type Resolucao, type StatusTroca, type TipoTroca } from "@/modules/trocas/regras";
+import { FLUXO, numeroTroca, RESOLUCOES_ATIVAS, ROTULO_RESOLUCAO, ROTULO_STATUS_TROCA, ROTULO_TIPO, type Resolucao, type StatusTroca, type TipoTroca } from "@/modules/trocas/regras";
 import { cn, reais } from "@/lib/format";
 import { Icon } from "@/ui/icons";
 import { mascaraFone } from "@/ui/loja/mascaras";
@@ -187,7 +187,7 @@ function DetalheTroca({ id, fechar, podeEstornar, avisar }: { id: string; fechar
   const [reversa, setReversa] = useState("");
   const [obs, setObs] = useState("");
   const [voltam, setVoltam] = useState<string[]>([]);
-  const [resolucao, setResolucao] = useState<Resolucao>("troca");
+  const [resolucao, setResolucao] = useState<Resolucao>("estorno");
   const [credito, setCredito] = useState("");
   const [estornoFeito, setEstornoFeito] = useState(false);
   const [substitutas, setSubstitutas] = useState<Record<string, string>>({});
@@ -199,7 +199,7 @@ function DetalheTroca({ id, fechar, podeEstornar, avisar }: { id: string; fechar
     if (d) {
       setReversa(d.reversa);
       setObs(d.observacao);
-      setResolucao(d.tipo === "troca" ? "troca" : "estorno");
+      setResolucao("estorno");
       setCredito(emReais(d.valorCentavos));
       setVoltam(d.itens.filter((i) => !i.erp && i.variacaoId).map((i) => i.id));
     }
@@ -399,8 +399,7 @@ function DetalheTroca({ id, fechar, podeEstornar, avisar }: { id: string; fechar
 
       {t.status === "recebida" && !recusando && (
         <div className="mt-5 grid gap-3 rounded-[var(--radius-tile)] bg-snow p-4">
-          <SelectPainel label="Como resolver" value={resolucao} onChange={(e) => setResolucao(e.target.value as Resolucao)} opcoes={(["troca", "vale", "estorno"] as const).map((r) => ({ valor: r, rotulo: ROTULO_RESOLUCAO[r] }))} />
-          {resolucao === "troca" && <p className="text-xs text-muted">Outra variação do mesmo produto. Para outro produto, use vale-compra.</p>}
+          <SelectPainel label="Como resolver" value={resolucao} onChange={(e) => setResolucao(e.target.value as Resolucao)} opcoes={RESOLUCOES_ATIVAS.map((r) => ({ valor: r, rotulo: ROTULO_RESOLUCAO[r] }))} />
           {resolucao !== "troca" && <CampoPainel label="Valor (R$)" inputMode="decimal" value={credito} onChange={(e) => setCredito(e.target.value)} dica={`Até ${reais(t.valorCentavos)}, o que foi pago pelas peças.`} />}
           {resolucao === "vale" && <p className="text-xs text-muted">Vira um cupom de uso único, válido por 1 ano, mandado ao cliente por e-mail.</p>}
           {resolucao === "estorno" &&
@@ -509,7 +508,7 @@ function NovaTroca({ motivos, fechar, aberta }: { motivos: Motivo[]; fechar: () 
   const [numero, setNumero] = useState("");
   const [pedido, setPedido] = useState<PedidoAchado | null>(null);
   const [qtds, setQtds] = useState<Record<string, number>>({});
-  const [tipo, setTipo] = useState<TipoTroca>("troca");
+  const tipo: TipoTroca = "devolucao";
   const [motivoId, setMotivoId] = useState("");
   const [descricao, setDescricao] = useState("");
   const [erro, setErro] = useState("");
@@ -591,7 +590,6 @@ function NovaTroca({ motivos, fechar, aberta }: { motivos: Motivo[]; fechar: () 
               </li>
             ))}
           </ul>
-          <SelectPainel label="O cliente quer" value={tipo} onChange={(e) => setTipo(e.target.value as TipoTroca)} opcoes={[{ valor: "troca", rotulo: "Trocar" }, { valor: "devolucao", rotulo: "Devolver" }]} />
           <SelectPainel label="Motivo" value={motivoId} onChange={(e) => setMotivoId(e.target.value)} opcoes={[{ valor: "", rotulo: "Escolha" }, ...motivos.map((m) => ({ valor: m.id, rotulo: m.nome }))]} />
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-ink-2">O que o cliente contou (opcional)</span>

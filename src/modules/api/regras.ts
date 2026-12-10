@@ -231,7 +231,6 @@ export function statusParaCliente(status: StatusPedido, retirada: boolean): { co
     case "em_separacao":
       return { codigo: "em_separacao", texto: "Em separação" };
     case "faturado":
-    case "autorizado":
       return { codigo: "faturado", texto: "Nota fiscal emitida" };
     case "enviado":
       return retirada ? { codigo: "pronto_para_retirar", texto: "Pronto para retirar na loja" } : { codigo: "enviado", texto: "Enviado" };

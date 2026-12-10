@@ -5,7 +5,7 @@
  */
 
 /** Situações em que o pedido conta como compra (entra em pedidos, total gasto e última compra). */
-export const STATUS_COMPRA = ["pago", "em_separacao", "faturado", "autorizado", "enviado", "entregue"] as const;
+export const STATUS_COMPRA = ["pago", "em_separacao", "faturado", "enviado", "entregue"] as const;
 
 export type ClienteBase = {
   pedidos: number; // pedidos pagos

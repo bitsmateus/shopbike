@@ -350,7 +350,7 @@ export type LinkLista = Awaited<ReturnType<typeof listarLinks>>[number];
 export async function resumoLinks(u: Pick<Quem, "id" | "perfil" | "permissoes">, agora = new Date()) {
   const meus = soOsMeus(u) ? eq(linkPagamento.vendedorId, u.id) : undefined;
   const trintaDias = new Date(agora.getTime() - 30 * 86_400_000);
-  const vendidos = sql`${pedido.status} in ('pago', 'em_separacao', 'faturado', 'autorizado', 'enviado', 'entregue')`;
+  const vendidos = sql`${pedido.status} in ('pago', 'em_separacao', 'faturado', 'enviado', 'entregue')`;
   const [[ativos], [mes], [conv]] = await Promise.all([
     db()
       .select({ n: sql<number>`count(*)::int` })
@@ -418,7 +418,8 @@ export type EntradaPagar = {
   contato: ContatoPedido;
   aceitaWhatsapp: boolean;
   endereco: EnderecoPedido;
-  forma: FormaPagamento;
+  /** link de pagamento só paga pela internet */
+  forma: Exclude<FormaPagamento, "retirada">;
   parcelas: number;
   totalEsperado: number;
 };

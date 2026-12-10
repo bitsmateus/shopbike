@@ -33,7 +33,7 @@ O administrador ajusta as permissões de cada perfil e o desconto máximo do ven
 
 | Situação | O que significa |
 |---|---|
-| Aguardando pagamento | Cliente fechou o pedido; o estoque está reservado. Sem pagamento em 30 minutos (ou na validade do link), cancela sozinho e devolve o estoque. |
+| Aguardando pagamento | Cliente fechou o pedido; o estoque está reservado. Sem pagamento em 30 minutos (48 horas no "pagar na retirada", ou na validade do link), cancela sozinho e devolve o estoque. No "pagar na retirada", quando o cliente pagar no balcão, abra o pedido e clique em **Confirmar pagamento na loja**. |
 | Em análise | Pagou, mas o antifraude segurou. Nada sai antes de alguém decidir na fila. |
 | Bloqueado | O antifraude barrou antes do pagamento (nota muito alta). Não reserva estoque. |
 | Pago | Pagamento confirmado e aprovado. O estoque já saiu. |
@@ -133,17 +133,18 @@ Cada link vale para um pedido só. Para vender de novo, gere outro.
 | "Paguei e está em análise" | É o antifraude. Veja na fila; se faltar documento, mande o link. Avise que é para a segurança dele. |
 | "Quero cancelar" | Antes de pagar: **Cancelar pedido**. Depois de pago: passe para o administrador (estorno). |
 | "Esqueci a senha / não consigo entrar" | Na loja, ele pode entrar pela aba **Com código** (chega por e-mail, vale 10 minutos). |
-| "Quero trocar / devolver" | Ele pede em Minha conta › Trocas; se não conseguir, **Abrir troca pelo painel** com o número do pedido. |
+| "Quero trocar / devolver" | A loja não troca: ele pede a devolução ou a garantia em Minha conta › Trocas; se não conseguir, **Abrir troca pelo painel** com o número do pedido. |
 | "Quero que apaguem meus dados" | Minha conta › Privacidade › **Pedir exclusão**, ou registre pelo atendimento e passe ao administrador. |
 
 ## 6. Trocas e devoluções
 
-1. A solicitação chega como **Solicitada** (pelo cliente ou aberta no painel). O sistema avisa se estiver fora do prazo: 7 dias para arrependimento e 90 dias no geral.
+A ShopBike não faz troca de produtos: só devolução (arrependimento, 7 dias) e garantia (defeito, 90 dias).
+
+1. A solicitação chega como **Solicitada** (pelo cliente ou aberta no painel). O sistema avisa se estiver fora do prazo.
 2. **Aprovar** (informe a etiqueta reversa e uma observação, se houver) → o cliente recebe as instruções por e-mail.
 3. Quando a peça chegar: **Marcar como recebida** e escolha o que volta ao estoque.
 4. **Concluir** de um destes jeitos:
-   - **Troca por outra peça:** outra cor ou tamanho do mesmo produto;
-   - **Vale-compra:** gera um código `VALE-…` de uso único, válido por 1 ano, no valor pago pelas peças;
+   - **Vale-compra:** gera um código `VALE-…` de uso único, válido por 1 ano, no valor pago pelas peças. Se o cliente comprar menos que o vale, o saldo vira um vale novo, mandado por e-mail quando o pedido é pago;
    - **Estorno:** depois de devolver o dinheiro, marque "O dinheiro já voltou ao cliente".
 5. Não aceitou: **Recusar** com o motivo; o cliente é avisado.
 

@@ -79,6 +79,7 @@ export function blocosNoAr(p: Pagina, agora = new Date()) {
 export const FONTES: Record<FonteProdutos, string> = {
   promocao: "Em promoção",
   "mais-vendidos": "Mais vendidos do mês",
+  lancamentos: "Lançamentos (últimos que entraram na loja)",
   mtb: "Mountain bike",
   speed: "Speed",
   eletrica: "Elétricas",

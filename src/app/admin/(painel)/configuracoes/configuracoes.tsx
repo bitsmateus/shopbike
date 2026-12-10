@@ -79,10 +79,10 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
             <p className="mt-3 text-xs text-muted">PV e token ficam em variável de ambiente no Easypanel, nunca no banco.</p>
             {salvar}
           </Card>
-          <Card titulo="Pix" ferramentas={<Chip tom="warn">Provedor a definir</Chip>}>
+          <Card titulo="Pix" ferramentas={<Chip tom="warn">Pela Rede (Passo 18)</Chip>}>
             <p className="text-sm text-muted">QR Code dinâmico com baixa automática por webhook. O provedor precisa informar o CPF de quem pagou.</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <SelectPainel label="Provedor" opcoes={["A definir", "Pix da Rede", "Efí", "Asaas", "Banco"]} />
+              <SelectPainel label="Provedor" opcoes={["Pix da Rede"]} />
               <CampoPainel label="Validade do QR Code" defaultValue="30 minutos" />
             </div>
             <div className="mt-5">
@@ -95,23 +95,13 @@ export function Configuracoes({ frete }: { frete: FreteLista }) {
             </div>
           </Card>
           <Card titulo="Formas manuais">
-            {[
-              ["Pagamento na retirada", true],
-              ["A combinar", false],
-              ["Depósito", false],
-              ["Financiamento", false],
-              ["Condicional", false],
-              ["Boleto", false],
-            ].map(([f, on]) => (
-              <label key={f as string} className="flex items-center justify-between border-b border-black/5 py-2.5 text-sm">
-                {f} <InterruptorLocal inicial={on as boolean} rotulo={f as string} />
-              </label>
-            ))}
-            <p className="mt-3 text-xs text-muted">Quais a loja usa e se o boleto volta: a confirmar.</p>
+            <p className="text-sm">
+              <strong>Pagar na retirada</strong>: aparece no checkout só com a entrega “retirada na loja”, sem desconto à vista, e reserva o estoque por 48 horas. A equipe confirma o pagamento no detalhe do pedido.
+            </p>
+            <p className="mt-3 text-xs text-muted">Boleto, a combinar, depósito, financiamento e condicional não entram (decisão de 10/12/2026).</p>
           </Card>
           <Card titulo="Gateway reserva">
-            <p className="text-sm text-muted">Se a Rede ficar fora do ar, o checkout pode cair para um segundo gateway.</p>
-            <SelectPainel label="Reserva" opcoes={["Nenhum", "Mercado Pago (a confirmar)"]} className="mt-3" />
+            <p className="text-sm text-muted">Sem gateway reserva por enquanto (decisão de 10/12/2026).</p>
           </Card>
         </div>
       )}

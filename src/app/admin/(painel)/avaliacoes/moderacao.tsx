@@ -136,7 +136,7 @@ export function Moderacao({ fila, status, porProduto }: { fila: ItemModeracao[];
             </li>
           ))}
         </ul>
-        {/* TODO(confirmar): avaliações nativas substituem Trustvox e Ebit (ESPECIFICACAO §5) */}
+        {/* avaliações nativas substituem Trustvox e Ebit, que não continuam (decisão de 10/12/2026) */}
         <p className="mt-4 text-xs text-muted">Só quem comprou (pedido enviado ou entregue) avalia. Nada aparece na loja antes de publicado aqui.</p>
       </Card>
       {aviso}

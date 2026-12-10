@@ -9,6 +9,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { exigirUsuarioAcao, pode } from "@/modules/auth";
 import * as repo from "./repositorio";
+import { TIPOS_ABERTOS } from "./regras";
 
 async function ctx() {
   const h = await headers();
@@ -20,7 +21,7 @@ const erroDe = (e: z.ZodError) => ({ ok: false as const, erro: e.issues[0]?.mess
 const pronto = () => revalidatePath("/admin/trocas");
 
 const Entrada = z.object({
-  tipo: z.enum(["troca", "devolucao"]),
+  tipo: z.enum(TIPOS_ABERTOS, "A ShopBike não faz troca; registre como devolução."),
   motivoId: z.string().uuid("Escolha o motivo."),
   descricao: z.string().max(1000),
   itens: z.array(z.object({ pedidoItemId: z.string().uuid(), qtd: z.number().int().min(0).max(999) })).max(100),
@@ -73,7 +74,6 @@ export async function concluirTroca(id: string, conclusao: unknown) {
   const u = await exigirUsuarioAcao("trocas");
   const c = z
     .discriminatedUnion("resolucao", [
-      z.object({ resolucao: z.literal("troca"), substitutas: z.record(z.string().uuid(), z.string().uuid()) }),
       z.object({ resolucao: z.literal("vale"), creditoCentavos: z.number().int().positive("Diga o valor.") }),
       z.object({ resolucao: z.literal("estorno"), creditoCentavos: z.number().int().positive("Diga o valor."), estornoFeito: z.boolean() }),
     ])

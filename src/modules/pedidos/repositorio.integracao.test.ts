@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { schema } from "@/db";
 import { entradaDoProduto, obterProduto, salvarCategoria, salvarProduto } from "@/modules/catalogo/repositorio";
 import { vitrinesDaLoja } from "@/modules/loja/repositorio";
 import { db } from "@/test/apoio";
-import { admin, cpf, ctx, entrada, estoqueDe, formaTabela, novoProduto, unico } from "@/test/loja";
+import { admin, cpf, ctx, entrada, ipUnico, estoqueDe, formaTabela, novoProduto, unico } from "@/test/loja";
 import { salvarCupom } from "./cupons";
-import { salvarGratis } from "./frete";
+import { salvarForma, salvarGratis } from "./frete";
 import {
   adicionarItem,
   alterarItem,
@@ -262,5 +262,74 @@ describe("pedido e estoque", () => {
     expect(p).toMatchObject({ nome: "Ana", email: "a••@exemplo.com", entrega: { cidade: "Tubarão", uf: "SC" } });
     expect(JSON.stringify(p)).not.toMatch(/\d{11}/);
     expect(await pedidoPorToken("x".repeat(32))).toBeNull();
+  });
+});
+
+describe("decisões de 10/12/2026", () => {
+  it("pagar na retirada: só com retirada na loja, sem desconto à vista e reserva de 48 h", async () => {
+    const u = await admin();
+    const { variacaoId } = await novoProduto(u, { estoque: 2, preco: 50_000 });
+    const tabela = await formaTabela(u);
+    const r0 = await salvarForma({ nome: `Retirada ${unico()}`, tipo: "retirada", prazoTexto: "Pronto em 1 dia útil", ativo: true, ordem: 1, faixas: [] }, u, ctx);
+    if (!r0.ok) throw new Error(r0.erro);
+    const car = await criarCarrinho();
+    await adicionarItem(car, variacaoId, 1);
+    // com entrega por transportadora, a forma volta para Pix e o pedido não passa
+    expect((await visaoDoCarrinho(car, { freteFormaId: tabela, forma: "retirada" }, "88701000")).forma).toBe("pix");
+    expect(await criarPedido(car, await entrada(car, tabela, { forma: "retirada" }), { ip: ipUnico() })).toMatchObject({ ok: false, mudou: true });
+    const v = await visaoDoCarrinho(car, { freteFormaId: r0.id, forma: "retirada" }, "88701000");
+    expect(v).toMatchObject({ forma: "retirada", aceitaRetirada: true });
+    const r = await criarPedido(car, await entrada(car, r0.id, { forma: "retirada" }), { ip: ipUnico() });
+    if (!r.ok) throw new Error(r.erro);
+    const [p] = await db().select().from(schema.pedido).where(eq(schema.pedido.token, r.token));
+    expect(p).toMatchObject({ formaPagamento: "retirada", descontoPagamentoCentavos: 0, totalCentavos: 50_000, freteCentavos: 0 });
+    expect(p.expiraEm!.getTime()).toBeGreaterThan(Date.now() + 47 * 3_600_000);
+    expect(await estoqueDe(variacaoId)).toEqual({ estoque: 2, reservado: 1 });
+    expect(await confirmarPagamento(p.id, "Pago na loja, na retirada", { tipo: "sistema" })).toEqual({ ok: true, status: "pago" });
+    expect(await estoqueDe(variacaoId)).toEqual({ estoque: 1, reservado: 0 });
+  });
+
+  it("vale-compra numa compra menor: o saldo vira um vale novo quando o pedido é pago", async () => {
+    const u = await admin();
+    const { variacaoId } = await novoProduto(u, { estoque: 5, preco: 10_000 });
+    const formaId = await formaTabela(u);
+    const codigo = `VALE-T${unico().toUpperCase()}`;
+    const fim = new Date(Date.now() + 100 * 86_400_000);
+    await db().insert(schema.cupom).values({ codigo, tipo: "valor", valor: 30_000, limiteUsos: 1, vale: true, fim });
+    const car = await criarCarrinho();
+    await adicionarItem(car, variacaoId, 1);
+    await definirCupom(car, codigo);
+    const r = await criarPedido(car, await entrada(car, formaId), { ip: ipUnico() });
+    if (!r.ok) throw new Error(r.erro);
+    const [p] = await db().select().from(schema.pedido).where(eq(schema.pedido.token, r.token));
+    expect(p.descontoCupomCentavos).toBe(10_000);
+    const saldos = () => db().select().from(schema.cupom).where(like(schema.cupom.descricao, `Saldo do vale ${codigo}%`));
+    expect(await saldos()).toHaveLength(0); // só nasce no pagamento
+    expect(await confirmarPagamento(p.id, "Pix recebido", { tipo: "sistema" })).toEqual({ ok: true, status: "pago" });
+    const [novo] = await saldos();
+    expect(novo).toMatchObject({ tipo: "valor", valor: 20_000, limiteUsos: 1, vale: true, ativo: true });
+    expect(novo.codigo).toMatch(/^VALE-/);
+    expect(novo.fim?.getTime()).toBe(fim.getTime());
+    expect((await detalhePedido(p.id))?.historico.some((h) => h.motivo?.includes(novo.codigo))).toBe(true);
+
+    // cupom comum (não vale) não gera saldo
+    const comum = `COMUM${unico().toUpperCase()}`;
+    await db().insert(schema.cupom).values({ codigo: comum, tipo: "valor", valor: 30_000, limiteUsos: 1 });
+    const car2 = await criarCarrinho();
+    await adicionarItem(car2, variacaoId, 1);
+    await definirCupom(car2, comum);
+    const r2 = await criarPedido(car2, await entrada(car2, formaId), { ip: ipUnico() });
+    if (!r2.ok) throw new Error(r2.erro);
+    const [p2] = await db().select().from(schema.pedido).where(eq(schema.pedido.token, r2.token));
+    await confirmarPagamento(p2.id, "Pix recebido", { tipo: "sistema" });
+    expect(await db().select().from(schema.cupom).where(like(schema.cupom.descricao, `Saldo do vale ${comum}%`))).toHaveLength(0);
+  });
+
+  it("vitrine Lançamentos: o último que entrou na loja vem primeiro", async () => {
+    const u = await admin();
+    const { produtoId } = await novoProduto(u, { estoque: 3 });
+    await db().update(schema.produto).set({ ativadoEm: new Date(Date.now() + 86_400_000) }).where(eq(schema.produto.id, produtoId));
+    const ids = ((await vitrinesDaLoja(["lancamentos"])).lancamentos ?? []).map((c) => c.id);
+    expect(ids[0]).toBe(produtoId);
   });
 });

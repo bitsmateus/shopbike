@@ -89,10 +89,10 @@ Todos os módulos da seção 5, divididos em **Fase 1 (para desligar a Climba)**
 | Item | Decisão | Observação |
 |---|---|---|
 | ClearSale | **Sai**, substituída pelo antifraude próprio (5.8) | Na ClearSale, dependendo do plano, a fraude aprovada por ela não fica no prejuízo da loja. No nosso, o chargeback é da loja, a não ser quando a compra foi autenticada no banco (3DS). |
-| ANYMARKET / marketplaces | **Fora por enquanto** | Os pedidos do Mercado Livre (24 em out/2026) param na virada se nada for feito. **[A CONFIRMAR]** se o ANYMARKET continua ligado de outra forma. |
+| ANYMARKET / marketplaces | **Fora por enquanto** | Os pedidos do Mercado Livre (24 em out/2026) param na virada. **Decidido em 10/12/2026:** o Mercado Livre fica pausado na virada e volta numa evolução, se valer. |
 | Venda assistida | **Fora** | |
 | CRM de terceiros (RD Station etc.) | **Fora**: o CRM é só o da NX | |
-| Boleto | Desligado hoje | **[A CONFIRMAR]** se continua desligado. |
+| Boleto | Desligado hoje | **Decidido em 10/12/2026:** continua desligado. |
 
 ---
 
@@ -173,7 +173,7 @@ Legenda: **F1** = Fase 1 (necessário para desligar a Climba). **F2** = Fase 2.
 - Log de integração por chamada (data, endpoint, resultado e erro), com reprocessamento manual.
 - Alerta quando a sincronização parar (ex.: nada recebido em X horas).
 
-**Critérios de aceite:** a mudança de estoque no ERP aparece na loja em até X minutos **[A CONFIRMAR o intervalo]**; um pedido pago aparece para a Bruning e a NF volta para o pedido; nenhum produto fica com estoque negativo.
+**Critérios de aceite:** a mudança de estoque no ERP aparece na loja em até 15 minutos (decidido em 10/12/2026; `BRUNING_INTERVALO_MIN`); um pedido pago aparece para a Bruning e a NF volta para o pedido; nenhum produto fica com estoque negativo.
 
 ### 5.4 Loja virtual (vitrine) — F1
 
@@ -215,11 +215,11 @@ Legenda: **F1** = Fase 1 (necessário para desligar a Climba). **F2** = Fase 2.
 - **Cartão pela API e.Rede (v2, OAuth2)**, com o PV de e-commerce da **ShopBike**, que já aceita 21x pela Climba. Capturar na hora ou pré-autorizar (decidir), parcelamento até 21x conforme as regras de 5.2 e **3DS 2**. Nada de dado de cartão gravado.
   - Existe código pronto e testado em produção no site da SB Place (`bitsmateus/sbplace`, `lib/rede.js` e `lib/checkout.js`): OAuth2, 3DS, consulta por referência e limite de tentativas por IP. **Reaproveitar.**
   - Na SB Place (outro CNPJ), a Rede recusou acima de 12x. É limite do PV. **[A CONFIRMAR]** com uma transação real que o PV da ShopBike aceita 13x a 21x pela API.
-- **Pix com QR Code dinâmico e baixa automática** por webhook: o pedido vira "Pago" sozinho. Conferir o CPF de quem pagou com o do comprador (5.8). **[A CONFIRMAR]** o provedor do Pix (Rede, banco ou outro).
+- **Pix com QR Code dinâmico e baixa automática** por webhook: o pedido vira "Pago" sozinho. Conferir o CPF de quem pagou com o do comprador (5.8). **Decidido em 10/12/2026:** Pix pela Rede.
 - **2 cartões, Pix + cartão e Pix + 2 cartões**: cobrança dividida com estorno automático se uma parte falhar.
-- Gateway reserva: **[A CONFIRMAR]** se mantém um segundo (ex.: Mercado Pago) para contingência.
+- Gateway reserva: **Decidido em 10/12/2026:** sem gateway reserva por enquanto.
 - Estorno total e parcial pelo painel, conciliação (valor, parcelas, NSU, TID e autorização) e relatório por forma de pagamento.
-- Formas manuais configuráveis: pagamento na retirada, a combinar, depósito, financiamento e condicional (existem na Climba; **[A CONFIRMAR]** quais são usadas).
+- Formas manuais: **Decidido em 10/12/2026:** só **pagar na retirada**, com a entrega "retirada na loja", sem desconto à vista e com reserva de 48 h **[A CONFIRMAR o prazo]**; a equipe confirma o pagamento no painel (passa pelo antifraude). A combinar, depósito, financiamento e condicional não entram.
 
 ### 5.8 Antifraude próprio — F1 (prioridade alta)
 
@@ -269,12 +269,12 @@ O cliente relata ataques constantes de quadrilhas e um golpe recente que "nem ch
 - Lista de bloqueio, com origem e quem incluiu.
 - Marcação de chargeback e fraude confirmada, que alimenta a lista de bloqueio.
 - Relatório com taxa de aprovação, tempo de revisão, fraudes evitadas e chargebacks.
-- Consulta opcional a bureau de dados, para conferir se telefone e endereço pertencem ao CPF. Tem custo por consulta, então usar só no risco médio ou alto. **[A CONFIRMAR]** o fornecedor.
+- Consulta opcional a bureau de dados, para conferir se telefone e endereço pertencem ao CPF. Tem custo por consulta, então usar só no risco médio ou alto. **Decidido em 10/12/2026:** sem bureau (nem serviço de IP/VPN) na virada; os pesos e faixas ficam como estão e são ajustados com os pedidos reais. Cliente recorrente: compra paga há mais de 30 dias. Link do documento: 72 h; fotos apagadas 90 dias depois da decisão.
 - **Antes das regras finais:** perguntar ao cliente como foi o último golpe e incluir uma regra específica para ele.
 
 ### 5.9 Pedidos e operação — F1
 
-**Status (iguais aos de hoje, mais os do antifraude):** Aguardando pagamento (Pendente), Em análise (antifraude), Pago, Em separação, Faturado, Autorizado, Enviado, Entregue, Cancelado e Bloqueado. **[A CONFIRMAR]** o significado de "Autorizado" na operação deles.
+**Status (iguais aos de hoje, mais os do antifraude):** Aguardando pagamento (Pendente), Em análise (antifraude), Pago, Em separação, Faturado, Enviado, Entregue, Cancelado e Bloqueado. **Decidido em 10/12/2026:** "Autorizado" saiu (NF autorizada = Faturado). Pedido sem pagamento expira em 30 min. A numeração continua a da Climba (último + 1), e o histórico da Climba entra só para leitura quando o servidor existir.
 
 **Lista de pedidos:**
 - Filtros: número, NF, CPF/CNPJ, nome, e-mail, código e nome do produto, status, período, canal (site, link, IA) e vendedor.
@@ -303,7 +303,8 @@ O cliente relata ataques constantes de quadrilhas e um golpe recente que "nem ch
 ### 5.11 Trocas e devoluções — F1
 
 - Pedido de troca ou devolução pela área do cliente ou pelo painel, com motivos cadastráveis.
-- Fluxo: solicitado → aprovado → recebido → concluído (troca, vale ou estorno), com etiqueta reversa quando houver.
+- Fluxo: solicitado → aprovado → recebido → concluído (vale ou estorno), com etiqueta reversa quando houver.
+- **Decidido em 10/12/2026:** a ShopBike não faz troca de produtos: só devolução (arrependimento, 7 dias) e garantia (defeito, 90 dias). O vale-compra vale 365 dias, e o que sobrar de uma compra menor vira um vale novo.
 - Relatório de trocas por produto e motivo.
 
 ### 5.12 Clientes e área do cliente — F1
@@ -318,7 +319,7 @@ O cliente relata ataques constantes de quadrilhas e um golpe recente que "nem ch
 - **Cupons:** valor ou percentual, frete grátis, por produto, categoria ou marca, valor mínimo, limite de uso por cliente e geral, validade, cupom automático (aplicado sem digitar) e cupom de primeira compra.
 - **Promoções** com período, frete grátis configurável, vitrines (destaques, promoção, lançamento automático) e banners.
 - **Leads:** pop-up de captação, base de leads e envio ao CRM NX.
-- **Avaliações** de produto (nativas; substitui Trustvox e Ebit, **[A CONFIRMAR]**), perguntas e respostas, lista de favoritos, avise-me quando chegar, compre junto, compra sem cadastro e "comprar pelo WhatsApp".
+- **Avaliações** de produto (nativas; substitui Trustvox e Ebit, que não continuam, decidido em 10/12/2026), perguntas e respostas, lista de favoritos, avise-me quando chegar, compre junto, compra sem cadastro e "comprar pelo WhatsApp".
 - **Afiliados** (F2): link com código, comissão e relatório.
 
 ### 5.14 Notificações — F1
@@ -380,14 +381,14 @@ Todos com filtro por período e exportação em planilha.
 
 ### 5.20 Vendas especiais — F2
 
-- **B2B/lojistas:** cadastro aprovado, tabela de preço própria e pedido mínimo.
+- **B2B/lojistas:** cadastro aprovado, tabela de preço própria e pedido mínimo. **Decidido em 10/12/2026:** desligado (a ShopBike não vende para lojista pelo site); os grupos de cliente só organizam.
 - **Lista de presentes** com categorias.
 - **Produtos personalizados**, com atributos de personalização.
 - **Afiliados** (ver 5.13).
 
 ### 5.21 Conteúdo — F1
 
-Páginas extras (CMS simples), textos e políticas, galeria, lojas (endereços e horários), agenda, serviços, trabalhe conosco e blog. Hoje há um blog WordPress instalado; **[A CONFIRMAR]** se continua no WordPress ou migra.
+Páginas extras (CMS simples), textos e políticas, galeria, lojas (endereços e horários), agenda, serviços, trabalhe conosco e blog. Hoje há um blog WordPress instalado. **Decidido em 10/12/2026:** o blog WordPress não continua.
 
 ### 5.22 Painel administrativo — F1
 
@@ -403,7 +404,7 @@ Dados da loja, domínio, formas de pagamento, formas de envio e prazos, remetent
 
 - GA4, Google Search Console, feed do Google Shopping (Merchant Center) e Bing Webmaster.
 - Meta Pixel + **API de Conversões** (servidor) e catálogo da Meta sempre atualizado.
-- E-mail marketing: envio de contatos e eventos ao Mailbiz/MailChimp. **[A CONFIRMAR]** se continuam em uso.
+- E-mail marketing: **Decidido em 10/12/2026:** Mailbiz e MailChimp não continuam (nem SmartHint e CartStack); leads e clientes vão para o CRM NX (funil 62: lead na etapa 187, venda na 190, responsável 797, tag "site" 1445).
 
 ---
 
@@ -413,7 +414,7 @@ Dados da loja, domínio, formas de pagamento, formas de envio e prazos, remetent
 |---|---|---|---|
 | ERP Bruning | Produtos, estoque, preços, pedidos e NF | F1 | Seção 5.3. Ponto mais crítico do projeto. |
 | e.Rede (Itaú) | Cartão até 21x, 3DS e consulta | F1 | PV + token de e-commerce da ShopBike. Reaproveitar `lib/rede.js` da SB Place. |
-| Pix (provedor **[A CONFIRMAR]**) | QR dinâmico, webhook e CPF do pagador | F1 | |
+| Pix (pela Rede, decidido em 10/12/2026) | QR dinâmico, webhook e CPF do pagador | F1 | |
 | Correios (contrato) | Preço, prazo, etiqueta, PLP e rastreio | F1 | |
 | Transportadoras / agregador | Cotação e rastreio | F1 | **[A CONFIRMAR]** quais têm API. |
 | NX (API Z-PRO / WhatsApp oficial) | Notificações, recuperação e conferência do antifraude | F1 | Templates aprovados na Meta. |
@@ -421,7 +422,7 @@ Dados da loja, domínio, formas de pagamento, formas de envio e prazos, remetent
 | Agente de IA (n8n) | Consulta de catálogo e pedidos | F1 | API da seção 5.17. |
 | Google (GA4, Merchant, Search Console) | Rastreio e catálogo | F1 | |
 | Meta (Pixel, CAPI, catálogo) | Rastreio e catálogo | F1 | |
-| Mailbiz / MailChimp | E-mail marketing | F1 | **[A CONFIRMAR]** |
+| Mailbiz / MailChimp | E-mail marketing | Fora | Não continuam (decidido em 10/12/2026). |
 | Bureau de dados | Antifraude | F2 | Opcional, com custo por consulta. |
 | ANYMARKET | Marketplaces | Fora | Decisão do cliente. |
 
@@ -492,7 +493,7 @@ Rascunho para orientar o Claude Code. Nomes e campos finais ficam a cargo dele.
 ## 9. Infraestrutura e deploy
 
 - **Easypanel em VPS dedicada à ShopBike**, separada do n8n e dos outros clientes.
-- Domínio `shopbike.com.br` (DNS **[A CONFIRMAR]**: quem administra). Recomendado usar Cloudflare na frente (DNS, CDN de imagens e proteção).
+- Domínio `shopbike.com.br`. **Decidido em 10/12/2026:** DNS e proxy no Cloudflare, administrados pela NX (falta o acesso ao registro.br). VPS com Easypanel; cópia do backup fora do servidor num bucket privado do Cloudflare R2.
 - Serviços (proposta; decidir na seção 12): aplicação (loja e painel), banco de dados, fila e cache, busca, armazenamento de mídias (disco persistente ou S3) e tarefas agendadas (sincronização com o ERP, rastreio, recuperação de carrinho, expiração de links e Pix).
 - **Ambientes:** homologação (`homolog.shopbike.com.br` ou similar, protegido) e produção.
 - Deploy pelo Git: build no Easypanel a partir do repositório, variáveis de ambiente no Easypanel e volumes persistentes.
@@ -504,7 +505,7 @@ Rascunho para orientar o Claude Code. Nomes e campos finais ficam a cargo dele.
 
 **Dados a exportar e importar:**
 - 7.395 produtos com variações, fotos, vídeos, descrições, características, categorias, marcas, tags, preços e regras de parcelamento.
-- Clientes e endereços; senhas só se a Climba permitir exportar **[A CONFIRMAR]**, senão o cliente cria uma nova senha no primeiro acesso.
+- Clientes e endereços; **Decidido em 10/12/2026:** as senhas não vêm: o cliente cria uma nova senha ou entra com código no e-mail.
 - Histórico de pedidos (somente consulta), cupons ativos, avaliações, perguntas e respostas, leads, conteúdo das páginas e banners.
 - **Mapa de URLs:** produtos, categorias, marcas, páginas e busca. Exemplos atuais: `/procura` e `/bicicleta-seminova...`.
 
@@ -570,10 +571,10 @@ O cliente já tem um **repositório de referência com o visual e a tecnologia p
 2. Data desejada para a virada. A primeira mensalidade é em 10/01/2027 e há 2 meses grátis; alinhar a expectativa.
 3. Como foi o último golpe que "nem chegou na ClearSale" (para criar a regra específica).
 4. Histórico de chargebacks e contrato da ClearSale (data de saída).
-5. Mercado Livre/ANYMARKET: o que acontece com esses pedidos na virada.
-6. Mailbiz, MailChimp, SmartHint, Trustvox, Ebit, CartStack e blog WordPress: quais continuam.
-7. Quais formas manuais de pagamento usam (retirada, a combinar, financiamento, condicional) e se o boleto volta.
-8. Significado do status "Autorizado" e o fluxo real da expedição.
+5. ~~Mercado Livre/ANYMARKET~~: pausado na virada (10/12/2026).
+6. ~~Mailbiz, MailChimp, SmartHint, Trustvox, Ebit, CartStack e blog WordPress~~: nenhum continua (10/12/2026).
+7. ~~Formas manuais e boleto~~: só pagar na retirada; boleto desligado (10/12/2026). Falta confirmar a reserva de 48 h.
+8. ~~Status "Autorizado"~~: saiu (10/12/2026). Falta o fluxo real da expedição e quais transportadoras têm API (como hoje: contrato dos Correios + São Miguel, Translovato, Jamef, Rodonaves e Coopex por tabela).
 9. Regras de parcelamento personalizado (categorias, marcas e produtos) e desconto à vista.
 10. Regras de comissão e metas dos vendedores.
 11. Quem aprova o layout e quem participa dos testes.

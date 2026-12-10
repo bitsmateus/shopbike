@@ -1,0 +1,2 @@
+ALTER TABLE "pedido" DROP CONSTRAINT "pedido_forma_valida";--> statement-breakpoint
+ALTER TABLE "pedido" ADD CONSTRAINT "pedido_forma_valida" CHECK ("pedido"."forma_pagamento" in ('pix', 'cartao', 'retirada'));

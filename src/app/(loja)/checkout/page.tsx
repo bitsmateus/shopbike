@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn, reais } from "@/lib/format";
 import { dadosParaCheckout } from "@/modules/clientes/acoes";
 import * as acoes from "@/modules/pedidos/acoes-loja";
+import { EXPIRA_RETIRADA_HORAS } from "@/modules/pedidos/regras";
 import type { Escolha } from "@/modules/pedidos/repositorio";
 import { Icon } from "@/ui/icons";
 import { useCarrinho } from "@/ui/loja/carrinho";
@@ -210,11 +211,12 @@ export default function CheckoutPage() {
           </Secao>
 
           <Secao n={3} titulo="Pagamento">
-            <div role="radiogroup" aria-label="Forma de pagamento" className="grid grid-cols-2 gap-2">
+            <div role="radiogroup" aria-label="Forma de pagamento" className={cn("grid gap-2", visao.aceitaRetirada ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>
               {(
                 [
                   ["pix", "Pix", visao.descontoPix > 0 ? `${visao.descontoPix}% off · ${reais(visao.porForma.pix)}` : reais(visao.porForma.pix), "pix"],
                   ["cartao", "Cartão de crédito", visao.opcoesParcelas.length > 1 ? `até ${visao.opcoesParcelas.length}x sem juros` : "à vista", "card"],
+                  ...(visao.aceitaRetirada ? ([["retirada", "Pagar na retirada", `na loja · ${reais(visao.porForma.retirada)}`, "store"]] as const) : []),
                 ] as const
               ).map(([id, rotulo, sub, icone]) => (
                 <button
@@ -222,7 +224,7 @@ export default function CheckoutPage() {
                   type="button"
                   role="radio"
                   aria-checked={visao.forma === id}
-                  onClick={() => mudar({ forma: id, parcelas: id === "pix" ? 1 : (visao.opcoesParcelas.at(-1)?.parcelas ?? 1) })}
+                  onClick={() => mudar({ forma: id, parcelas: id === "cartao" ? (visao.opcoesParcelas.at(-1)?.parcelas ?? 1) : 1 })}
                   className={cn("rounded-2xl p-3 text-left ring-1 transition", visao.forma === id ? "bg-white ring-2 ring-ink" : "bg-snow ring-transparent hover:ring-line-2")}
                 >
                   <Icon name={icone} className={cn("size-5", visao.forma === id ? "text-red" : "text-muted")} />
@@ -245,6 +247,8 @@ export default function CheckoutPage() {
                 </label>
                 <p className="text-xs text-muted">Os dados do cartão você informa na próxima etapa, com verificação 3D Secure do seu banco.</p>
               </div>
+            ) : visao.forma === "retirada" ? (
+              <p className="mt-4 text-sm text-muted">Você paga na loja, ao retirar (Pix, cartão ou dinheiro). Reservamos os produtos por {EXPIRA_RETIRADA_HORAS} horas.</p>
             ) : (
               <p className="mt-4 text-sm text-muted">O QR Code e o código copia e cola aparecem depois de finalizar. Pague de uma conta no seu CPF.</p>
             )}
@@ -289,7 +293,7 @@ export default function CheckoutPage() {
             )}
             <button disabled={enviando || !!visao.bloqueio} className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-red py-3.5 font-semibold text-white transition hover:bg-red-600 disabled:opacity-60">
               <Icon name="lock" className="size-4" />
-              {enviando ? "Enviando…" : visao.forma === "pix" ? "Finalizar e gerar Pix" : "Continuar para o pagamento"}
+              {enviando ? "Enviando…" : visao.forma === "pix" ? "Finalizar e gerar Pix" : visao.forma === "retirada" ? "Finalizar e reservar" : "Continuar para o pagamento"}
             </button>
             <p className="text-center text-xs text-muted">Ao finalizar, você concorda com os termos e a política de privacidade.</p>
           </div>

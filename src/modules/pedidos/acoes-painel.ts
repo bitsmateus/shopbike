@@ -61,6 +61,24 @@ export async function simularNoPedido(id: string, qual: unknown) {
   return { ok: true as const, status };
 }
 
+/**
+ * "Pagar na retirada": o cliente pagou no balcão. Confirma o pagamento (passa pelo antifraude como os
+ * outros) e fica na auditoria. Vale na produção.
+ */
+export async function receberNaRetirada(id: string) {
+  const u = await exigirUsuarioAcao("pedidos.alterar");
+  const ctx = await contexto();
+  const pid = Id.parse(id);
+  const p = await repo.detalhePedido(pid);
+  if (!p) return { ok: false as const, erro: "Pedido não encontrado." };
+  if (p.formaPagamento !== "retirada") return { ok: false as const, erro: "Este pedido não é de pagar na retirada." };
+  const r = await repo.confirmarPagamento(pid, "Pago na loja, na retirada", { tipo: "usuario", u, ctx });
+  if (!r.ok) return r;
+  await registrar({ categoria: "acao", acao: "pedido.pago_na_retirada", descricao: `Confirmou o pagamento na retirada do pedido #${p.numero}: ${ROTULO_STATUS[r.status].toLowerCase()}`, usuario: u, alvo: `pedido:${pid}`, ip: ctx.ip });
+  revalidatePath("/admin/pedidos");
+  return r;
+}
+
 /* ---------------------------------------------------------------- cupons */
 
 export async function salvarCupom(entrada: unknown) {

@@ -39,7 +39,7 @@ export function FormCliente({ cliente, grupos, fechar }: { cliente?: ClienteForm
   return (
     <Gaveta
       titulo={cliente ? "Editar cliente" : "Novo cliente"}
-      sub={cliente ? undefined : "Para quem compra na loja física, lojistas e equipes. Quem compra no site entra sozinho."}
+      sub={cliente ? undefined : "Para quem compra na loja física e equipes. Quem compra no site entra sozinho."}
       fechar={fechar}
       rodape={
         <>
@@ -110,7 +110,7 @@ export function GruposClientes({ grupos, contagem, fechar }: { grupos: Grupo[]; 
   };
 
   return (
-    <Gaveta titulo="Grupos de clientes" sub="Quem está sem grupo é Varejo. O preço por grupo (lojista) entra quando a regra for confirmada." fechar={fechar}>
+    <Gaveta titulo="Grupos de clientes" sub="Quem está sem grupo é Varejo. O grupo só organiza: todos veem o preço do site." fechar={fechar}>
       <ul className="space-y-2">
         {grupos.map((g) => (
           <li key={g.id} className="tile flex items-center gap-3 p-3">

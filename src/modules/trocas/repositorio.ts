@@ -428,7 +428,7 @@ export type Conclusao = { resolucao: "troca"; substitutas: Record<string, string
 
 /**
  * Conclui: troca (manda outra variação do mesmo produto; sem ERP, baixa o estoque dela aqui),
- * vale (cupom de valor, uso único, 1 ano) ou estorno (feito na Rede/banco e marcado aqui até os
+ * vale (cupom de valor, uso único, 1 ano; o saldo de uma compra menor vira um vale novo) ou estorno (feito na Rede/banco e marcado aqui até os
  * Passos 17 e 18 fazerem sozinhos). Vale e estorno vão até o valor pago pelas peças.
  */
 export async function concluir(id: string, c: Conclusao, quem: Quem, ctx: Ctx = {}, aviso: Aviso = avisoPorEmail): Promise<Resultado<{ cupom?: string }>> {
@@ -479,7 +479,7 @@ export async function concluir(id: string, c: Conclusao, quem: Quem, ctx: Ctx = 
           codigo = codigoVale();
           const [novo] = await tx
             .insert(cupom)
-            .values({ codigo, descricao: `Vale-compra da ${numeroTroca(atual.numero)}`, tipo: "valor", valor: credito!, limiteUsos: 1, fim: new Date(Date.now() + VALE_VALIDADE_DIAS * 86_400_000) })
+            .values({ codigo, descricao: `Vale-compra da ${numeroTroca(atual.numero)}`, tipo: "valor", valor: credito!, limiteUsos: 1, vale: true, fim: new Date(Date.now() + VALE_VALIDADE_DIAS * 86_400_000) })
             .onConflictDoNothing({ target: cupom.codigo })
             .returning({ id: cupom.id });
           cupomId = novo?.id ?? null;
@@ -505,7 +505,7 @@ export async function concluir(id: string, c: Conclusao, quem: Quem, ctx: Ctx = 
     c.resolucao === "troca"
       ? ["A peça nova vai para o endereço do pedido. Você recebe o código de rastreio quando ela sair."]
       : c.resolucao === "vale"
-        ? [`Seu vale-compra é ${r.codigo}, de ${reais(r.credito!)}. Use no carrinho, em uma compra, em até ${VALE_VALIDADE_DIAS / 365} ano.`]
+        ? [`Seu vale-compra é ${r.codigo}, de ${reais(r.credito!)}. Use no carrinho em até ${VALE_VALIDADE_DIAS / 365} ano. Se a compra for menor, o que sobrar vira um vale novo.`]
         : [`Devolvemos ${reais(r.credito!)}. No cartão, o valor aparece na fatura em até duas faturas; no Pix, na conta usada para pagar.`];
   await avisar(aviso, await emailDaTroca(r.t.pedidoId), `${nome} concluída`, texto);
   return { ok: true, cupom: r.codigo };

@@ -235,6 +235,8 @@ export async function salvarProduto(bruto: unknown, u: Quem, ctx: Contexto): Pro
     seminova: e.seminova,
     notaCadastro: notaCadastro(dadosDoCadastro({ fotos: antes?.fotos.length ?? 0, videoUrl: e.videoUrl || null, descricao: e.descricao, ficha: e.ficha, seoDescricao: e.seoDescricao })),
     atualizadoEm: new Date(),
+    // entrou na loja agora: conta como lançamento
+    ...(e.status === "ativo" && antes?.status !== "ativo" ? { ativadoEm: new Date() } : {}),
   };
 
   let id = e.id ?? "";
@@ -408,7 +410,7 @@ export async function mudarStatusEmLote(ids: string[], status: "ativo" | "inativ
       recusados.push(p.nome);
       continue;
     }
-    await db().update(produto).set({ status, atualizadoEm: new Date() }).where(eq(produto.id, id));
+    await db().update(produto).set({ status, atualizadoEm: new Date(), ...(status === "ativo" ? { ativadoEm: new Date() } : {}) }).where(eq(produto.id, id));
     await auditar(u, ctx, "produto.alterado", `Alterou o produto ${p.nome}: status ${ROTULO_STATUS[p.status as keyof typeof ROTULO_STATUS]} → ${ROTULO_STATUS[status]} (em lote)`, p.nome, { produtoId: id });
     alterados++;
   }

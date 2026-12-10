@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisosDePrazo, clientePodePedir, codigoVale, numeroTroca, podeMudar, qtdDisponivel, valorDevolvido } from "./regras";
+import { avisosDePrazo, clientePodePedir, codigoVale, numeroTroca, podeMudar, qtdDisponivel, RESOLUCOES_ATIVAS, saldoDoVale, TIPOS_ABERTOS, VALE_VALIDADE_DIAS, valorDevolvido } from "./regras";
 
 describe("trocas: regras", () => {
   it("fluxo: só avança uma etapa; recusa antes de concluir; concluída e recusada não mudam", () => {
@@ -41,5 +41,20 @@ describe("trocas: regras", () => {
     expect(numeroTroca(1001)).toBe("T-1001");
     expect(codigoVale(() => 0)).toBe("VALE-AAAAAAAA");
     expect(codigoVale()).toMatch(/^VALE-[A-HJ-NP-Z2-9]{8}$/);
+  });
+});
+
+describe("trocas: política da ShopBike (decisão de 10/12/2026)", () => {
+  it("só devolução e garantia, resolvidas com estorno ou vale", () => {
+    expect([...TIPOS_ABERTOS]).toEqual(["devolucao"]);
+    expect([...RESOLUCOES_ATIVAS].sort()).toEqual(["estorno", "vale"]);
+  });
+
+  it("vale de 365 dias; o saldo de uma compra menor fica guardado", () => {
+    expect(VALE_VALIDADE_DIAS).toBe(365);
+    expect(saldoDoVale(50_000, 32_000)).toBe(18_000);
+    expect(saldoDoVale(50_000, 50_000)).toBe(0);
+    expect(saldoDoVale(50_000, 80_000)).toBe(0);
+    expect(saldoDoVale(50_000, -1)).toBe(50_000);
   });
 });

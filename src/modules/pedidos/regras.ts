@@ -5,8 +5,15 @@
  */
 import { precoAVista } from "@/modules/precos/parcelamento";
 
-/** Pedido sem pagamento devolve o estoque reservado depois disso. TODO(confirmar): 30 min (o mesmo do Pix). */
+/** Pedido sem pagamento devolve o estoque reservado depois disso: 30 min, o mesmo do Pix (decisão de 10/12/2026). */
 export const EXPIRA_MINUTOS = 30;
+/**
+ * "Pagar na retirada" segura o estoque até o cliente ir à loja.
+ * TODO(confirmar): 48 h com a ShopBike (o cliente recebe o aviso de que a reserva acaba depois disso).
+ */
+export const EXPIRA_RETIRADA_HORAS = 48;
+/** Quando a reserva do pedido acaba, conforme a forma de pagamento. */
+export const expiraEm = (forma: FormaPagamento, agora = Date.now()) => new Date(agora + (forma === "retirada" ? EXPIRA_RETIRADA_HORAS * 3_600_000 : EXPIRA_MINUTOS * 60_000));
 /** Produto sem peso no cadastro conta como 1 kg no frete (e aparece na revisão do cadastro). */
 export const PESO_PADRAO_GRAMAS = 1_000;
 export const MAX_LINHAS_CARRINHO = 30;
@@ -65,17 +72,16 @@ export function telefoneValido(v: string) {
 
 /* ---------------------------------------------------------------- status */
 
-export const STATUS_PEDIDO = ["aguardando_pagamento", "em_analise", "pago", "em_separacao", "faturado", "autorizado", "enviado", "entregue", "cancelado", "bloqueado"] as const;
+export const STATUS_PEDIDO = ["aguardando_pagamento", "em_analise", "pago", "em_separacao", "faturado", "enviado", "entregue", "cancelado", "bloqueado"] as const;
 export type StatusPedido = (typeof STATUS_PEDIDO)[number];
 
-/** Os mesmos nomes do painel (e da Climba). */
+/** Os mesmos nomes do painel (e da Climba). "Autorizado" da Climba saiu (decisão de 10/12/2026): NF autorizada = faturado. */
 export const ROTULO_STATUS: Record<StatusPedido, string> = {
   aguardando_pagamento: "Aguardando pagamento",
   em_analise: "Em análise",
   pago: "Pago",
   em_separacao: "Em separação",
   faturado: "Faturado",
-  autorizado: "Autorizado",
   enviado: "Enviado",
   entregue: "Entregue",
   cancelado: "Cancelado",
@@ -85,7 +91,7 @@ export const ROTULO_STATUS: Record<StatusPedido, string> = {
 /** Enquanto está num destes, o pedido segura estoque como "reservado". */
 export const STATUS_COM_RESERVA: StatusPedido[] = ["aguardando_pagamento", "em_analise"];
 /** Pagos (estoque já baixado): contam como venda. */
-export const STATUS_VENDIDOS: StatusPedido[] = ["pago", "em_separacao", "faturado", "autorizado", "enviado", "entregue"];
+export const STATUS_VENDIDOS: StatusPedido[] = ["pago", "em_separacao", "faturado", "enviado", "entregue"];
 /** Cancelar devolve a reserva. Depois de pago, o cancelamento passa pelo estorno (Passos 17 e 22). */
 export const podeCancelar = (s: StatusPedido) => STATUS_COM_RESERVA.includes(s);
 
@@ -100,16 +106,24 @@ export const simulacaoLiberada = (env: Record<string, string | undefined>) => (e
 /** Qual simulação vale para o status (o pagamento passa pelo antifraude como o de verdade). */
 export function simulacaoDoStatus(s: StatusPedido): Simulacao | null {
   if (s === "aguardando_pagamento") return "pagamento";
-  if (s === "pago" || s === "em_separacao" || s === "faturado" || s === "autorizado") return "envio";
+  if (s === "pago" || s === "em_separacao" || s === "faturado") return "envio";
   if (s === "enviado") return "entrega";
   return null;
 }
 
 export const ROTULO_SIMULACAO: Record<Simulacao, string> = { pagamento: "Simular pagamento", envio: "Simular envio", entrega: "Simular entrega" };
 
-export const FORMAS_PAGAMENTO = ["pix", "cartao"] as const;
+/**
+ * Formas de pagamento. Online: Pix e cartão (Rede). Manual: só "pagar na retirada" (decisão de 10/12/2026:
+ * sem boleto, depósito ou financiamento), e só com a entrega "retirada na loja".
+ */
+export const FORMAS_PAGAMENTO = ["pix", "cartao", "retirada"] as const;
 export type FormaPagamento = (typeof FORMAS_PAGAMENTO)[number];
-export const ROTULO_FORMA: Record<FormaPagamento, string> = { pix: "Pix", cartao: "Cartão de crédito" };
+/** As que pagam pela internet (link de pagamento, IA no WhatsApp). */
+export const FORMAS_ONLINE = ["pix", "cartao"] as const;
+export const ROTULO_FORMA: Record<FormaPagamento, string> = { pix: "Pix", cartao: "Cartão de crédito", retirada: "Pagar na retirada" };
+/** A forma vale para esta entrega? "Pagar na retirada" só com retirada na loja. */
+export const formaAceita = (forma: FormaPagamento, tipoFrete: "retirada" | "tabela" | null | undefined) => forma !== "retirada" || tipoFrete === "retirada";
 
 /* ---------------------------------------------------------------- rateio */
 
@@ -327,7 +341,8 @@ export function totaisDoPedido(p: {
   descontoCartao1x: number;
   frete: number;
 }): Totais {
-  const pct = p.forma === "pix" ? p.descontoPix : p.parcelas === 1 ? p.descontoCartao1x : 0;
+  // pagar na retirada: sem desconto à vista (a loja recebe na hora, como no balcão)
+  const pct = p.forma === "pix" ? p.descontoPix : p.forma === "cartao" && p.parcelas === 1 ? p.descontoCartao1x : 0;
   const aVista = (base: number) => (pct > 0 ? base - precoAVista(base, pct) : 0);
   let descontoCupom = Math.min(p.descontoCupom, p.subtotal);
   let descontoPagamento = aVista(p.subtotal - descontoCupom);

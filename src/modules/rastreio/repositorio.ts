@@ -21,7 +21,7 @@ function db() {
 }
 
 type Destino = "meta" | "ga4";
-const STATUS_VENDIDO = ["pago", "em_separacao", "faturado", "autorizado", "enviado", "entregue"];
+const STATUS_VENDIDO = ["pago", "em_separacao", "faturado", "enviado", "entregue"];
 /** A Meta só aceita eventos de até 7 dias; o GA4, de até 72 h. Fica a janela menor dos dois na fila. */
 const HORAS_FILA = 70;
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  EXPIRA_MINUTOS,
+  EXPIRA_RETIRADA_HORAS,
+  expiraEm,
+  formaAceita,
+  ROTULO_STATUS,
+  STATUS_PEDIDO,
   avaliarCupom,
   cepValido,
   cnpjValido,
@@ -156,6 +162,10 @@ describe("totais", () => {
     expect(totaisDoPedido({ ...base, forma: "pix" })).toMatchObject({ descontoPagamento: 10_000, total: 93_000, descontoPagamentoPct: 10 });
   });
 
+  it("pagar na retirada: sem desconto à vista, mesmo em 1x", () => {
+    expect(totaisDoPedido({ ...base, forma: "retirada", parcelas: 1 })).toMatchObject({ descontoPagamento: 0, total: 103_000, descontoPagamentoPct: 0 });
+  });
+
   it("cupom que acumula: Pix sobre o valor já com cupom", () => {
     expect(totaisDoPedido({ ...base, forma: "pix", descontoCupom: 5_000, cupomAcumulaPix: true })).toMatchObject({ descontoCupom: 5_000, descontoPagamento: 9_500, total: 88_500, cupomAplicado: true });
   });
@@ -185,5 +195,30 @@ describe("simulação da homologação", () => {
     expect(simulacaoDoStatus("faturado")).toBe("envio");
     expect(simulacaoDoStatus("enviado")).toBe("entrega");
     for (const s of ["em_analise", "bloqueado", "cancelado", "entregue"] as const) expect(simulacaoDoStatus(s)).toBeNull();
+  });
+});
+
+describe("formas de pagamento (decisão de 10/12/2026)", () => {
+  it("pagar na retirada só com a entrega retirada na loja", () => {
+    expect(formaAceita("retirada", "retirada")).toBe(true);
+    expect(formaAceita("retirada", "tabela")).toBe(false);
+    expect(formaAceita("retirada", null)).toBe(false);
+    expect(formaAceita("pix", "tabela")).toBe(true);
+    expect(formaAceita("cartao", "retirada")).toBe(true);
+  });
+
+  it("reserva: 30 min no Pix e no cartão, 48 h na retirada", () => {
+    const agora = Date.UTC(2026, 11, 10, 12);
+    expect(EXPIRA_MINUTOS).toBe(30);
+    expect(expiraEm("pix", agora).getTime() - agora).toBe(30 * 60_000);
+    expect(expiraEm("cartao", agora).getTime() - agora).toBe(30 * 60_000);
+    expect(expiraEm("retirada", agora).getTime() - agora).toBe(EXPIRA_RETIRADA_HORAS * 3_600_000);
+  });
+});
+
+describe("status (decisão de 10/12/2026)", () => {
+  it("sem \"autorizado\": NF autorizada é faturado", () => {
+    expect(STATUS_PEDIDO as readonly string[]).not.toContain("autorizado");
+    expect(Object.keys(ROTULO_STATUS)).toHaveLength(STATUS_PEDIDO.length);
   });
 });

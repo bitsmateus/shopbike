@@ -53,9 +53,9 @@ export const minutosDeEspera = (desde: Date, agora: Date) => Math.max(0, Math.ro
 
 /* ---------------------------------------------------------------- documento com selfie */
 
-/** Validade do link do documento. TODO(confirmar): prazo com a loja. */
+/** Validade do link do documento: 72 h (decisão de 10/12/2026). */
 export const HORAS_LINK_DOCUMENTO = 72;
-/** Fotos apagadas este tempo depois da decisão (LGPD: só o necessário). TODO(confirmar): prazo com a loja/jurídico. */
+/** Fotos apagadas este tempo depois da decisão (LGPD: só o necessário): 90 dias (decisão de 10/12/2026). */
 export const DIAS_RETENCAO_DOCUMENTO = 90;
 /** Sem decisão, as fotos somem este tempo depois de enviadas. */
 export const DIAS_RETENCAO_SEM_DECISAO = 180;

@@ -23,12 +23,13 @@ export default async function PedidoConcluido({ params }: Props) {
   const barrado = p.status === "bloqueado";
   const cancelado = p.status === "cancelado" || barrado;
   const pix = p.formaPagamento === "pix";
+  const retirada = p.formaPagamento === "retirada";
   const pago = !aguardando && !cancelado;
   const etapas: [string, boolean][] = [
     ["Pedido recebido", true],
-    [pix ? "Pix pago" : "Pagamento aprovado", pago],
-    ["Em separação", ["em_separacao", "faturado", "autorizado", "enviado", "entregue"].includes(p.status)],
-    ["Nota fiscal", ["faturado", "autorizado", "enviado", "entregue"].includes(p.status)],
+    [pix ? "Pix pago" : retirada ? "Pago na loja" : "Pagamento aprovado", pago],
+    ["Em separação", ["em_separacao", "faturado", "enviado", "entregue"].includes(p.status)],
+    ["Nota fiscal", ["faturado", "enviado", "entregue"].includes(p.status)],
     [p.frete.tipo === "retirada" ? "Pronto para retirar" : "Enviado", ["enviado", "entregue"].includes(p.status)],
   ];
   // hoje só a hora; outro dia (link de pagamento reserva por até 7 dias) também a data
@@ -41,7 +42,7 @@ export default async function PedidoConcluido({ params }: Props) {
     <div className="container-loja max-w-3xl pt-10">
       <div className="text-center">
         <div className={`mx-auto grid size-16 place-items-center rounded-full ${cancelado ? "bg-snow" : aguardando ? "bg-warn-50" : "bg-ok-50"}`}>
-          <Icon name={cancelado ? "close" : aguardando ? (pix ? "pix" : "card") : "check"} className={`size-8 ${cancelado ? "text-faint" : aguardando ? "text-warn" : "text-ok"}`} />
+          <Icon name={cancelado ? "close" : aguardando ? (pix ? "pix" : retirada ? "store" : "card") : "check"} className={`size-8 ${cancelado ? "text-faint" : aguardando ? "text-warn" : "text-ok"}`} />
         </div>
         <h1 className="mt-5 text-3xl font-bold tracking-tight md:text-4xl">
           {barrado ? "Não conseguimos concluir este pedido" : cancelado ? "Pedido cancelado" : aguardando ? `Pedido recebido, ${p.nome}!` : conferindo ? "Pagamento recebido!" : "Pedido confirmado!"}
@@ -62,7 +63,11 @@ export default async function PedidoConcluido({ params }: Props) {
             </p>
           )}
           {/* TODO(passo 17/18): QR Code do Pix e pagamento com cartão (Rede, 3DS) entram aqui */}
-          <p className="mt-4 text-sm text-muted">Homologação: o pagamento online (Pix e cartão) entra nas próximas etapas da implantação.</p>
+          {retirada ? (
+            <p className="mt-4 text-sm text-muted">Venha retirar na loja e pague na hora (Pix, cartão ou dinheiro). Leve um documento com foto.</p>
+          ) : (
+            <p className="mt-4 text-sm text-muted">Homologação: o pagamento online (Pix e cartão) entra nas próximas etapas da implantação.</p>
+          )}
         </div>
       )}
       {p.documento && !p.documento.enviado && (

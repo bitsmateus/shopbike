@@ -321,7 +321,7 @@ export async function resumoBusca() {
 }
 
 /** Apaga o log com mais de 1 ano (o resumo usa 30 dias). Chamado pelo worker quando ele existir. */
-// TODO(confirmar): por quanto tempo guardar o log de pesquisas (1 ano por ora); o worker chama isto quando existir
+// 1 ano (decisão de 10/12/2026); o log não tem dado pessoal
 export async function limparLogAntigo() {
   await db().delete(buscaLog).where(sql`${buscaLog.quando} < ${diasAtras(365).toISOString()}::timestamptz`);
 }

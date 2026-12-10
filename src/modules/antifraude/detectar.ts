@@ -7,7 +7,7 @@ import { regrasDoEmail } from "./email";
 import { REGRAS_PADRAO, type RegraRisco, type Sinal } from "./nota";
 import { ROTULO_DADO, rotuloDado, type TipoDado } from "./vinculos";
 
-/** Compra anterior conta como "sem problema" depois deste prazo pago. TODO(confirmar) com a loja. */
+/** Compra anterior conta como "sem problema" depois deste prazo pago: 30 dias (decisão de 10/12/2026). */
 export const DIAS_CLIENTE_RECORRENTE = 30;
 
 export type FatosRisco = {

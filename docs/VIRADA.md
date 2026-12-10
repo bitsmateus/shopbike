@@ -76,14 +76,14 @@ Antes da virada, a ShopBike revisa os textos jurídicos e os regulamentos (ver D
 ## No dia (horário de pouco movimento)
 
 1. Avisar a equipe; pausar campanhas pagas que apontem para endereços sem 301 definitivo.
-2. **Climba:** colocar a loja em manutenção (ou parar de aceitar pedidos) e anotar o último número de pedido.
+2. **Climba:** colocar a loja em manutenção (ou parar de aceitar pedidos) e anotar o último número de pedido. A numeração continua a da Climba (decisão de 10/12/2026): `select setval('pedido_numero', <último da Climba>)` antes do primeiro pedido novo. Avisar a equipe que o Mercado Livre (ANYMARKET) fica pausado.
 3. **Última sincronização:**
    - pedidos e clientes desde a exportação;
    - estoque e preços pela Bruning, com a leitura em dia na tela Integrações.
 4. **Bruning:**
    - ligar `BRUNING_ENVIAR_PEDIDOS=1` (com as respostas da Bruning);
    - trocar a URL e o token do lado dela, se a integração for pela API compatível.
-5. **DNS:** apontar `shopbike.com.br` e `www` para o servidor novo e esperar o certificado HTTPS sair.
+5. **DNS (Cloudflare, pela NX):** apontar `shopbike.com.br` e `www` para o servidor novo e esperar o certificado HTTPS sair.
 6. Ligar `LOJA_INDEXAVEL=sim` e reiniciar o app.
 7. **Conferir:**
    - `node scripts/verificar-ambiente.mjs https://www.shopbike.com.br` sem falhas;

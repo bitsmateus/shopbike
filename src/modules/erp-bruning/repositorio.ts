@@ -513,7 +513,7 @@ const ultimaRodada = { produtos: 0, consulta: 0 };
 /**
  * Chamada a cada minuto (src/instrumentation.ts): envia as vendas da vez, consulta a situação a
  * cada 10 min e lê os produtos a cada BRUNING_INTERVALO_MIN. Sem BRUNING_TOKEN, não faz nada.
- * TODO(confirmar): intervalo da sincronização de estoque (a especificação deixou "X minutos" em aberto).
+ * Estoque a cada 15 min por padrão (decisão de 10/12/2026).
  */
 export async function rotinaBruning(agora = Date.now()) {
   const cfg = configBruning();

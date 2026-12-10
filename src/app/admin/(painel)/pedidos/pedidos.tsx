@@ -144,6 +144,17 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
       router.refresh();
     });
 
+  const naRetirada = p && podeAlterar && p.status === "aguardando_pagamento" && p.formaPagamento === "retirada";
+  const receber = () =>
+    comecar(async () => {
+      if (!window.confirm("Confirma que o cliente pagou na loja?")) return;
+      const r = await acoes.receberNaRetirada(id);
+      if (!r.ok) return avisar(r.erro);
+      avisar(r.status === "pago" ? "Pagamento confirmado. Registrado na auditoria." : "Pagamento registrado; o pedido ficou para conferência do antifraude.");
+      setP(await acoes.verPedido(id));
+      router.refresh();
+    });
+
   const estornar = () =>
     comecar(async () => {
       if (!window.confirm("Confirma que o valor já foi devolvido ao cliente (na Rede ou no banco)?")) return;
@@ -313,6 +324,15 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
               ))}
             </ol>
           </section>
+          {naRetirada && (
+            <section className="tile p-4">
+              <h3 className="mb-1 text-sm font-bold">Pagar na retirada</h3>
+              <p className="mb-3 text-xs text-muted">O cliente paga no balcão. Receba (Pix, cartão ou dinheiro) e confirme aqui; o pedido passa pelo antifraude.</p>
+              <Botao disabled={pendente} onClick={receber}>
+                Confirmar pagamento na loja
+              </Botao>
+            </section>
+          )}
           {simulacao && (
             <section className="tile p-4">
               <h3 className="mb-1 text-sm font-bold">Homologação</h3>

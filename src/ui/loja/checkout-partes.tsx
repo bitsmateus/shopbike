@@ -28,6 +28,10 @@ export function CupomCampo({ visao, escolha }: { visao: VisaoCarrinho; escolha?:
     }
   };
 
+  const aplicar = () => {
+    if (codigo.trim()) void rodar(() => acoes.aplicarCupom(codigo, escolha));
+  };
+
   if (c && !c.automatico)
     return (
       <div className={cn("rounded-2xl p-3 text-sm ring-1", c.ok ? "bg-ok-50 ring-transparent" : "bg-warn-50 ring-transparent")}>
@@ -56,22 +60,23 @@ export function CupomCampo({ visao, escolha }: { visao: VisaoCarrinho; escolha?:
         {c.mensagem && <span className="mt-1 block text-xs text-muted">{c.mensagem}</span>}
       </p>
     )}
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (codigo.trim()) void rodar(() => acoes.aplicarCupom(codigo, escolha));
-      }}
-    >
+    {/* sem <form>: no checkout o campo fica dentro do formulário da compra (form dentro de form recarregava a página) */}
+    <div>
       <div className="flex gap-2">
         <input
           value={codigo}
           onChange={(e) => setCodigo(e.target.value.toUpperCase())}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            aplicar();
+          }}
           placeholder={c?.automatico ? "Tem outro cupom?" : "Cupom de desconto"}
           aria-label="Cupom de desconto"
           maxLength={30}
           className="h-11 min-w-0 flex-1 rounded-full bg-white px-4 text-sm ring-1 ring-line-2 outline-none focus:ring-2 focus:ring-ink"
         />
-        <button disabled={ocupado} className="h-11 rounded-full bg-ink px-4 text-sm font-semibold text-white disabled:opacity-60">
+        <button type="button" disabled={ocupado} onClick={aplicar} className="h-11 rounded-full bg-ink px-4 text-sm font-semibold text-white disabled:opacity-60">
           Aplicar
         </button>
       </div>
@@ -80,7 +85,7 @@ export function CupomCampo({ visao, escolha }: { visao: VisaoCarrinho; escolha?:
           {msg}
         </p>
       )}
-    </form>
+    </div>
     </>
   );
 }

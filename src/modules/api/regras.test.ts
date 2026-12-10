@@ -182,6 +182,5 @@ describe("frete e pedido", () => {
     expect(statusParaCliente("em_analise", false)).toEqual({ codigo: "em_conferencia", texto: "Pagamento recebido, em conferência" });
     expect(statusParaCliente("bloqueado", false).codigo).toBe("nao_concluido");
     expect(statusParaCliente("enviado", true)).toEqual({ codigo: "pronto_para_retirar", texto: "Pronto para retirar na loja" });
-    expect(statusParaCliente("autorizado", false).codigo).toBe("faturado");
   });
 });

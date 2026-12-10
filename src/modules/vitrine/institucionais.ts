@@ -141,14 +141,13 @@ export const PAGINAS_INSTITUCIONAIS: Definicao[] = [
   },
   texto("entenda-o-prazo", "Entenda o prazo", "Como é contado o prazo de entrega da Shopbike."),
   comChamada("Fale conosco", "/fale-conosco", "Fale com a equipe da Shopbike pelo WhatsApp, telefone ou e-mail.", atendimento, "contato"),
-  texto("forma-pagamento", "Forma de pagamento", "Formas de pagamento da Shopbike: Pix e cartão de crédito."),
+  texto("forma-pagamento", "Forma de pagamento", "Formas de pagamento da Shopbike: Pix, cartão de crédito e pagamento na retirada."),
   {
     nome: "Lançamentos",
     slug: "/lancamentos",
     descricao: "Novidades em bikes, peças e acessórios na Shopbike.",
-    // TODO(confirmar): a vitrine ainda não tem a fonte "lançamentos" (produtos novos); por enquanto, mais vendidos e bikes
     blocos: () => [
-      vitrine("NOVIDADES DA LOJA", { fonte: "mais-vendidos" }),
+      vitrine("NOVIDADES DA LOJA", { fonte: "lancamentos" }),
       vitrine("MOUNTAIN BIKES", {
         fonte: "mtb",
         linkTexto: "VER TODAS",

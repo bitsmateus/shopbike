@@ -237,7 +237,7 @@ export async function vendasDasPromocoes(ids: string[]): Promise<Map<string, num
         select sum(i.qtd * i.preco_unitario_centavos - i.desconto_centavos)
         from pedido_item i join pedido p on p.id = i.pedido_id
         where i.produto_id in (select pi.produto_id from promocao_item pi where pi.promocao_id = "promocao"."id" and pi.removido_em is null)
-          and p.status in ('pago', 'em_separacao', 'faturado', 'autorizado', 'enviado', 'entregue')
+          and p.status in ('pago', 'em_separacao', 'faturado', 'enviado', 'entregue')
           and p.criado_em >= "promocao"."inicio" and p.criado_em < least("promocao"."fim", coalesce("promocao"."cancelada_em", "promocao"."fim"))
       ), 0)`,
     })

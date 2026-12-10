@@ -45,9 +45,9 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 | # | Passo | Status |
 |---|---|---|
-| 16 | Carrinho persistente, frete por CEP, cupom; pedido e reserva de estoque | ✅ |
+| 16 | Carrinho persistente, frete por CEP, cupom; pedido e reserva de estoque | ✅ (+ pagar na retirada, 10/12/2026) |
 | 17 | Cartão pela e.Rede com 3DS (porta do `rede.js` do `sbplace`), no sandbox | ⏳ PV e token de sandbox da Rede |
-| 18 | Pix com QR dinâmico e baixa automática | ⏳ provedor do Pix |
+| 18 | Pix com QR dinâmico e baixa automática | ⏳ Pix pela Rede (decidido); credenciais da Rede |
 | 19 | 2 cartões e Pix + cartão, com estorno automático se uma parte falhar | |
 
 ## Etapa 5 · Antifraude (§5.8)
@@ -62,24 +62,24 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 | # | Passo | Status |
 |---|---|---|
 | 22 | Pedidos, expedição, NF da Bruning, etiquetas e rastreio (Correios) | ⏳ credenciais dos Correios |
-| 23 | Trocas e devoluções, clientes e área do cliente | ✅ área do cliente, clientes no painel (oportunidades, grupos, cadastro, fila LGPD) e trocas e devoluções (área e painel, vale-compra, estoque); ⏳ preço por grupo (lojista), fotos na troca (R2), etiqueta reversa (Correios) |
+| 23 | Trocas e devoluções, clientes e área do cliente | ✅ área do cliente, clientes no painel (oportunidades, grupos, cadastro, fila LGPD) e trocas e devoluções (área e painel, vale-compra, estoque); ✅ decisões de 10/12/2026: só devolução e garantia (sem troca por outra peça), saldo do vale vira vale novo, lojista desligado; ⏳ fotos na troca (R2), etiqueta reversa (Correios) |
 | 24 | Notificações WhatsApp (NX) e e-mail, recuperação de carrinho e Pix | ⏳ templates aprovados na Meta |
 | 25 | Link de pagamento do vendedor, cupons, promoções, leads, avaliações | ✅ link de pagamento (só o valor ou produtos, desconto do perfil, reserva de estoque, antifraude, venda do vendedor); cupom automático e de vendedor; leads (pop-up, rodapé, exportar, revelar, excluir) e avise-me; avaliações nativas (compra verificada) e perguntas, com moderação e aggregateRating; promoções do marketing lidas do banco, com vendas no período |
-| 26 | API para a IA (n8n) e para o CRM NX; relatórios lendo o banco; GA4, Meta Pixel e CAPI | ✅ API para a IA (`/api/ia`: feed do catálogo, busca, detalhe, frete, status do pedido, OpenAPI; tokens no painel com limite e log); ✅ CRM NX (leads e vendas como oportunidades, fila com repetição, card em Integrações); ✅ relatórios e Visão geral lendo o banco; ✅ GA4, Meta Pixel e API de Conversões (só com consentimento; compra pelo servidor); ⏳ credenciais NX e etapas do funil, IDs do GA4/Meta (A CONFIRMAR), página de privacidade, virada da Bia no n8n (go-live) |
+| 26 | API para a IA (n8n) e para o CRM NX; relatórios lendo o banco; GA4, Meta Pixel e CAPI | ✅ API para a IA (`/api/ia`: feed do catálogo, busca, detalhe, frete, status do pedido, OpenAPI; tokens no painel com limite e log); ✅ CRM NX (leads e vendas como oportunidades, fila com repetição, card em Integrações); ✅ relatórios e Visão geral lendo o banco; ✅ GA4, Meta Pixel e API de Conversões (só com consentimento; compra pelo servidor); ✅ etapas do funil decididas (62: lead 187, venda 190; responsável 797, tag 1445); ⏳ credenciais NX, IDs do GA4/Meta (A CONFIRMAR), página de privacidade, virada da Bia no n8n (go-live) |
 | 27 | **Servidor da ShopBike:** Easypanel (ou Docker) no servidor novo, homologação com domínio e HTTPS, restauração do banco e dos arquivos se já houver dados | ✅ pronto para o servidor: guia de deploy, HTTPS com Caddy (sem Easypanel), trava de e-mail fora da produção, conferência da configuração (Sistema e saúde), cabeçalhos de segurança, script `verificar-ambiente.mjs`, mudança ensaiada com restauração; ⏳ servidor da ShopBike, DNS, e-mails da equipe para a homologação |
 | 28 | Migração da Climba, redirecionamentos 301, testes com a equipe, treinamento e virada | ✅ endereços da Climba (3.009 do sitemap, 301 por vínculo ou slug, 302 provisório, tela de cobertura e destino manual, script de conferência); ✅ roteiro da virada (`docs/VIRADA.md`); ✅ 22 páginas institucionais no editor (textos da loja atual ajustados, links do rodapé); ✅ roteiro de testes da homologação (`docs/ROTEIRO-TESTES.md`), guia do painel (`docs/TREINAMENTO.md`) e simulação de pagamento, envio e entrega fora da produção; ⏳ revisão dos textos jurídicos pela ShopBike, exportações da Climba (vínculo exato, dados), testes com a equipe e treinamento (homologação), DNS |
 
 ## Pendências que travam passos (pedir já, em paralelo)
 
 - **Servidor da ShopBike:** a loja vai contratar um servidor novo. Até lá, tudo roda local; o servidor é necessário antes da homologação com a equipe e da virada (Passo 27).
-- **DNS** de `shopbike.com.br`: quem administra (para `homolog.` e, na virada, o domínio principal).
+- **DNS** de `shopbike.com.br`: decidido Cloudflare, administrado pela NX (10/12/2026); falta o acesso ao registro.br para apontar.
 - **Bruning:** respostas às perguntas de `docs/bruning/INTEGRACAO.md` (tabela de preço, vendedor do site, grade, peso, NF-e, cancelamento) para ligar o envio de vendas. O token já chegou e a leitura de produtos está ligada.
 - **Rede:** PV e token de sandbox e produção, 3DS habilitado, teste de 13x a 21x (Passo 17).
-- **Pix:** provedor que devolve o CPF de quem pagou (Passo 18).
+- **Pix:** pela Rede (decidido em 10/12/2026); confirmar com a Rede que devolve o CPF de quem pagou (Passo 18).
 - **Correios:** contrato, cartão de postagem e credenciais da API (Passo 22).
 - **Climba:** exportação completa (produtos, clientes, pedidos, URLs) e prazo de aviso do contrato (Passos 12 e 28).
 - **Monitoramento (Passo 7, anotado em 07/12/2026, o Mateus ainda não tem):**
-  1. Onde guardar a cópia externa dos backups (Cloudflare R2, AWS S3 ou backup do provedor do servidor).
+  1. ~~Onde guardar a cópia externa dos backups~~: bucket privado do Cloudflare R2 (decidido em 10/12/2026).
   2. Número ou grupo de WhatsApp da NX para os alertas e qual API de envio da NX usar.
   3. Monitor externo: UptimeRobot (serviço grátis) ou Uptime Kuma numa máquina da NX.
 - **Cloudflare R2 (imagens):** conta da Cloudflare da ShopBike, bucket e chaves. Até lá as fotos ficam no próprio servidor (Passo 9); a troca precisa estar feita antes da importação das 7.395 fotos da Climba (Passo 12).

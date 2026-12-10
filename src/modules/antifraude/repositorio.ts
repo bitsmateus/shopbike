@@ -32,7 +32,7 @@ export type Executor = Banco | Tx;
 type Quem = Pick<UsuarioSessao, "id" | "nome">;
 
 /** Pedido que ainda não saiu da loja: a nota dele ainda pode mudar o que acontece. */
-export const STATUS_ANTES_DO_ENVIO: StatusPedido[] = ["aguardando_pagamento", "em_analise", "pago", "em_separacao", "faturado", "autorizado"];
+export const STATUS_ANTES_DO_ENVIO: StatusPedido[] = ["aguardando_pagamento", "em_analise", "pago", "em_separacao", "faturado"];
 
 /* ================================================================ regras e faixas */
 
@@ -616,7 +616,7 @@ export async function relatorioAntifraude(dias = 30) {
   const [ped] = await db()
     .select({
       analisados: sql<number>`(count(*) filter (where ${pedido.notaRisco} is not null))::int`,
-      vendidos: sql<number>`(count(*) filter (where ${pedido.status} in ('pago', 'em_separacao', 'faturado', 'autorizado', 'enviado', 'entregue')))::int`,
+      vendidos: sql<number>`(count(*) filter (where ${pedido.status} in ('pago', 'em_separacao', 'faturado', 'enviado', 'entregue')))::int`,
       barrados: sql<number>`(count(*) filter (where ${pedido.status} = 'bloqueado'))::int`,
       valorBarrado: sql<number>`coalesce(sum(${pedido.totalCentavos}) filter (where ${pedido.status} = 'bloqueado'), 0)::bigint`,
       estornosPendentes: sql<number>`(count(*) filter (where ${pedido.estorno} = 'pendente'))::int`,

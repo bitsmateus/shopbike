@@ -22,6 +22,13 @@ export const ROTULO_TIPO: Record<TipoTroca, string> = { troca: "Troca", devoluca
 export type Resolucao = "troca" | "vale" | "estorno";
 export const ROTULO_RESOLUCAO: Record<Resolucao, string> = { troca: "Troca por outra peça", vale: "Vale-compra", estorno: "Estorno" };
 
+/*
+ * Política da ShopBike (decisão de 10/12/2026): não faz troca de produtos. Só devolução (arrependimento)
+ * e garantia (defeito), resolvidas com estorno ou vale-compra. "troca" fica nos tipos só para ler histórico.
+ */
+export const TIPOS_ABERTOS = ["devolucao"] as const;
+export const RESOLUCOES_ATIVAS = ["estorno", "vale"] as const satisfies readonly Resolucao[];
+
 const PROXIMO: Record<StatusTroca, StatusTroca[]> = {
   solicitada: ["aprovada", "recusada"],
   aprovada: ["recebida", "recusada"],
@@ -36,8 +43,8 @@ export const aberta = (s: StatusTroca) => s !== "concluida" && s !== "recusada";
 export const STATUS_PEDIDO_TROCAVEL = ["enviado", "entregue"] as const;
 
 /**
- * Prazos. TODO(confirmar): política de troca da ShopBike. Por enquanto: arrependimento em 7 dias
- * (CDC, art. 49) e o resto em até 90 dias da compra (vício em bem durável, CDC art. 26).
+ * Prazos (decisão de 10/12/2026): arrependimento em 7 dias (CDC, art. 49) e garantia em até 90 dias
+ * da compra (vício em bem durável, CDC art. 26).
  * Fora do prazo a loja ainda pode abrir pelo painel; a tela só avisa.
  */
 export const ARREPENDIMENTO_DIAS = 7;
@@ -82,5 +89,8 @@ export function codigoVale(aleatorio: () => number = Math.random): string {
   return `VALE-${s}`;
 }
 
-/** Validade do vale. TODO(confirmar): prazo e se a diferença de uma compra menor fica guardada. */
+/** Validade do vale (decisão de 10/12/2026): 365 dias; o que sobrar de uma compra menor vira um vale novo com o saldo. */
 export const VALE_VALIDADE_DIAS = 365;
+
+/** Quanto sobra do vale depois da compra (o desconto nunca passa do valor do vale). */
+export const saldoDoVale = (valorVale: number, descontoUsado: number) => Math.max(0, Math.round(valorVale) - Math.max(0, Math.round(descontoUsado)));

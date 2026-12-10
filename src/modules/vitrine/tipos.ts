@@ -24,7 +24,7 @@ export type TipoBloco =
   | "perguntas"
   | "espaco";
 
-export type FonteProdutos = "promocao" | "mais-vendidos" | "mtb" | "speed" | "eletrica" | "infantil" | "seminovas" | "pecas" | "acessorios" | "vestuario";
+export type FonteProdutos = "promocao" | "mais-vendidos" | "lancamentos" | "mtb" | "speed" | "eletrica" | "infantil" | "seminovas" | "pecas" | "acessorios" | "vestuario";
 export type IconeBeneficio = "truck" | "card" | "pix" | "chat" | "clock" | "wrench" | "shield" | "star";
 export type IlustracaoCategoria = "mtb" | "speed" | "eletrica" | "urbana" | "infantil" | "capacete" | "vestuario" | "pecas" | "acessorio" | "pneu";
 

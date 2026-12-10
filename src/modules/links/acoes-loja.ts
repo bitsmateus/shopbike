@@ -6,14 +6,14 @@
  */
 import { z } from "zod";
 import { aparelho, comDestinatario, Contato, contexto, Endereco, rastreio } from "@/modules/pedidos/borda";
-import { FORMAS_PAGAMENTO } from "@/modules/pedidos/regras";
+import { FORMAS_ONLINE } from "@/modules/pedidos/regras";
 import * as repo from "./repositorio";
 
 const Pagar = z.object({
   contato: Contato,
   aceitaWhatsapp: z.boolean(),
   endereco: Endereco,
-  forma: z.enum(FORMAS_PAGAMENTO),
+  forma: z.enum(FORMAS_ONLINE),
   parcelas: z.number().int().min(1).max(21),
   totalEsperado: z.number().int().min(0),
 });

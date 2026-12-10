@@ -263,6 +263,8 @@ export const produto = pgTable(
     seminova: jsonb("seminova").$type<{ estado: string; laudo: string; ano: string; revisadoPor: string; garantia: string } | null>(),
     /** qualidade do cadastro 0–100, recalculada a cada gravação (aba "Revisão do cadastro") */
     notaCadastro: integer("nota_cadastro").notNull().default(0),
+    /** última vez que entrou na loja (rascunho/inativo → ativo): ordena a vitrine "Lançamentos" */
+    ativadoEm: timestamp("ativado_em", { withTimezone: true }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -596,6 +598,8 @@ export const cupom = pgTable(
     automatico: boolean("automatico").notNull().default(false),
     /** cupom do vendedor: a venda feita com ele fica atribuída a este usuário (Passo 25) */
     vendedorId: uuid("vendedor_id").references(() => usuario.id, { onDelete: "set null" }),
+    /** vale-compra (troca ou saldo de outro vale): o que sobrar numa compra menor vira um vale novo */
+    vale: boolean("vale").notNull().default(false),
     inicio: timestamp("inicio", { withTimezone: true }),
     fim: timestamp("fim", { withTimezone: true }),
     ativo: boolean("ativo").notNull().default(true),
@@ -612,7 +616,7 @@ export const cupom = pgTable(
 
 /**
  * Grupo de cliente (Lojista, Equipe de pedal...). Sem grupo = Varejo.
- * TODO(confirmar): preço por grupo (lojista) ainda não tem regra; por enquanto o grupo só organiza.
+ * Só organiza: sem preço por grupo (decisão de 10/12/2026: a ShopBike não vende para lojista pelo site).
  */
 export const clienteGrupo = pgTable("cliente_grupo", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -759,7 +763,10 @@ export const clienteSolicitacao = pgTable(
   (t) => [index("cliente_solicitacao_status").on(t.status), check("cliente_solicitacao_tipo", sql`${t.tipo} in ('exportar', 'excluir')`)],
 );
 
-/** Números dos pedidos novos. TODO(confirmar): começar depois do último número da Climba. */
+/**
+ * Números dos pedidos novos. Decisão de 10/12/2026: continua a numeração da Climba (último + 1). Na virada,
+ * o Passo 12 ajusta com setval('pedido_numero', último da Climba) depois de importar o histórico (só leitura).
+ */
 export const pedidoNumero = pgSequence("pedido_numero", { startWith: 100001 });
 
 export type EnderecoPedido = { destinatario: string; cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string };
@@ -830,8 +837,8 @@ export const pedido = pgTable(
     index("pedido_criado").on(t.criadoEm),
     index("pedido_expira").on(t.expiraEm),
     index("pedido_cupom").on(t.cupomId),
-    check("pedido_status_valido", sql`${t.status} in ('aguardando_pagamento', 'em_analise', 'pago', 'em_separacao', 'faturado', 'autorizado', 'enviado', 'entregue', 'cancelado', 'bloqueado')`),
-    check("pedido_forma_valida", sql`${t.formaPagamento} in ('pix', 'cartao')`),
+    check("pedido_status_valido", sql`${t.status} in ('aguardando_pagamento', 'em_analise', 'pago', 'em_separacao', 'faturado', 'enviado', 'entregue', 'cancelado', 'bloqueado')`),
+    check("pedido_forma_valida", sql`${t.formaPagamento} in ('pix', 'cartao', 'retirada')`),
     check("pedido_valores", sql`${t.subtotalCentavos} >= 0 and ${t.freteCentavos} >= 0 and ${t.descontoCupomCentavos} >= 0 and ${t.descontoPagamentoCentavos} >= 0 and ${t.descontoVendedorCentavos} >= 0 and ${t.totalCentavos} >= 0`),
     check("pedido_total_confere", sql`${t.totalCentavos} = ${t.subtotalCentavos} - ${t.descontoCupomCentavos} - ${t.descontoPagamentoCentavos} - ${t.descontoVendedorCentavos} + ${t.freteCentavos}`),
     check("pedido_parcelas", sql`${t.parcelas} between 1 and 21`),

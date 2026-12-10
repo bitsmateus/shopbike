@@ -22,11 +22,14 @@ import { obterConfig } from "@/modules/precos/repositorio";
 import { parcelasPermitidas, valorParcela } from "@/modules/precos/parcelamento";
 import { cupomPorCodigo, cuponsAutomaticos, historicoDoDocumento, paraRegra, usosDosCupons, type CupomBanco } from "./cupons";
 import { formasAtivas, regrasGratisAtivas } from "./frete";
+import { codigoVale, saldoDoVale } from "@/modules/trocas";
+import { enviarEmail, moldeEmail, smtpConfigurado } from "@/modules/email";
 import {
   avaliarCupom,
   cepNumero,
   cepValido,
-  EXPIRA_MINUTOS,
+  expiraEm,
+  formaAceita,
   formatarCep,
   MAX_LINHAS_CARRINHO,
   MAX_PEDIDOS_POR_IP_HORA,
@@ -176,7 +179,9 @@ export type VisaoCarrinho = {
   parcelas: number;
   totais: Totais;
   /** total de cada jeito de pagar, para mostrar nas opções */
-  porForma: { pix: number; cartao: number };
+  porForma: { pix: number; cartao: number; retirada: number };
+  /** "Pagar na retirada" só aparece com a entrega "retirada na loja" */
+  aceitaRetirada: boolean;
   opcoesParcelas: { parcelas: number; valorCentavos: number; totalCentavos: number }[];
   descontoPix: number;
   bloqueio: string | null;
@@ -278,8 +283,9 @@ async function calcular(p: { linhas: Linha[]; cupomRow: CupomBanco | null; cep: 
     const total = i === 0 ? totaisDoPedido({ ...base, forma: "cartao", parcelas: 1 }).total : parcelado;
     return { parcelas: i + 1, valorCentavos: valorParcela(total, i + 1), totalCentavos: total };
   });
-  const forma: FormaPagamento = p.escolha.forma ?? "pix";
-  const parcelas = forma === "pix" ? 1 : Math.min(Math.max(1, Math.floor(p.escolha.parcelas ?? 1)), n);
+  const pedida: FormaPagamento = p.escolha.forma ?? "pix";
+  const forma: FormaPagamento = formaAceita(pedida, freteEscolhido?.tipo) ? pedida : "pix";
+  const parcelas = forma !== "cartao" ? 1 : Math.min(Math.max(1, Math.floor(p.escolha.parcelas ?? 1)), n);
   const totais = totaisDoPedido({ ...base, forma, parcelas });
   if (!totais.cupomAplicado) descontoPorItem = itens.map(() => 0);
 
@@ -318,7 +324,8 @@ async function calcular(p: { linhas: Linha[]; cupomRow: CupomBanco | null; cep: 
     forma,
     parcelas,
     totais,
-    porForma: { pix: totaisDoPedido({ ...base, forma: "pix", parcelas: 1 }).total, cartao: parcelado },
+    porForma: { pix: totaisDoPedido({ ...base, forma: "pix", parcelas: 1 }).total, cartao: parcelado, retirada: totaisDoPedido({ ...base, forma: "retirada", parcelas: 1 }).total },
+    aceitaRetirada: freteEscolhido?.tipo === "retirada",
     opcoesParcelas,
     descontoPix: cfg.descontoPix,
     bloqueio,
@@ -338,6 +345,7 @@ const VAZIO: Omit<VisaoCarrinho, "totais" | "porForma" | "opcoesParcelas" | "des
   freteGratis: null,
   forma: "pix",
   parcelas: 1,
+  aceitaRetirada: false,
   bloqueio: "Seu carrinho está vazio.",
 };
 
@@ -346,7 +354,7 @@ export async function visaoDoCarrinho(carrinhoId: string | null, escolha: Escolh
   const [car] = ehUuid(carrinhoId) ? await db().select().from(carrinho).where(eq(carrinho.id, carrinhoId)).limit(1) : [];
   if (!car) {
     const cfg = await obterConfig();
-    return { ...VAZIO, totais: totaisDoPedido({ subtotal: 0, descontoCupom: 0, cupomAcumulaPix: true, forma: "pix", parcelas: 1, descontoPix: cfg.descontoPix, descontoCartao1x: cfg.descontoCartao1x, frete: 0 }), porForma: { pix: 0, cartao: 0 }, opcoesParcelas: [], descontoPix: cfg.descontoPix };
+    return { ...VAZIO, totais: totaisDoPedido({ subtotal: 0, descontoCupom: 0, cupomAcumulaPix: true, forma: "pix", parcelas: 1, descontoPix: cfg.descontoPix, descontoCartao1x: cfg.descontoCartao1x, frete: 0 }), porForma: { pix: 0, cartao: 0, retirada: 0 }, opcoesParcelas: [], descontoPix: cfg.descontoPix };
   }
   const linhas = await linhasDoCarrinho(car.id);
   const cupomRow = car.cupomCodigo ? await cupomPorCodigo(car.cupomCodigo) : null;
@@ -437,6 +445,7 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
     if (visao.removidos) return { ok: false, erro: "Algum item saiu da loja. Confira o carrinho.", mudou: true };
     const f = visao.freteEscolhido;
     if (!f) return { ok: false, erro: "Escolha a forma de entrega.", mudou: true };
+    if (visao.forma !== e.forma) return { ok: false, erro: "Pagar na retirada só vale com a retirada na loja. Confira a forma de pagamento.", mudou: true };
     if (visao.parcelas !== e.parcelas && e.forma === "cartao") return { ok: false, erro: "O número de parcelas mudou. Confira.", mudou: true };
     if (visao.totais.total !== e.totalEsperado) return { ok: false, erro: "Os valores mudaram desde que você abriu a página. Confira o novo total.", mudou: true };
 
@@ -498,7 +507,7 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
         formaPagamento: e.forma,
         parcelas: visao.parcelas,
         status: barrado ? "bloqueado" : "aguardando_pagamento",
-        expiraEm: barrado ? null : new Date(Date.now() + EXPIRA_MINUTOS * 60_000),
+        expiraEm: barrado ? null : expiraEm(e.forma),
         ip: ctx.ip ?? null,
         navegador: ctx.navegador?.slice(0, 300) ?? null,
         rastreio: ctx.rastreio ?? null,
@@ -571,7 +580,8 @@ export async function cancelarPedido(id: string, motivo: string, autor: Autor): 
  * "Em análise", ainda segurando o estoque, até alguém decidir na fila (Passo 21). Nada sai antes disso.
  */
 export async function confirmarPagamento(id: string, motivo: string, autor: Autor): Promise<{ ok: true; status: StatusPedido } | { ok: false; erro: string }> {
-  return db().transaction(async (tx) => {
+  let saldo: SaldoVale | null = null;
+  const r = await db().transaction(async (tx): Promise<{ ok: true; status: StatusPedido } | { ok: false; erro: string }> => {
     const [p] = await tx.select({ id: pedido.id, status: pedido.status, liberadoAte: pedido.riscoLiberadoAte }).from(pedido).where(eq(pedido.id, id)).for("update");
     if (!p) return { ok: false, erro: "Pedido não encontrado." };
     const de = p.status as StatusPedido;
@@ -590,8 +600,57 @@ export async function confirmarPagamento(id: string, motivo: string, autor: Auto
     await baixarEstoque(tx, p.id);
     await tx.update(pedido).set({ status: "pago", pagoEm: new Date(), expiraEm: null, atualizadoEm: new Date() }).where(eq(pedido.id, p.id));
     await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de, para: "pago", motivo, quem: nomeAutor(autor), usuarioId: autor.tipo === "usuario" ? autor.u.id : null });
+    saldo = await guardarSaldoDoVale(tx, p.id);
     return { ok: true, status: "pago" };
   });
+  if (saldo) await avisarSaldo(saldo);
+  return r;
+}
+
+type SaldoVale = { codigo: string; saldo: number; fim: Date | null; email: string; numero: number };
+
+/**
+ * Vale-compra usado numa compra menor (decisão de 10/12/2026): quando o pedido é pago, o que sobrou
+ * vira um vale novo, de uso único, com a mesma validade do original. Roda na transação do pagamento.
+ */
+async function guardarSaldoDoVale(tx: Tx, pedidoId: string): Promise<SaldoVale | null> {
+  const [p] = await tx
+    .select({ numero: pedido.numero, desconto: pedido.descontoCupomCentavos, contato: pedido.contato, valor: cupom.valor, tipo: cupom.tipo, vale: cupom.vale, codigo: cupom.codigo, fim: cupom.fim })
+    .from(pedido)
+    .innerJoin(cupom, eq(cupom.id, pedido.cupomId))
+    .where(eq(pedido.id, pedidoId));
+  if (!p || !p.vale || p.tipo !== "valor") return null;
+  const resto = saldoDoVale(p.valor, p.desconto);
+  if (resto <= 0) return null;
+  for (let i = 0; i < 5; i++) {
+    const codigo = codigoVale();
+    const [novo] = await tx
+      .insert(cupom)
+      .values({ codigo, descricao: `Saldo do vale ${p.codigo} (pedido #${p.numero})`, tipo: "valor", valor: resto, limiteUsos: 1, vale: true, fim: p.fim })
+      .onConflictDoNothing({ target: cupom.codigo })
+      .returning({ id: cupom.id });
+    if (novo) {
+      await tx.insert(pedidoHistorico).values({ pedidoId, de: "pago", para: "pago", motivo: `Saldo do vale ${p.codigo}: ${reaisTexto(resto)} no vale novo ${codigo}`, quem: "Sistema" });
+      return { codigo, saldo: resto, fim: p.fim, email: p.contato.email, numero: p.numero };
+    }
+  }
+  // sem código livre em 5 tentativas (quase impossível): o pagamento segue e a equipe gera o saldo à mão
+  console.log(JSON.stringify({ nivel: "erro", evento: "pedido.saldo_vale_nao_gerado" }));
+  return null;
+}
+
+const reaisTexto = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Manda o código do saldo ao cliente. Falha no envio não desfaz o pagamento (o código fica no histórico do pedido). */
+async function avisarSaldo(s: SaldoVale) {
+  try {
+    if (!smtpConfigurado() || !s.email) return;
+    const validade = s.fim ? ` Vale até ${s.fim.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.` : "";
+    const { html, texto } = moldeEmail({ titulo: "O saldo do seu vale-compra", paragrafos: [`No pedido #${s.numero} sobrou ${reaisTexto(s.saldo)} do seu vale-compra.`, `O saldo virou um vale novo: ${s.codigo}. Use no carrinho, em uma compra.${validade}`], rodape: "ShopBike · Tubarão/SC", painel: false });
+    await enviarEmail({ para: s.email, assunto: "O saldo do seu vale-compra · ShopBike", texto, html });
+  } catch {
+    console.log(JSON.stringify({ nivel: "aviso", evento: "pedido.saldo_vale_aviso_nao_enviado" }));
+  }
 }
 
 /** Homologação: marca o pedido como enviado ou entregue (sem Correios). Quem chama confere o ambiente. */
@@ -662,6 +721,7 @@ export async function decidirPedido(id: string, acao: AcaoRisco, motivoBruto: st
   const erroMotivo = conferirMotivo(acao, motivoBruto);
   if (erroMotivo) return { ok: false, erro: erroMotivo };
   const motivo = motivoBruto.trim();
+  let saldo: SaldoVale | null = null;
   const r = await db().transaction(async (tx) => {
     const [p] = await tx
       .select({ id: pedido.id, numero: pedido.numero, status: pedido.status, nota: pedido.notaRisco, pagoEm: pedido.pagoEm, criadoEm: pedido.criadoEm, contato: pedido.contato })
@@ -683,6 +743,7 @@ export async function decidirPedido(id: string, acao: AcaoRisco, motivoBruto: st
         para = "pago";
         await tx.update(pedido).set({ status: "pago", atualizadoEm: agora }).where(eq(pedido.id, p.id));
         await historico("pago", `Aprovado no antifraude (nota ${p.nota ?? "—"})`);
+        saldo = await guardarSaldoDoVale(tx, p.id);
       } else {
         await tx.update(pedido).set({ riscoLiberadoAte: p.nota ?? 0, atualizadoEm: agora }).where(eq(pedido.id, p.id));
         await historico(de, `Liberado no antifraude antes do pagamento (nota ${p.nota ?? "—"})`);
@@ -709,6 +770,7 @@ export async function decidirPedido(id: string, acao: AcaoRisco, motivoBruto: st
     return { ok: true as const, numero: p.numero, status: para, de, nota: p.nota, documento };
   });
   if (!r.ok) return r;
+  if (saldo) await avisarSaldo(saldo);
   await registrar({
     categoria: "acao",
     acao: `antifraude.${acao}`,
