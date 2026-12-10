@@ -923,6 +923,8 @@ export const pagamento = pgTable(
     /** captura ou cancelamento que falhou: tenta de novo a partir daqui */
     tentativasAcerto: integer("tentativas_acerto").notNull().default(0),
     proximoAcertoEm: timestamp("proximo_acerto_em", { withTimezone: true }),
+    /** quanto deste pagamento já voltou ao cliente pela Rede (estorno total ou parcial) */
+    estornadoCentavos: integer("estornado_centavos").notNull().default(0),
     capturadoEm: timestamp("capturado_em", { withTimezone: true }),
     canceladoEm: timestamp("cancelado_em", { withTimezone: true }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
@@ -933,6 +935,7 @@ export const pagamento = pgTable(
     index("pagamento_status").on(t.status),
     check("pagamento_status_valido", sql`${t.status} in ('enviando', 'autenticando', 'autorizado', 'capturado', 'cancelado', 'recusado', 'desconhecido', 'abandonado', 'erro')`),
     check("pagamento_valor", sql`${t.valorCentavos} > 0`),
+    check("pagamento_estornado", sql`${t.estornadoCentavos} between 0 and ${t.valorCentavos}`),
     check("pagamento_parcelas", sql`${t.parcelas} between 1 and 21`),
     check("pagamento_cartao", sql`${t.bin} ~ '^[0-9]{6}$' and ${t.final} ~ '^[0-9]{4}$'`),
   ],

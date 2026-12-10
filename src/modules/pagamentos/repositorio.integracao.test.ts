@@ -2,11 +2,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { and, desc, eq } from "drizzle-orm";
 import { schema } from "@/db";
 import { adicionarItem, criarCarrinho, criarPedido, decidirPedido, expirarPedidos } from "@/modules/pedidos/repositorio";
-import { db } from "@/test/apoio";
+import * as trocas from "@/modules/trocas/repositorio";
+import { auditoriaDe, db } from "@/test/apoio";
 import { admin, cpf, ctx, endereco, entrada, estoqueDe, formaTabela, ipUnico, novoProduto, unico } from "@/test/loja";
 import { redeFalsa } from "@/test/rede-falsa";
 import { esquecerToken } from "./rede";
-import { pagarComCartao, retornoDoBanco, rotinaCartoes, situacaoDoCartao } from "./repositorio";
+import { cartaoEstornavel, estornarNoCartao, estornarPedidoNaRede, pagarComCartao, retornoDoBanco, rotinaCartoes, situacaoDoCartao } from "./repositorio";
 
 /* Cartão pela Rede (Passo 17) contra a Rede falsa: autorização sem captura, 3DS, antifraude, captura e cancelamento. */
 const PV = `pv${Date.now()}`;
@@ -288,5 +289,91 @@ describe("cartão pela Rede", () => {
     } finally {
       process.env.REDE_PV = PV;
     }
+  });
+});
+
+describe("estorno no cartão já capturado", () => {
+  it("parcial e depois o resto; não passa do valor; recusa da Rede não conta", async () => {
+    const u = await admin();
+    const { p, token } = await pedidoCartao();
+    await pagar(token);
+    const quem = { id: u.id, nome: u.nome };
+    const t = falsa.transacao(`${p.numero}-1`)!;
+    expect(await estornarNoCartao(p.id, 3_000, "peça devolvida", quem)).toEqual({ ok: true, final: "0007" });
+    expect(t.estornado).toBe(3_000);
+    expect((await pagamentos(p.id))[0].estornadoCentavos).toBe(3_000);
+    expect(await cartaoEstornavel(p.id)).toMatchObject({ final: "0007", disponivelCentavos: p.totalCentavos - 3_000 });
+    expect(await estornarNoCartao(p.id, p.totalCentavos, "demais", quem)).toMatchObject({ ok: false, erro: expect.stringContaining("até") });
+    falsa.estado.falharCancelamento = 1;
+    expect(await estornarNoCartao(p.id, 1_000, "rede fora", quem)).toMatchObject({ ok: false, erro: expect.stringContaining("Rede não fez o estorno") });
+    expect((await pagamentos(p.id))[0].estornadoCentavos).toBe(3_000);
+    expect(await estornarNoCartao(p.id, p.totalCentavos - 3_000, "resto", quem)).toMatchObject({ ok: true });
+    expect(t.status).toBe("canceled");
+    expect(await cartaoEstornavel(p.id)).toMatchObject({ disponivelCentavos: 0 });
+    const h = await historico(p.id);
+    // a moeda vem com espaço não separável (toLocaleString)
+    expect(h).toMatch(/Estorno de R\$\s30,00 no cartão \(final 0007\) pela Rede: peça devolvida/);
+    expect(await logs(p.id)).toMatch(/Estorno de R\$\s30,00/);
+  });
+
+  it("estorno pendente de pedido pago no cartão: a Rede devolve, marca feito e audita", async () => {
+    const u = await admin();
+    const { p, token } = await pedidoCartao();
+    await pagar(token);
+    // recusado depois de pago (ex.: chargeback avisado); o pedido fica com estorno pendente
+    await db().update(schema.pedido).set({ status: "cancelado", estorno: "pendente" }).where(eq(schema.pedido.id, p.id));
+    expect(await estornarPedidoNaRede(p.id, u, ctx)).toEqual({ ok: true });
+    expect(await pedidoAtual(p.id)).toMatchObject({ estorno: "feito" });
+    expect((await pagamentos(p.id))[0].estornadoCentavos).toBe(p.totalCentavos);
+    expect(falsa.transacao(`${p.numero}-1`)!.status).toBe("canceled");
+    expect(await auditoriaDe(u.id)).toContain("pedido.estorno");
+    expect(await estornarPedidoNaRede(p.id, u, ctx)).toMatchObject({ ok: false, erro: expect.stringContaining("não tem estorno pendente") });
+  });
+
+  it("estorno pendente com a autorização ainda aberta (cancelamento que não saiu): cancela", async () => {
+    const u = await admin();
+    const { p, token } = await pedidoCartao({ revisao: true });
+    await pagar(token);
+    await db().update(schema.pedido).set({ status: "cancelado", estorno: "pendente" }).where(eq(schema.pedido.id, p.id));
+    expect(await estornarPedidoNaRede(p.id, u, ctx)).toEqual({ ok: true });
+    expect((await pagamentos(p.id))[0].status).toBe("cancelado");
+    expect(falsa.transacao(`${p.numero}-1`)!.status).toBe("canceled");
+  });
+
+  it("Pix não estorna pela Rede", async () => {
+    const u = await admin();
+    const { p } = await pedidoCartao();
+    await db().update(schema.pedido).set({ status: "cancelado", estorno: "pendente", formaPagamento: "pix" }).where(eq(schema.pedido.id, p.id));
+    expect(await estornarPedidoNaRede(p.id, u, ctx)).toMatchObject({ ok: false, erro: expect.stringContaining("no banco") });
+    expect(await pedidoAtual(p.id)).toMatchObject({ estorno: "pendente" });
+  });
+
+  it("devolução (troca) concluída com estorno no cartão pela Rede", async () => {
+    const u = await admin();
+    const quem = { id: u.id, nome: u.nome };
+    const { p, token } = await pedidoCartao();
+    await pagar(token);
+    await db().update(schema.pedido).set({ status: "entregue" }).where(eq(schema.pedido.id, p.id));
+    const [item] = await db().select().from(schema.pedidoItem).where(eq(schema.pedidoItem.pedidoId, p.id));
+    const motivoId = (await trocas.listarMotivos(true))[0].id;
+    const semAviso: trocas.Aviso = async () => {};
+    const r = await trocas.abrirPeloPainel(p.numero, { tipo: "devolucao", motivoId, descricao: "", itens: [{ pedidoItemId: item.id, qtd: 1 }] }, quem, {}, semAviso);
+    if (!r.ok) throw new Error(r.erro);
+    // antes de receber a peça, não oferece nem estorna
+    expect((await trocas.detalheTroca(r.id))?.cartao).toBeNull();
+    expect(await trocas.concluir(r.id, { resolucao: "estorno", creditoCentavos: 1_000, estornoFeito: false, noCartao: true }, quem, {}, semAviso)).toMatchObject({ ok: false });
+    expect(falsa.transacao(`${p.numero}-1`)!.estornado ?? 0).toBe(0);
+    await trocas.aprovar(r.id, { reversa: "", observacao: "" }, quem, {}, semAviso);
+    const det = await trocas.detalheTroca(r.id);
+    await trocas.receber(r.id, [det!.itens[0].id], quem, {}, semAviso);
+    const recebida = await trocas.detalheTroca(r.id);
+    expect(recebida?.cartao).toMatchObject({ final: "0007", disponivelCentavos: p.totalCentavos });
+    const valor = recebida!.valorCentavos;
+    expect(await trocas.concluir(r.id, { resolucao: "estorno", creditoCentavos: valor, estornoFeito: false, noCartao: true }, quem, {}, semAviso)).toMatchObject({ ok: true });
+    expect(falsa.transacao(`${p.numero}-1`)!.estornado).toBe(valor);
+    const fim = await trocas.detalheTroca(r.id);
+    expect(fim).toMatchObject({ status: "concluida", resolucao: "estorno", creditoCentavos: valor });
+    expect(fim!.historico.at(-1)?.observacao).toContain("no cartão (final 0007) pela Rede");
+    expect(await auditoriaDe(u.id)).toContain("troca.estorno");
   });
 });

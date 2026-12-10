@@ -952,7 +952,7 @@ export async function detalhePedido(id: string) {
     p.vendedorId ? db().select({ nome: schema.usuario.nome }).from(schema.usuario).where(eq(schema.usuario.id, p.vendedorId)).limit(1) : Promise.resolve([]),
     // tentativas de cartão na Rede (Passo 17): só 6 primeiros + 4 últimos e os códigos da Rede
     db()
-      .select({ referencia: pagamento.referencia, status: pagamento.status, parcelas: pagamento.parcelas, bin: pagamento.bin, final: pagamento.final, titularConfere: pagamento.titularConfere, tresDS: pagamento.tresDS, tid: pagamento.tid, nsu: pagamento.nsu, autorizacao: pagamento.autorizacao, codigo: pagamento.codigoRetorno, mensagem: pagamento.mensagemRetorno, criadoEm: pagamento.criadoEm })
+      .select({ referencia: pagamento.referencia, status: pagamento.status, parcelas: pagamento.parcelas, bin: pagamento.bin, final: pagamento.final, titularConfere: pagamento.titularConfere, tresDS: pagamento.tresDS, tid: pagamento.tid, nsu: pagamento.nsu, autorizacao: pagamento.autorizacao, codigo: pagamento.codigoRetorno, mensagem: pagamento.mensagemRetorno, valorCentavos: pagamento.valorCentavos, estornadoCentavos: pagamento.estornadoCentavos, criadoEm: pagamento.criadoEm })
       .from(pagamento)
       .where(eq(pagamento.pedidoId, p.id))
       .orderBy(asc(pagamento.criadoEm)),

@@ -190,10 +190,13 @@ function DetalheTroca({ id, fechar, podeEstornar, avisar }: { id: string; fechar
   const [resolucao, setResolucao] = useState<Resolucao>("estorno");
   const [credito, setCredito] = useState("");
   const [estornoFeito, setEstornoFeito] = useState(false);
+  /** a Rede devolve no cartão do pedido (Passo 17); desmarcado, o estorno é feito por fora e marcado */
+  const [noCartao, setNoCartao] = useState(true);
   const [substitutas, setSubstitutas] = useState<Record<string, string>>({});
   const [recusando, setRecusando] = useState(false);
   const [motivoRecusa, setMotivoRecusa] = useState("");
 
+  const pelaRede = Boolean(t?.cartao && noCartao);
   const aplicar = (d: Detalhe | null) => {
     setT(d);
     if (d) {
@@ -261,10 +264,10 @@ function DetalheTroca({ id, fechar, podeEstornar, avisar }: { id: string; fechar
       )}
       {t.status === "recebida" && (
         <Botao
-          disabled={ocupado || (resolucao === "estorno" && (!podeEstornar || !estornoFeito))}
+          disabled={ocupado || (resolucao === "estorno" && (!podeEstornar || !(estornoFeito || pelaRede)))}
           onClick={() =>
             void rodar(
-              () => acoes.concluirTroca(t.id, resolucao === "troca" ? { resolucao, substitutas } : resolucao === "vale" ? { resolucao, creditoCentavos: centavos(credito) } : { resolucao, creditoCentavos: centavos(credito), estornoFeito }),
+              () => acoes.concluirTroca(t.id, resolucao === "troca" ? { resolucao, substitutas } : resolucao === "vale" ? { resolucao, creditoCentavos: centavos(credito) } : { resolucao, creditoCentavos: centavos(credito), estornoFeito, noCartao: pelaRede }),
               `${numeroTroca(t.numero)} concluída · cliente avisado`,
             )
           }
@@ -402,12 +405,21 @@ function DetalheTroca({ id, fechar, podeEstornar, avisar }: { id: string; fechar
           <SelectPainel label="Como resolver" value={resolucao} onChange={(e) => setResolucao(e.target.value as Resolucao)} opcoes={RESOLUCOES_ATIVAS.map((r) => ({ valor: r, rotulo: ROTULO_RESOLUCAO[r] }))} />
           {resolucao !== "troca" && <CampoPainel label="Valor (R$)" inputMode="decimal" value={credito} onChange={(e) => setCredito(e.target.value)} dica={`Até ${reais(t.valorCentavos)}, o que foi pago pelas peças.`} />}
           {resolucao === "vale" && <p className="text-xs text-muted">Vira um cupom de uso único, válido por 1 ano, mandado ao cliente por e-mail.</p>}
+          {resolucao === "estorno" && podeEstornar && t.cartao && (
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-ink)]" checked={noCartao} onChange={(e) => setNoCartao(e.target.checked)} />
+              <span>
+                Devolver agora no cartão final {t.cartao.final}, pela Rede (até {reais(t.cartao.disponivelCentavos)}). O cliente vê na fatura em até duas faturas.
+              </span>
+            </label>
+          )}
           {resolucao === "estorno" &&
+            !pelaRede &&
             (podeEstornar ? (
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-ink)]" checked={estornoFeito} onChange={(e) => setEstornoFeito(e.target.checked)} />
                 <span>
-                  O dinheiro já voltou ao cliente ({t.pedido.formaPagamento === "pix" ? "Pix pelo banco" : "cartão pela Rede"}). Até a integração, o estorno é feito lá e marcado aqui.
+                  O dinheiro já voltou ao cliente ({t.pedido.formaPagamento === "pix" ? "Pix pelo banco" : t.pedido.formaPagamento === "cartao" ? "no portal da Rede" : "na loja"}). O estorno foi feito lá e é marcado aqui.
                 </span>
               </label>
             ) : (

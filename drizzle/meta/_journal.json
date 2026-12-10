@@ -211,6 +211,13 @@
       "when": 1796909160130,
       "tag": "0029_pagamento_cartao",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796931255907,
+      "tag": "0030_pagamento_estorno",
+      "breakpoints": true
     }
   ]
 }

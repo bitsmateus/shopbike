@@ -12,6 +12,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNull, lte, lt, or, sql } from "drizzle-orm";
 import { banco, schema } from "@/db";
+import { registrar } from "@/modules/auditoria";
 import { STATUS_VENDIDOS, type StatusPedido } from "@/modules/pedidos";
 import { confirmarPagamento } from "@/modules/pedidos/repositorio";
 import { LIMITE_SEM_CONFIRMACAO_REDE } from "@/modules/precos/parcelamento";
@@ -367,6 +368,91 @@ export async function resumoCartoes() {
     .from(pagamento)
     .where(and(eq(pagamento.status, "autorizado"), sql`${pagamento.tentativasAcerto} >= ${MAX_ACERTOS_AUTOMATICOS}`));
   return { configurada: cartaoDisponivel(), ambiente: configRede().ambiente, travados: r?.travados ?? 0 };
+}
+
+/* ================================================================ estorno de cartão já capturado */
+
+type QuemEstorna = { id: string; nome: string };
+const reaisTexto = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Quanto ainda dá para devolver no cartão do pedido (pagamento capturado, menos o já estornado). */
+export async function cartaoEstornavel(pedidoId: string) {
+  const [pg] = await db()
+    .select({ id: pagamento.id, final: pagamento.final, valor: pagamento.valorCentavos, estornado: pagamento.estornadoCentavos })
+    .from(pagamento)
+    .where(and(eq(pagamento.pedidoId, pedidoId), eq(pagamento.status, "capturado")))
+    .orderBy(desc(pagamento.criadoEm))
+    .limit(1);
+  if (!pg || !cartaoDisponivel()) return null;
+  return { pagamentoId: pg.id, final: pg.final, disponivelCentavos: pg.valor - pg.estornado };
+}
+
+/**
+ * Devolve parte ou todo o valor de um cartão já capturado, pela Rede (Passo 17). O valor é reservado
+ * antes da chamada (dois cliques não estornam duas vezes) e volta se a Rede recusar. Sem tentativa
+ * automática: quem pediu vê o erro na hora. TODO(confirmar): estorno parcial no mesmo dia da captura.
+ */
+export async function estornarNoCartao(pedidoId: string, valorCentavos: number, motivo: string, quem: QuemEstorna): Promise<{ ok: true; final: string } | { ok: false; erro: string }> {
+  const valor = Math.round(valorCentavos);
+  if (!cartaoDisponivel()) return { ok: false, erro: "O cartão pela Rede não está configurado. Faça o estorno no portal da Rede e marque aqui." };
+  if (!(valor > 0)) return { ok: false, erro: "Valor do estorno inválido." };
+  const [pg] = await db()
+    .update(pagamento)
+    .set({ estornadoCentavos: sql`${pagamento.estornadoCentavos} + ${valor}`, atualizadoEm: new Date() })
+    .where(and(eq(pagamento.pedidoId, pedidoId), eq(pagamento.status, "capturado"), sql`${pagamento.estornadoCentavos} + ${valor} <= ${pagamento.valorCentavos}`))
+    .returning();
+  if (!pg?.tid) {
+    const livre = await cartaoEstornavel(pedidoId);
+    return { ok: false, erro: livre ? `No cartão dá para devolver até ${reaisTexto(livre.disponivelCentavos)}.` : "Este pedido não tem pagamento capturado no cartão." };
+  }
+  const inicio = Date.now();
+  const r = await cancelar(pg.tid, valor);
+  const ms = Date.now() - inicio;
+  if (!r.ok) {
+    await db().update(pagamento).set({ estornadoCentavos: sql`${pagamento.estornadoCentavos} - ${valor}` }).where(eq(pagamento.id, pg.id));
+    await log(pedidoId, "estorno", "erro", `Estorno de ${reaisTexto(valor)} recusado (código ${r.codigo || "-"}: ${r.mensagem.slice(0, 120)})`, ms);
+    return { ok: false, erro: `A Rede não fez o estorno${r.codigo ? ` (código ${r.codigo})` : ""}. Tente de novo em instantes ou faça no portal da Rede.` };
+  }
+  await log(pedidoId, "estorno", "ok", `Estorno de ${reaisTexto(valor)} (código ${r.codigo})`, ms);
+  const [p] = await db().select({ status: pedido.status }).from(pedido).where(eq(pedido.id, pedidoId));
+  await db()
+    .insert(pedidoHistorico)
+    .values({ pedidoId, de: p.status, para: p.status, motivo: `Estorno de ${reaisTexto(valor)} no cartão (final ${pg.final}) pela Rede: ${motivo}`.slice(0, 500), quem: quem.nome, usuarioId: quem.id });
+  return { ok: true, final: pg.final };
+}
+
+/**
+ * "Estorno pendente" de um pedido pago no cartão: cancela a autorização que ficou aberta ou devolve
+ * o que foi capturado, e marca o estorno como feito. Auditado. Pix e pagamento na loja seguem à mão.
+ */
+export async function estornarPedidoNaRede(pedidoId: string, quem: QuemEstorna, ctx: { ip?: string }): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const [p] = await db().select({ numero: pedido.numero, estorno: pedido.estorno }).from(pedido).where(eq(pedido.id, pedidoId));
+  if (!p || p.estorno !== "pendente") return { ok: false, erro: "Este pedido não tem estorno pendente." };
+  let devolvido = 0;
+  const abertas = await db().select().from(pagamento).where(and(eq(pagamento.pedidoId, pedidoId), eq(pagamento.status, "autorizado")));
+  for (const a of abertas) {
+    if (!a.tid) continue;
+    const r = await cancelar(a.tid, a.valorCentavos);
+    if (!r.ok) return { ok: false, erro: `A Rede não cancelou a autorização${r.codigo ? ` (código ${r.codigo})` : ""}. Tente de novo ou faça no portal da Rede.` };
+    await db().update(pagamento).set({ status: "cancelado", canceladoEm: new Date(), proximoAcertoEm: null, atualizadoEm: new Date() }).where(eq(pagamento.id, a.id));
+    await log(pedidoId, "cancelamento", "ok", `Autorização cancelada pelo painel (código ${r.codigo})`);
+    devolvido += a.valorCentavos;
+  }
+  const livre = await cartaoEstornavel(pedidoId);
+  if (livre && livre.disponivelCentavos > 0) {
+    const r = await estornarNoCartao(pedidoId, livre.disponivelCentavos, "pedido recusado depois de pago", quem);
+    if (!r.ok) return r;
+    devolvido += livre.disponivelCentavos;
+  }
+  if (!devolvido) return { ok: false, erro: "Não há cartão para estornar pela Rede neste pedido. Faça a devolução no banco e marque o estorno como feito." };
+  const [feito] = await db()
+    .update(pedido)
+    .set({ estorno: "feito", estornoEm: new Date(), atualizadoEm: new Date() })
+    .where(and(eq(pedido.id, pedidoId), eq(pedido.estorno, "pendente")))
+    .returning({ status: pedido.status });
+  if (feito) await db().insert(pedidoHistorico).values({ pedidoId, de: feito.status, para: feito.status, motivo: `Estorno feito pela Rede (${reaisTexto(devolvido)})`, quem: quem.nome, usuarioId: quem.id });
+  await registrar({ categoria: "acao", acao: "pedido.estorno", descricao: `Estornou ${reaisTexto(devolvido)} do pedido #${p.numero} no cartão, pela Rede`, usuario: quem, alvo: `pedido:${pedidoId}`, ip: ctx.ip });
+  return { ok: true };
 }
 
 export type { DadosTransacao };

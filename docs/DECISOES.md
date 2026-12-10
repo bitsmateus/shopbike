@@ -995,3 +995,14 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
   - Número, nome impresso e token não aparecem no banco (pg_dump) nem no log do container.
   - Dados apagados e o container voltou sem a Rede.
 - **Fica para depois:** estorno automático de pagamento já capturado (hoje continua marcado à mão), 2 cartões e Pix + cartão (Passo 19).
+
+## 10/12/2026 · Estorno automático do cartão já capturado
+
+- **O que muda:** o estorno de cartão capturado deixa de ser só "marcado à mão". O painel pede à Rede (`POST /transactions/{tid}/refunds` com o valor) e só marca feito quando a Rede confirma.
+- **Pedido com "estorno pendente"** (cancelado ou recusado depois de pago): botão **"Estornar no cartão (Rede)"** no pedido. Cancela autorizações ainda abertas, estorna o que falta do valor capturado, marca o estorno como feito, grava no histórico e na auditoria (`pedido.estorno`, permissão `pagamentos.estornar`). O botão "Já estornei no portal da Rede" continua para quem fez fora do sistema.
+- **Troca concluída com estorno:** se o pedido foi pago no cartão pela Rede, a troca oferece "Devolver agora no cartão final N, pela Rede (até R$ X)". O estorno é pedido à Rede antes de concluir; se a Rede recusar, a troca não é concluída e nada muda.
+- **Estorno parcial:** a tabela `pagamento` ganhou `estornado_centavos` (nunca passa do valor). Trocas podem devolver parte do valor, em mais de uma vez; o pedido mostra quanto já foi estornado.
+- **Concorrência:** o valor é reservado no banco antes de chamar a Rede (atualização condicional), então dois cliques não estornam duas vezes. Se a Rede falhar, a reserva volta.
+- **Pix e pedidos sem cartão capturado** continuam com o estorno marcado à mão (o do Pix entra com o Passo 18).
+- **TODO(confirmar) no sandbox da ShopBike:** estorno parcial no mesmo dia da captura (algumas adquirentes só aceitam cancelamento total no D0) e os códigos de retorno do estorno (359, 360).
+- **Teste prático (imagem de produção, Rede falsa):** pedido pago no cartão, cancelado com estorno pendente; "Estornar no cartão (Rede)" no painel deixou o pedido com "estorno feito", o pagamento com R$ 9,00 de R$ 9,00 estornado, a transação cancelada na Rede falsa e a auditoria "Estornou R$ 9,00 do pedido #100012 no cartão, pela Rede". Dados apagados e o container voltou sem a Rede.

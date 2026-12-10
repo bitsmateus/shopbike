@@ -1,0 +1,2 @@
+ALTER TABLE "pagamento" ADD COLUMN "estornado_centavos" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "pagamento" ADD CONSTRAINT "pagamento_estornado" CHECK ("pagamento"."estornado_centavos" between 0 and "pagamento"."valor_centavos");

@@ -10,6 +10,7 @@ import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { banco, schema } from "@/db";
 import { registrar } from "@/modules/auditoria";
+import { cartaoEstornavel, estornarNoCartao } from "@/modules/pagamentos/repositorio";
 import { enviarEmail, moldeEmail, smtpConfigurado } from "@/modules/email";
 import { STATUS_COMPRA } from "@/modules/clientes/oportunidades";
 import {
@@ -311,6 +312,8 @@ export async function detalheTroca(id: string) {
     historico,
     outras: { total: outras.length, recusadas: outras.filter((o) => o.status === "recusada").length },
     avisos: aberta(status) ? avisosDePrazo(t.troca.motivo, diasDesde(t.pedidoEm, t.troca.criadoEm)) : [],
+    /** cartão do pedido que a Rede pode estornar (Passo 17): final e quanto ainda dá para devolver */
+    cartao: status === "recebida" ? await cartaoEstornavel(t.troca.pedidoId) : null,
   };
 }
 
@@ -424,7 +427,11 @@ export async function recusar(id: string, motivo: string, quem: Quem, ctx: Ctx =
   return { ok: true };
 }
 
-export type Conclusao = { resolucao: "troca"; substitutas: Record<string, string> } | { resolucao: "vale"; creditoCentavos: number } | { resolucao: "estorno"; creditoCentavos: number; estornoFeito: boolean };
+export type Conclusao =
+  | { resolucao: "troca"; substitutas: Record<string, string> }
+  | { resolucao: "vale"; creditoCentavos: number }
+  /** `noCartao`: a Rede devolve agora no cartão do pedido; sem ele, o estorno foi feito por fora e marcado */
+  | { resolucao: "estorno"; creditoCentavos: number; estornoFeito: boolean; noCartao?: boolean };
 
 /**
  * Conclui: troca (manda outra variação do mesmo produto; sem ERP, baixa o estoque dela aqui),
@@ -433,13 +440,25 @@ export type Conclusao = { resolucao: "troca"; substitutas: Record<string, string
  */
 export async function concluir(id: string, c: Conclusao, quem: Quem, ctx: Ctx = {}, aviso: Aviso = avisoPorEmail): Promise<Resultado<{ cupom?: string }>> {
   let falha: string | null = null;
+  // estorno no cartão: confere a troca, a Rede devolve e só então a troca é concluída
+  let pelaRede: string | null = null;
+  if (c.resolucao === "estorno" && c.noCartao) {
+    const [t] = await db().select().from(troca).where(eq(troca.id, id));
+    if (!t) return { ok: false, erro: "Troca não encontrada." };
+    if (!podeMudar(t.status as StatusTroca, "concluida")) return { ok: false, erro: `A troca está ${ROTULO_STATUS_TROCA[t.status as StatusTroca].toLowerCase()}: não dá para concluir.` };
+    const credito = Math.round(c.creditoCentavos);
+    if (credito <= 0 || credito > t.valorCentavos) return { ok: false, erro: `O valor precisa ser de R$ 0,01 até ${reais(t.valorCentavos)} (o que foi pago pelas peças).` };
+    const e = await estornarNoCartao(t.pedidoId, credito, `devolução da ${numeroTroca(t.numero)}`, quem);
+    if (!e.ok) return e;
+    pelaRede = e.final;
+  }
   const r = await db()
     .transaction(async (tx) => {
       const [atual] = await tx.select().from(troca).where(eq(troca.id, id)).for("update");
       if (!atual) return { ok: false as const, erro: "Troca não encontrada." };
       const credito = c.resolucao === "troca" ? null : Math.round(c.creditoCentavos);
       if (credito !== null && (credito <= 0 || credito > atual.valorCentavos)) return { ok: false as const, erro: `O valor precisa ser de R$ 0,01 até ${reais(atual.valorCentavos)} (o que foi pago pelas peças).` };
-      if (c.resolucao === "estorno" && !c.estornoFeito) return { ok: false as const, erro: "Faça o estorno na Rede (cartão) ou no banco (Pix) e marque que o dinheiro já voltou." };
+      if (c.resolucao === "estorno" && !c.estornoFeito && !pelaRede) return { ok: false as const, erro: "Faça o estorno na Rede (cartão) ou no banco (Pix) e marque que o dinheiro já voltou." };
       let cupomId: string | null = null;
       let codigo: string | undefined;
       const obs: string[] = [];
@@ -487,7 +506,7 @@ export async function concluir(id: string, c: Conclusao, quem: Quem, ctx: Ctx = 
         if (!cupomId) return { ok: false as const, erro: "Não foi possível gerar o código do vale. Tente de novo." };
         obs.push(`Vale ${codigo} de ${reais(credito!)}`);
       } else {
-        obs.push(`Estorno de ${reais(credito!)} feito (marcado no painel)`);
+        obs.push(pelaRede ? `Estorno de ${reais(credito!)} no cartão (final ${pelaRede}) pela Rede` : `Estorno de ${reais(credito!)} feito (marcado no painel)`);
       }
       const m = await mudar(tx, id, "concluida", quem, obs.join("; ").slice(0, 500), { resolucao: c.resolucao, creditoCentavos: credito, cupomId });
       if (!m.ok) return m;
@@ -497,10 +516,12 @@ export async function concluir(id: string, c: Conclusao, quem: Quem, ctx: Ctx = 
       if (falha) return { ok: false as const, erro: falha };
       throw e;
     });
+  // a Rede já devolveu, mas a troca mudou no meio: a equipe confere (o estorno está no histórico do pedido)
+  if (!r.ok && pelaRede) return { ok: false, erro: `O estorno foi feito no cartão pela Rede, mas a troca não foi concluída: ${r.erro} Confira antes de estornar de novo.` };
   if (!r.ok) return r;
   const nome = numeroTroca(r.t.numero);
   await registrar({ categoria: "acao", acao: "troca.concluida", descricao: `Concluiu a ${nome}: ${ROTULO_RESOLUCAO[c.resolucao].toLowerCase()}${r.credito ? ` de ${reais(r.credito)}` : ""}`, usuario: quem, alvo: `troca:${id}`, ip: ctx.ip });
-  if (c.resolucao === "estorno") await registrar({ categoria: "acao", acao: "troca.estorno", descricao: `Marcou o estorno de ${reais(r.credito!)} da ${nome} como feito`, usuario: quem, alvo: `troca:${id}`, ip: ctx.ip });
+  if (c.resolucao === "estorno") await registrar({ categoria: "acao", acao: "troca.estorno", descricao: pelaRede ? `Estornou ${reais(r.credito!)} da ${nome} no cartão, pela Rede` : `Marcou o estorno de ${reais(r.credito!)} da ${nome} como feito`, usuario: quem, alvo: `troca:${id}`, ip: ctx.ip });
   const texto =
     c.resolucao === "troca"
       ? ["A peça nova vai para o endereço do pedido. Você recebe o código de rastreio quando ela sair."]

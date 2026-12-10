@@ -11,6 +11,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { exigirUsuarioAcao } from "@/modules/auth";
 import { moldeEmail, enviarEmail, smtpConfigurado } from "@/modules/email";
+import { estornarPedidoNaRede } from "@/modules/pagamentos/repositorio";
 import { decidirPedido, marcarEstornoFeito, reavaliarPedidos } from "@/modules/pedidos/repositorio";
 import { ACOES_RISCO, SITUACOES_CHARGEBACK, TIPOS_CHARGEBACK } from "./decisao";
 import * as repo from "./repositorio";
@@ -153,7 +154,15 @@ export async function mudarSituacaoChargeback(id: string, situacao: string) {
   return r;
 }
 
-/** Estorno feito por fora (Rede ou banco) até os Passos 17 e 18 automatizarem. */
+/** Estorno pendente de pedido pago no cartão: a Rede devolve (Passo 17). Auditado no repositório. */
+export async function estornarNaRede(pedidoId: string) {
+  const u = await exigirUsuarioAcao("pagamentos.estornar");
+  const r = await estornarPedidoNaRede(Id.parse(pedidoId), u, await contexto());
+  atualizar();
+  return r;
+}
+
+/** Estorno feito por fora (portal da Rede ou banco; Pix até o Passo 18). */
 export async function marcarEstorno(pedidoId: string) {
   const u = await exigirUsuarioAcao("pagamentos.estornar");
   const r = await marcarEstornoFeito(Id.parse(pedidoId), u, await contexto());

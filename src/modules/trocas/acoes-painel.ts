@@ -75,7 +75,7 @@ export async function concluirTroca(id: string, conclusao: unknown) {
   const c = z
     .discriminatedUnion("resolucao", [
       z.object({ resolucao: z.literal("vale"), creditoCentavos: z.number().int().positive("Diga o valor.") }),
-      z.object({ resolucao: z.literal("estorno"), creditoCentavos: z.number().int().positive("Diga o valor."), estornoFeito: z.boolean() }),
+      z.object({ resolucao: z.literal("estorno"), creditoCentavos: z.number().int().positive("Diga o valor."), estornoFeito: z.boolean(), noCartao: z.boolean().optional() }),
     ])
     .safeParse(conclusao);
   if (!c.success) return erroDe(c.error);

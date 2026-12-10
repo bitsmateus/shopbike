@@ -22,6 +22,8 @@ export type TransacaoFalsa = {
   codigo: string;
   mensagem: string;
   tresDSCodigo?: string;
+  /** quanto já foi estornado de uma transação capturada */
+  estornado?: number;
   /** para onde a página do banco devolve o cliente */
   urls?: { ok: string; falha: string };
 };
@@ -143,6 +145,14 @@ export function redeFalsa(o: { pv: string; token: string }) {
         return responder(res, 503, { message: "Service unavailable" });
       }
       if (t.status === "canceled") return responder(res, 400, { returnCode: "355", returnMessage: "Transaction already cancelled." });
+      // capturada: estorno parcial ou total, até o valor da transação
+      if (t.status === "captured") {
+        const valor = Number((JSON.parse(texto || "{}") as { amount?: number }).amount);
+        if (!(valor > 0) || (t.estornado ?? 0) + valor > t.valor) return responder(res, 400, { returnCode: "351", returnMessage: "Amount: Invalid value." });
+        t.estornado = (t.estornado ?? 0) + valor;
+        if (t.estornado === t.valor) t.status = "canceled";
+        return responder(res, 200, { refundId: randomBytes(4).toString("hex"), tid: t.tid, returnCode: "359", returnMessage: "Refund successful." });
+      }
       t.status = "canceled";
       return responder(res, 200, { refundId: randomBytes(4).toString("hex"), tid: t.tid, returnCode: "359", returnMessage: "Refund successful." });
     }

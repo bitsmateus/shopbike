@@ -145,6 +145,8 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
       router.refresh();
     });
 
+  /** estorno pendente que a Rede pode fazer: autorização aberta ou captura com saldo */
+  const noCartao = Boolean(p?.cartoes.some((c) => c.status === "autorizado" || (c.status === "capturado" && c.estornadoCentavos < c.valorCentavos)));
   const naRetirada = p && podeAlterar && p.status === "aguardando_pagamento" && p.formaPagamento === "retirada";
   const receber = () =>
     comecar(async () => {
@@ -156,9 +158,18 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
       router.refresh();
     });
 
+  const estornarRede = () =>
+    comecar(async () => {
+      if (!window.confirm("Devolver o valor ao cliente no cartão, pela Rede? Isso não pode ser desfeito.")) return;
+      const r = await acoesAntifraude.estornarNaRede(id);
+      if (!r.ok) return avisar(r.erro);
+      avisar("Estorno feito pela Rede. Registrado na auditoria.");
+      setP(await acoes.verPedido(id));
+      router.refresh();
+    });
   const estornar = () =>
     comecar(async () => {
-      if (!window.confirm("Confirma que o valor já foi devolvido ao cliente (na Rede ou no banco)?")) return;
+      if (!window.confirm("Confirma que o valor já foi devolvido ao cliente (no portal da Rede ou no banco)?")) return;
       const r = await acoesAntifraude.marcarEstorno(id);
       if (!r.ok) return avisar(r.erro);
       avisar("Estorno marcado como feito. Registrado na auditoria.");
@@ -273,6 +284,7 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
                   <li key={c.referencia} className="flex flex-wrap items-baseline justify-between gap-x-3">
                     <span>
                       <strong>{ROTULO_STATUS_PAGAMENTO[c.status] ?? c.status}</strong> · {c.bin}••••••{c.final} · {c.parcelas}x{c.tresDS ? " · 3DS" : ""}
+                      {c.estornadoCentavos > 0 && <span className="text-ok"> · estornado {reais(c.estornadoCentavos)}{c.estornadoCentavos === c.valorCentavos ? " (total)" : ""}</span>}
                       {!c.titularConfere && <span className="text-warn"> · titular diferente</span>}
                       <span className="block text-xs text-muted">
                         Ref. {c.referencia}
@@ -295,12 +307,20 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
               {p.estorno === "pendente" ? (
                 <>
                   <p className="mt-1 text-sm">
-                    Recusado depois de pago: devolver <strong>{reais(p.totalCentavos)}</strong> ao cliente. Por enquanto, faça o estorno na Rede (cartão) ou no banco (Pix) e marque aqui.
+                    Recusado depois de pago: devolver <strong>{reais(p.totalCentavos)}</strong> ao cliente.{" "}
+                    {noCartao ? "No cartão, a Rede devolve pelo botão abaixo." : "Faça a devolução no banco (Pix) ou na loja e marque aqui."}
                   </p>
                   {podeEstornar && (
-                    <Botao tamanho="card" className="mt-3" onClick={estornar} disabled={pendente}>
-                      Marcar estorno como feito
-                    </Botao>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {noCartao && (
+                        <Botao tamanho="card" onClick={estornarRede} disabled={pendente}>
+                          Estornar no cartão (Rede)
+                        </Botao>
+                      )}
+                      <Botao tamanho="card" tom={noCartao ? "ghost" : "ink"} onClick={estornar} disabled={pendente}>
+                        {noCartao ? "Já estornei no portal da Rede" : "Marcar estorno como feito"}
+                      </Botao>
+                    </div>
                   )}
                 </>
               ) : (
