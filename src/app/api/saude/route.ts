@@ -4,7 +4,7 @@ import { banco } from "@/db";
 import { chaveConfigurada } from "@/modules/auth/cripto";
 import { smtpConfigurado } from "@/modules/email";
 import { conferirConfiguracao } from "@/modules/sistema/configuracao";
-import { backupConfigurado, HORAS_ATRASO, lerUltimoBackup, situacaoDoBackup } from "@/modules/sistema/backup";
+import { backupConfigurado, HORAS_ATRASO, lerUltimoBackup, situacaoDaCopia, situacaoDoBackup } from "@/modules/sistema/backup";
 
 /*
  * Verificação de saúde para o Easypanel e o monitor de uptime.
@@ -55,7 +55,10 @@ export async function GET() {
   if (backupConfigurado()) {
     const ultimo = await lerUltimoBackup();
     const sit = situacaoDoBackup(ultimo);
-    detalhes.backup = { estado: sit.estado, horas: sit.horas, conferido: ultimo?.conferido ?? false, backup: ultimo?.backup ?? null };
+    const copia = situacaoDaCopia(ultimo);
+    detalhes.backup = { estado: sit.estado, horas: sit.horas, conferido: ultimo?.conferido ?? false, backup: ultimo?.backup ?? null, foraDoServidor: copia };
+    if (copia === "falhou") alertas.push("a cópia do último backup não chegou ao R2");
+    if (copia === "desligada" && process.env.APP_AMBIENTE === "producao") alertas.push("backup sem cópia fora do servidor (BACKUP_R2_*)");
     if (sit.estado === "sem_backup") alertas.push("nenhum backup feito ainda");
     if (sit.estado === "nao_conferido") alertas.push("o último backup não passou na conferência");
     if (sit.estado === "atrasado") alertas.push(`último backup há ${sit.horas} h (máximo ${HORAS_ATRASO} h)`);

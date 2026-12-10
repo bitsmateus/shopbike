@@ -18,6 +18,8 @@ export type UltimoBackup = {
   migracoes: number;
   segundos: number;
   erro: string | null;
+  /** cópia fora do servidor (R2); ausente em backups antigos */
+  fora?: { ligado: boolean; enviado: boolean; diasGuardados: number; erro: string | null };
 };
 
 /** Mais de 26 horas sem backup conferido = atrasado (o backup é diário). */
@@ -29,6 +31,16 @@ export function situacaoDoBackup(ultimo: UltimoBackup | null, agora = Date.now()
   if (!ultimo.conferido) return { estado: "nao_conferido" as const, horas };
   if (horas >= HORAS_ATRASO) return { estado: "atrasado" as const, horas };
   return { estado: "ok" as const, horas };
+}
+
+/**
+ * Cópia fora do servidor do último backup: "desligada" (sem BACKUP_R2_*), "ok" ou "falhou".
+ * Na produção, desligada também é problema: o backup só no próprio servidor não protege contra perder a máquina.
+ */
+export function situacaoDaCopia(ultimo: UltimoBackup | null): "desligada" | "ok" | "falhou" | null {
+  if (!ultimo) return null;
+  if (!ultimo.fora?.ligado) return "desligada";
+  return ultimo.fora.enviado ? "ok" : "falhou";
 }
 
 const pasta = () => process.env.BACKUP_PASTA || "";

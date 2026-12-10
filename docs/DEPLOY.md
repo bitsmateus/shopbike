@@ -28,7 +28,7 @@ O mesmo `docker-compose.yml` sobe tudo, no computador e no servidor:
 - Linux com Docker e Docker Compose (o Easypanel já instala os dois). Recomendado: 4 GB de RAM, 2 vCPUs e 60 GB de disco.
 - **Firewall:** abrir só as portas 22 (SSH), 80 e 443.
 - **DNS:** registro **A** `homolog` (e depois `@` e `www`) apontando para o IP do servidor, *antes* de subir o HTTPS.
-- **Cópia fora da máquina:** a pasta de backups precisa ser copiada para outro lugar (`docs/OPERACAO.md`, "Cópia fora do servidor").
+- **Cópia fora da máquina:** bucket privado do Cloudflare R2 e um token só dele (`docs/OPERACAO.md`, "Cópia fora do servidor"). O serviço `backup` envia sozinho depois de cada backup conferido.
 
 ## 2. Variáveis (`.env`)
 
@@ -48,7 +48,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 | `BANCO_SENHA`, `MEILI_CHAVE` | geradas (nunca as de exemplo) | geradas |
 | `TOTP_CHAVE` | gerada | **a mesma** em toda mudança de servidor, senão ninguém passa do Google Authenticator |
 | `ADMIN_EMAIL`, `ADMIN_SENHA_INICIAL` | só na 1ª subida, sem banco restaurado; apague depois | idem |
-| `BACKUP_PASTA` | pasta copiada para fora da máquina | idem |
+| `BACKUP_PASTA` | pasta local dos backups (disco persistente) | idem |
+| `BACKUP_R2_CONTA`, `BACKUP_R2_BUCKET`, `BACKUP_R2_CHAVE_ID`, `BACKUP_R2_CHAVE_SECRETA` | do bucket de backup no R2 (pode ser o mesmo da produção, em outra pasta, ou um só da homologação) | **obrigatórias** (sem elas a saúde alerta) |
 | `DOMINIO` | `homolog.shopbike.com.br` (só sem Easypanel) | `shopbike.com.br` |
 | `SMTP_*` | as da loja (a trava acima protege os clientes) | obrigatórias |
 | `BRUNING_ENVIAR_PEDIDOS` | vazia | `1` só depois das respostas da Bruning |
@@ -116,7 +117,7 @@ docker compose run --rm --no-deps -e CONFIRMAR=sim backup restaurar <data>
 docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
 ```
 
-Copie para a `BACKUP_PASTA` do servidor novo os três arquivos do backup (`banco-`, `dados-` e `backup-<data>.sha256`). Sem o `.sha256` conferindo, o restaurar se recusa.
+Copie para a `BACKUP_PASTA` do servidor novo os três arquivos do backup (`banco-`, `dados-` e `backup-<data>.sha256`), ou traga do R2 com `docker compose run --rm --no-deps backup baixar <data>` (com as `BACKUP_R2_*` no `.env`). Sem o `.sha256` conferindo, o restaurar se recusa.
 
 ## 5. Conferir
 

@@ -79,7 +79,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 - **Correios:** contrato, cartão de postagem e credenciais da API (Passo 22).
 - **Climba:** exportação completa (produtos, clientes, pedidos, URLs) e prazo de aviso do contrato (Passos 12 e 28).
 - **Monitoramento (Passo 7, anotado em 07/12/2026, o Mateus ainda não tem):**
-  1. ~~Onde guardar a cópia externa dos backups~~: bucket privado do Cloudflare R2 (decidido em 10/12/2026).
+  1. ~~Onde guardar a cópia externa dos backups~~: bucket privado do Cloudflare R2 (decidido e implementado em 10/12/2026); falta criar o bucket e o token na conta da Cloudflare.
   2. Número ou grupo de WhatsApp da NX para os alertas e qual API de envio da NX usar.
   3. Monitor externo: UptimeRobot (serviço grátis) ou Uptime Kuma numa máquina da NX.
 - **Cloudflare R2 (imagens):** conta da Cloudflare da ShopBike, bucket e chaves. Até lá as fotos ficam no próprio servidor (Passo 9); a troca precisa estar feita antes da importação das 7.395 fotos da Climba (Passo 12).

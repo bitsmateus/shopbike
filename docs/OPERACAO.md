@@ -71,7 +71,23 @@ docker compose up -d --build
 
 ## Cópia fora do servidor
 
-**Pendente (servidor novo):** um backup guardado só no próprio servidor não protege contra perda do disco ou da máquina. No servidor, a `BACKUP_PASTA` deve ser copiada todo dia para fora (bucket S3/R2 com `rclone`, ou o backup do provedor). **[A CONFIRMAR]** destino com a ShopBike.
+Um backup guardado só no próprio servidor não protege contra perda do disco ou da máquina. Por isso, depois de cada backup **conferido**, o serviço `backup` manda os três arquivos (`banco-`, `dados-` e `backup-<data>.sha256`) para um **bucket privado do Cloudflare R2** (decisão de 10/12/2026), confere lá o tamanho e o hash de cada um e apaga o que tiver mais de `BACKUP_R2_DIAS` (padrão **30**). Backup que não passou na conferência não sobe.
+
+**Como ligar (uma vez):**
+1. No painel da Cloudflare: **R2 › Create bucket** (ex.: `shopbike-backups`, sem acesso público).
+2. **R2 › Manage API tokens › Create API token**, permissão **Object Read & Write** só para esse bucket. Guarde o *Access Key ID* e o *Secret Access Key* (aparecem uma vez).
+3. No `.env` do servidor (ou nas variáveis do Easypanel): `BACKUP_R2_CONTA` (ID da conta, na página do R2), `BACKUP_R2_BUCKET`, `BACKUP_R2_CHAVE_ID` e `BACKUP_R2_CHAVE_SECRETA`. As chaves são segredo: nunca no Git.
+4. `docker compose up -d --build backup` e `docker compose exec backup sh /scripts/backup.sh agora`. Em **Configurações › Sistema**, "Cópia fora do servidor (R2)" deve dizer "enviada e conferida".
+
+Se o envio falhar (chave errada, R2 fora do ar), o backup local continua valendo, o log registra `backup.fora_falhou` com o motivo e a saúde (`/api/saude`) passa a alertar. Na produção, a saúde também alerta se a cópia estiver desligada. Corrigido o problema, `enviar` reenvia o último e limpa o alerta.
+
+| Para | Comando |
+|---|---|
+| Reenviar o último (ou um) backup ao R2 | `docker compose exec backup sh /scripts/backup.sh enviar [data]` |
+| Ver o que está guardado no R2 | `docker compose exec backup sh /scripts/backup.sh remotos` |
+| Trazer um backup do R2 (servidor novo, disco perdido) | `docker compose run --rm --no-deps backup baixar <data>` e depois o "Restaurar" acima |
+
+Testado em 10/12/2026 com um armazenamento S3 local (MinIO) no lugar do R2: envio e conferência; `baixar` numa pasta vazia, com o sha256 conferindo e a restauração de teste passando (68 tabelas, 10.573 linhas, 29 migrações); chave errada registrou a falha sem mostrar a chave e a saúde alertou; `enviar` limpou o alerta; `BACKUP_R2_DIAS=0` não apaga o que acabou de subir (vale 30).
 
 ## Erros do sistema
 

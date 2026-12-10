@@ -943,3 +943,18 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
   - ~~vitrine publicada com o conteúdo antigo~~ (feito em 10/12/2026): o rascunho ganhou os selos sem "Ebit", a fonte "Lançamentos" no bloco "Novidades da loja" e os textos de Forma de pagamento e Troca refeitos pela definição atual de `institucionais.ts`, validado pelo `siteSchema`; a publicação foi pelo botão Publicar do editor (versão guardada e auditoria `vitrine.publicada`). Conferido na loja: pagar na retirada na página de pagamento, vale na de troca, rodapé sem Ebit e sem boleto;
   - pedido com total zero (vale que cobre tudo) fica aguardando pagamento; os Passos 17 e 18 precisam confirmar esse pedido sem cobrança.
 - **Continua [A CONFIRMAR] (depende de terceiros):** Rede (PV, 13x a 21x, prazo de captura), Bruning (endpoints, `grade_agrupa`, unidades, baixa de estoque, NF, código do vendedor), Climba (exportação, aviso prévio e multa), credenciais dos Correios, IDs do GA4 e da Meta, revisão jurídica dos textos, condições do seguro, número do WhatsApp, regras do frete grátis iguais às do painel e quais transportadoras têm API.
+
+## 10/12/2026 · Backup: cópia fora do servidor no Cloudflare R2
+
+- **O que mudou:** depois de cada backup conferido, o serviço `backup` manda o banco, os arquivos e o `.sha256` para um bucket privado do R2, confere lá (tamanho e hash, `rclone check`) e apaga o que passar de `BACKUP_R2_DIAS` (padrão 30; 0 ou valor inválido vira 30, para nunca apagar o que acabou de subir). Backup que não passou na conferência não sobe.
+- **Como:** a imagem do serviço passou a ser `scripts/backup/Dockerfile` (`postgres:16-alpine` + `rclone`). O `rclone` roda sem arquivo de configuração: o remoto vem das variáveis `BACKUP_R2_*`, e as chaves não aparecem no log nem no `ultimo.json`. Motivo do `rclone`: fala S3 com o R2 e com qualquer outro destino (MinIO, S3) sem código novo.
+- **Comandos novos:** `enviar [data]` (reenvio, limpa o alerta se for o último), `remotos` (lista no R2) e `baixar <data>` (traz do R2 e confere o sha256, para servidor novo ou disco perdido).
+- **Painel e saúde:** o `ultimo.json` ganhou `fora` (ligado, enviado, dias, erro). Configurações › Sistema mostra "Cópia fora do servidor (R2)"; o `/api/saude` alerta quando a cópia falha e, na produção, quando está desligada.
+- **Teste prático:** com um MinIO local no lugar do R2. Funcionaram:
+  - envio e conferência;
+  - `baixar` numa pasta vazia com a restauração de teste passando (68 tabelas, 10.573 linhas);
+  - chave errada: falha registrada sem a chave, saúde alertando, e o reenvio limpando o alerta;
+  - código de saída 0 com e sem R2.
+
+  O MinIO foi removido depois.
+- **Pendente:** criar o bucket e o token na conta da Cloudflare da ShopBike e preencher as `BACKUP_R2_*` no servidor.

@@ -5,7 +5,7 @@ import { cn } from "@/lib/format";
 import { chaveConfigurada } from "@/modules/auth/cripto";
 import { smtpConfigurado } from "@/modules/email";
 import { conferirConfiguracao } from "@/modules/sistema/configuracao";
-import { backupConfigurado, lerUltimoBackup, listarBackups, situacaoDoBackup } from "@/modules/sistema/backup";
+import { backupConfigurado, lerUltimoBackup, listarBackups, situacaoDaCopia, situacaoDoBackup } from "@/modules/sistema/backup";
 import { Icon } from "@/ui/icons";
 import { Cabecalho, Card, Chip } from "@/ui/painel/ui";
 import { BotaoResolvido } from "./resolver";
@@ -109,6 +109,10 @@ export default async function SistemaPage({ searchParams }: { searchParams: Prom
                     ["Conferido", ultimo.conferido ? `sim: ${ultimo.tabelas} tabelas, ${ultimo.linhas} linhas restauradas` : `não: ${ultimo.erro ?? "falhou"}`],
                     ["Banco", mb(ultimo.tamanhoBanco)],
                     ["Arquivos da vitrine", mb(ultimo.tamanhoDados)],
+                    [
+                      "Cópia fora do servidor (R2)",
+                      { ok: `enviada e conferida (guarda ${ultimo.fora?.diasGuardados ?? 30} dias)`, falhou: `falhou: ${ultimo.fora?.erro ?? "erro"}`, desligada: "desligada: o backup fica só neste servidor", "": "—" }[situacaoDaCopia(ultimo) ?? ""],
+                    ],
                   ].map(([k, v]) => (
                     <div key={k}>
                       <dt className="text-xs text-muted">{k}</dt>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { situacaoDoBackup, type UltimoBackup } from "./backup";
+import { situacaoDaCopia, situacaoDoBackup, type UltimoBackup } from "./backup";
 import { assinaturaDoErro, caminhoSemBusca, limparTexto } from "./erros";
 
 describe("limpeza de dados pessoais nos erros", () => {
@@ -52,5 +52,20 @@ describe("situação do backup", () => {
   });
   it("sem backup", () => {
     expect(situacaoDoBackup(null, agora).estado).toBe("sem_backup");
+  });
+});
+
+describe("cópia do backup fora do servidor", () => {
+  const base: UltimoBackup = { quando: "2026-12-10T06:00:00Z", backup: "20261210-030000", banco: "", tamanhoBanco: 1, dados: "", tamanhoDados: 1, conferido: true, tabelas: 12, linhas: 50, migracoes: 5, segundos: 2, erro: null };
+  it("backup antigo (sem o campo) ou sem BACKUP_R2_*: desligada", () => {
+    expect(situacaoDaCopia(base)).toBe("desligada");
+    expect(situacaoDaCopia({ ...base, fora: { ligado: false, enviado: false, diasGuardados: 30, erro: null } })).toBe("desligada");
+  });
+  it("enviada ou falhou", () => {
+    expect(situacaoDaCopia({ ...base, fora: { ligado: true, enviado: true, diasGuardados: 30, erro: null } })).toBe("ok");
+    expect(situacaoDaCopia({ ...base, fora: { ligado: true, enviado: false, diasGuardados: 30, erro: "falhou envio" } })).toBe("falhou");
+  });
+  it("sem backup: nada a dizer", () => {
+    expect(situacaoDaCopia(null)).toBeNull();
   });
 });

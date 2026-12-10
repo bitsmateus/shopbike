@@ -8,8 +8,14 @@
 #   listar             mostra os backups guardados
 #   restaurar <data>   volta o banco e os arquivos para o backup <data> (ex.: 20261207-030000)
 #                      exige CONFIRMAR=sim; pare o app antes (docker compose stop app)
+#   enviar [data]      manda o backup <data> (padrão: o último) para fora do servidor (R2)
+#   remotos            lista os backups guardados no R2
+#   baixar <data>      traz do R2 para a pasta local (servidor novo ou disco perdido); depois: restaurar <data>
 #
 # Variáveis: PGHOST PGUSER PGPASSWORD PGDATABASE (conexão), BACKUP_HORA, BACKUP_DIAS (padrão 14).
+# Cópia fora do servidor (decisão de 10/12/2026: bucket privado do Cloudflare R2), ligada com
+# BACKUP_R2_BUCKET + BACKUP_R2_CHAVE_ID + BACKUP_R2_CHAVE_SECRETA + BACKUP_R2_CONTA (ou BACKUP_R2_ENDPOINT).
+# BACKUP_R2_DIAS (padrão 30) = quantos dias guardar lá. Só vai backup que passou na conferência.
 set -eu
 
 PASTA=/backups
@@ -38,6 +44,46 @@ contagens() {
 }
 
 migracoes() { psql -d "$1" -Atc "select count(*) from drizzle.__drizzle_migrations" 2>/dev/null || echo 0; }
+
+# ---------------------------------------------------------------- cópia fora do servidor (rclone + R2)
+
+R2_DIAS="${BACKUP_R2_DIAS:-30}"
+# número inteiro de 1 em diante (0 apagaria lá até o backup que acabou de subir)
+case "$R2_DIAS" in ''|*[!0-9]*|0) R2_DIAS=30 ;; esac
+R2_PREFIXO="shopbike"
+fora_ligada() { [ -n "${BACKUP_R2_BUCKET:-}" ] && [ -n "${BACKUP_R2_CHAVE_ID:-}" ] && [ -n "${BACKUP_R2_CHAVE_SECRETA:-}" ] && { [ -n "${BACKUP_R2_CONTA:-}" ] || [ -n "${BACKUP_R2_ENDPOINT:-}" ]; }; }
+
+# rclone sem arquivo de configuração: o remoto "fora" vem das variáveis (as chaves não vão para o log)
+preparar_rclone() {
+  command -v rclone >/dev/null || { echo "rclone não está na imagem (use a imagem do serviço backup)"; return 1; }
+  export RCLONE_CONFIG_FORA_TYPE=s3
+  export RCLONE_CONFIG_FORA_PROVIDER="${BACKUP_R2_PROVEDOR:-Cloudflare}"
+  export RCLONE_CONFIG_FORA_ACCESS_KEY_ID="$BACKUP_R2_CHAVE_ID"
+  export RCLONE_CONFIG_FORA_SECRET_ACCESS_KEY="$BACKUP_R2_CHAVE_SECRETA"
+  export RCLONE_CONFIG_FORA_ENDPOINT="${BACKUP_R2_ENDPOINT:-https://${BACKUP_R2_CONTA:-}.r2.cloudflarestorage.com}"
+  export RCLONE_CONFIG_FORA_REGION=auto
+  export RCLONE_CONFIG_FORA_NO_CHECK_BUCKET=true
+  export RCLONE_CONFIG_FORA_ACL=private
+}
+DESTINO() { echo "fora:$BACKUP_R2_BUCKET/$R2_PREFIXO"; }
+
+# manda os 3 arquivos do backup $1 e confere o tamanho e o hash lá; imprime "ok" ou "falhou motivo"
+enviar_fora() {
+  ts="$1"
+  preparar_rclone >/tmp/rclone.err 2>&1 || { echo "falhou $(head -c 200 /tmp/rclone.err | tr '\n"' '  ')"; return; }
+  for arq in "banco-$ts.dump" "dados-$ts.tar.gz" "backup-$ts.sha256"; do
+    if ! rclone copyto --s3-upload-concurrency 2 --retries 3 --low-level-retries 5 "$PASTA/$arq" "$(DESTINO)/$arq" >/tmp/rclone.err 2>&1; then
+      echo "falhou envio de $arq: $(tail -c 200 /tmp/rclone.err | tr '\n"' '  ')"; return
+    fi
+  done
+  # conferência: o que está lá tem o mesmo tamanho e o mesmo hash (md5) do daqui
+  if ! rclone check --one-way --include "*-$ts.*" "$PASTA" "$(DESTINO)" >/tmp/rclone.err 2>&1; then
+    echo "falhou conferência no R2: $(tail -c 200 /tmp/rclone.err | tr '\n"' '  ')"; return
+  fi
+  # guarda R2_DIAS dias lá (o de agora nunca é apagado)
+  rclone delete --min-age "${R2_DIAS}d" "$(DESTINO)" >/dev/null 2>&1 || true
+  echo ok
+}
 
 # restaura o arquivo num banco temporário e compara com o banco no momento do backup
 # ($2 = tabelas, $3 = migrações contadas antes do pg_dump; sem eles, compara com o banco agora)
@@ -85,10 +131,21 @@ fazer_backup() {
     ok*) set -- $resultado; conferido=true; tabelas=$2; linhas=$3; mig=$4 ;;
     *) erro="\"$resultado\"" ;;
   esac
+  # cópia fora do servidor: só de backup conferido
+  fora_ligado=false; fora_enviado=false; fora_erro=null
+  if fora_ligada; then
+    fora_ligado=true
+    if [ "$conferido" = true ]; then
+      envio=$(enviar_fora "$ts")
+      if [ "$envio" = ok ]; then fora_enviado=true; else fora_erro="\"$envio\""; fi
+    else
+      fora_erro='"backup não conferido: não enviado"'
+    fi
+  fi
   segundos=$(( $(date +%s) - inicio ))
 
   cat > "$PASTA/ultimo.json.tmp" <<JSON
-{"quando":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","backup":"$ts","banco":"banco-$ts.dump","tamanhoBanco":$(stat -c %s "$banco"),"dados":"dados-$ts.tar.gz","tamanhoDados":$(stat -c %s "$dados"),"conferido":$conferido,"tabelas":$tabelas,"linhas":$linhas,"migracoes":$mig,"segundos":$segundos,"erro":$erro}
+{"quando":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","backup":"$ts","banco":"banco-$ts.dump","tamanhoBanco":$(stat -c %s "$banco"),"dados":"dados-$ts.tar.gz","tamanhoDados":$(stat -c %s "$dados"),"conferido":$conferido,"tabelas":$tabelas,"linhas":$linhas,"migracoes":$mig,"segundos":$segundos,"erro":$erro,"fora":{"ligado":$fora_ligado,"enviado":$fora_enviado,"diasGuardados":$R2_DIAS,"erro":$fora_erro}}
 JSON
   mv "$PASTA/ultimo.json.tmp" "$PASTA/ultimo.json"
 
@@ -96,7 +153,8 @@ JSON
   find "$PASTA" -maxdepth 1 \( -name 'banco-*.dump' -o -name 'dados-*.tar.gz' -o -name 'backup-*.sha256' \) -mtime +"$DIAS" -exec rm -f {} \;
 
   if [ "$conferido" = true ]; then
-    log info backup.concluido "\"backup\":\"$ts\",\"conferido\":true,\"tabelas\":$tabelas,\"linhas\":$linhas,\"segundos\":$segundos"
+    log info backup.concluido "\"backup\":\"$ts\",\"conferido\":true,\"tabelas\":$tabelas,\"linhas\":$linhas,\"segundos\":$segundos,\"foraDoServidor\":$fora_enviado"
+    if [ "$fora_ligado" = true ] && [ "$fora_enviado" = false ]; then log erro backup.fora_falhou "\"backup\":\"$ts\",\"motivo\":$fora_erro"; fi
   else
     log erro backup.nao_conferido "\"backup\":\"$ts\",\"motivo\":$erro"
     return 1
@@ -147,5 +205,25 @@ case "${1:-rodar}" in
   conferir) esperar_banco; arq="${2:-$(ls -1t "$PASTA"/banco-*.dump 2>/dev/null | head -n 1)}"; [ -n "$arq" ] || { echo "Nenhum backup"; exit 1; }; echo "$(basename "$arq"): $(conferir_arquivo "$arq")" ;;
   listar) ls -lh "$PASTA" | grep -E 'banco-|dados-' || echo "Nenhum backup ainda" ;;
   restaurar) restaurar "${2:-}" ;;
-  *) echo "Comandos: rodar | agora | conferir [arquivo] | listar | restaurar <data>"; exit 1 ;;
+  enviar)
+    fora_ligada || { echo "Cópia fora do servidor não configurada (BACKUP_R2_*)"; exit 1; }
+    ts="${2:-$(ls -1t "$PASTA"/banco-*.dump 2>/dev/null | head -n 1 | sed 's/.*banco-\(.*\)\.dump/\1/')}"
+    [ -n "$ts" ] && [ -f "$PASTA/banco-$ts.dump" ] || { echo "Nenhum backup $ts"; exit 1; }
+    r=$(enviar_fora "$ts"); echo "$ts: $r"
+    # reenvio do último backup que tinha falhado: a tela Sistema e a saúde deixam de alertar
+    if [ "$r" = ok ] && grep -q "\"backup\":\"$ts\"" "$PASTA/ultimo.json" 2>/dev/null; then
+      sed "s/\"fora\":{[^}]*}/\"fora\":{\"ligado\":true,\"enviado\":true,\"diasGuardados\":$R2_DIAS,\"erro\":null}/" "$PASTA/ultimo.json" > "$PASTA/ultimo.json.tmp" && mv "$PASTA/ultimo.json.tmp" "$PASTA/ultimo.json"
+      log info backup.fora_reenviado "\"backup\":\"$ts\""
+    fi
+    [ "$r" = ok ] ;;
+  remotos)
+    fora_ligada || { echo "Cópia fora do servidor não configurada (BACKUP_R2_*)"; exit 1; }
+    preparar_rclone && rclone lsl "$(DESTINO)" | sort -k4 ;;
+  baixar)
+    ts="${2:-}"; [ -n "$ts" ] || { echo "Use: baixar <data> (veja: remotos)"; exit 1; }
+    fora_ligada || { echo "Cópia fora do servidor não configurada (BACKUP_R2_*)"; exit 1; }
+    preparar_rclone
+    rclone copy --include "*-$ts.*" "$(DESTINO)" "$PASTA"
+    (cd "$PASTA" && sha256sum -c "backup-$ts.sha256") && echo "Baixado e conferido. Agora: restaurar $ts (com CONFIRMAR=sim)" ;;
+  *) echo "Comandos: rodar | agora | conferir [arquivo] | listar | restaurar <data> | enviar [data] | remotos | baixar <data>"; exit 1 ;;
 esac
