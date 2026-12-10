@@ -204,6 +204,13 @@
       "when": 1796905202497,
       "tag": "0028_produto_ativado_em",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796909160130,
+      "tag": "0029_pagamento_cartao",
+      "breakpoints": true
     }
   ]
 }

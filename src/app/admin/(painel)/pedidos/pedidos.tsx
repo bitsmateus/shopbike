@@ -8,6 +8,7 @@ import { cn, reais } from "@/lib/format";
 import type { Faixa } from "@/modules/antifraude";
 import { podeCancelar, ROTULO_SIMULACAO, simulacaoDoStatus, ROTULO_FORMA, ROTULO_STATUS, STATUS_PEDIDO, type StatusPedido } from "@/modules/pedidos";
 import * as acoesAntifraude from "@/modules/antifraude/acoes-painel";
+import { ROTULO_STATUS_PAGAMENTO } from "@/modules/pagamentos";
 import * as acoes from "@/modules/pedidos/acoes-painel";
 import * as acoesErp from "@/modules/erp-bruning/acoes";
 import { ROTULO_SITUACAO_ERP } from "@/modules/erp-bruning/venda";
@@ -264,6 +265,29 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
               {p.cobranca ? endereco(p.cobranca) : <p className="text-sm text-muted">—</p>}
             </div>
           </section>
+          {p.cartoes.length > 0 && (
+            <section className="tile p-4">
+              <h3 className="mb-2 text-sm font-bold">Cartão (Rede)</h3>
+              <ul className="space-y-2 text-sm">
+                {p.cartoes.map((c) => (
+                  <li key={c.referencia} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span>
+                      <strong>{ROTULO_STATUS_PAGAMENTO[c.status] ?? c.status}</strong> · {c.bin}••••••{c.final} · {c.parcelas}x{c.tresDS ? " · 3DS" : ""}
+                      {!c.titularConfere && <span className="text-warn"> · titular diferente</span>}
+                      <span className="block text-xs text-muted">
+                        Ref. {c.referencia}
+                        {c.tid ? ` · TID ${c.tid}` : ""}
+                        {c.nsu ? ` · NSU ${c.nsu}` : ""}
+                        {c.autorizacao ? ` · autorização ${c.autorizacao}` : ""}
+                        {c.codigo ? ` · código ${c.codigo}${c.mensagem ? ` (${c.mensagem})` : ""}` : ""}
+                      </span>
+                    </span>
+                    <span className="text-xs text-muted">{dataHora(c.criadoEm)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <SecaoBruning id={p.id} podeAlterar={podeAlterar} avisar={avisar} />
           {p.estorno && (
             <section className={`tile p-4 ${p.estorno === "pendente" ? "bg-warn-50" : ""}`}>

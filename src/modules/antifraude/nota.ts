@@ -49,9 +49,6 @@ export const REGRAS_PADRAO: RegraRisco[] = [
  * Saem daqui quando o passo correspondente entrar.
  */
 export const REGRAS_PENDENTES: Record<string, string> = {
-  titular_diferente: "Entra com o pagamento por cartão (Passo 17).",
-  muitos_cartoes: "Entra com o pagamento por cartão (Passo 17).",
-  autenticado_3ds: "Entra com o pagamento por cartão (Passo 17).",
   pix_cpf_diferente: "Entra com o Pix (Passo 18).",
   // Sem serviço pago (bureau, IP/VPN) na virada (decisão de 10/12/2026); volta a avaliar com os pedidos reais.
   estado_diferente: "Precisa de uma base de localização de IP (a definir).",

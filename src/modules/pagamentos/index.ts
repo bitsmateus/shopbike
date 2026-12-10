@@ -1,0 +1,2 @@
+/* Pagamentos (Passo 17): só as regras puras e os tipos (podem ir para o navegador). Banco e Rede em ./repositorio e ./rede. */
+export { ROTULO_STATUS_PAGAMENTO, MAX_TENTATIVAS_PEDIDO } from "./regras";

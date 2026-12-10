@@ -52,7 +52,20 @@ import {
   type Totais,
 } from "./regras";
 
-const { carrinho, carrinhoItem, pedido, pedidoItem, pedidoHistorico, cliente, variacao, cupom, analiseRisco, decisaoRisco } = schema;
+const { carrinho, carrinhoItem, pedido, pedidoItem, pedidoHistorico, cliente, variacao, cupom, analiseRisco, decisaoRisco, pagamento } = schema;
+
+/**
+ * Captura ou cancela na Rede a autorização do cartão conforme o status novo do pedido (Passo 17).
+ * Import tardio: o módulo de pagamentos usa este. Falha aqui não desfaz a decisão: a rotina tenta de novo.
+ */
+async function acertarCartaoDepois(id: string) {
+  try {
+    const { acertarCartao } = await import("@/modules/pagamentos/repositorio");
+    await acertarCartao(id);
+  } catch (e) {
+    console.log(JSON.stringify({ nivel: "erro", evento: "rede.acerto_falhou", motivo: e instanceof Error ? e.message : String(e) }));
+  }
+}
 
 function db() {
   const b = banco();
@@ -577,6 +590,7 @@ export async function cancelarPedido(id: string, motivo: string, autor: Autor): 
     await tx.insert(pedidoHistorico).values({ pedidoId: p.id, de, para: "cancelado", motivo, quem: nomeAutor(autor), usuarioId: autor.tipo === "usuario" ? autor.u.id : null });
     return { ok: true as const, numero: p.numero };
   });
+  if (r.ok) await acertarCartaoDepois(id);
   if (r.ok && autor.tipo === "usuario")
     await registrar({ categoria: "acao", acao: "pedido.cancelado", descricao: `Cancelou o pedido #${r.numero}: ${motivo}`, usuario: autor.u, alvo: `pedido:${id}`, ip: autor.ctx.ip });
   return r.ok ? { ok: true } : r;
@@ -722,7 +736,7 @@ export type ResultadoDecisao =
  * - Recusar: devolve a reserva e cancela; se já estava pago, marca o estorno como pendente.
  * - Recusar e bloquear: o mesmo, e todos os dados do pedido vão para a lista de bloqueio
  *   (os pedidos ligados têm a nota refeita). Num pedido já barrado, só bloqueia os dados.
- * TODO(passo 17): no cartão, aprovar captura e recusar cancela a pré-autorização na Rede;
+ * - Cartão (Passo 17): aprovar captura a autorização na Rede e recusar cancela (nada é cobrado).
  * TODO(passo 18): no Pix, o estorno sai pela API do provedor. Até lá, o estorno é manual.
  */
 export async function decidirPedido(id: string, acao: AcaoRisco, motivoBruto: string, u: Quem, ctx: Contexto): Promise<ResultadoDecisao> {
@@ -765,11 +779,14 @@ export async function decidirPedido(id: string, acao: AcaoRisco, motivoBruto: st
       if (de === "em_analise" || de === "aguardando_pagamento") {
         await devolverReserva(tx, p.id);
         para = "cancelado";
+        // cartão só autorizado (não capturado): a autorização é cancelada na Rede, nada a estornar
+        const [aberta] = await tx.select({ id: pagamento.id }).from(pagamento).where(and(eq(pagamento.pedidoId, p.id), eq(pagamento.status, "autorizado"))).limit(1);
+        const estornar = de === "em_analise" && !aberta;
         await tx
           .update(pedido)
-          .set({ status: "cancelado", expiraEm: null, estorno: de === "em_analise" ? "pendente" : null, atualizadoEm: agora })
+          .set({ status: "cancelado", expiraEm: null, estorno: estornar ? "pendente" : null, atualizadoEm: agora })
           .where(eq(pedido.id, p.id));
-        await historico("cancelado", `Recusado no antifraude${de === "em_analise" ? "; estorno pendente" : ""}`);
+        await historico("cancelado", `Recusado no antifraude${estornar ? "; estorno pendente" : aberta ? "; a autorização do cartão é cancelada na Rede" : ""}`);
       } else {
         await historico(de, "Fraude confirmada no antifraude");
       }
@@ -779,6 +796,7 @@ export async function decidirPedido(id: string, acao: AcaoRisco, motivoBruto: st
   });
   if (!r.ok) return r;
   if (saldo) await avisarSaldo(saldo);
+  if (r.status !== r.de) await acertarCartaoDepois(id);
   await registrar({
     categoria: "acao",
     acao: `antifraude.${acao}`,
@@ -927,11 +945,17 @@ export async function detalhePedido(id: string) {
   if (!ehUuid(id)) return null;
   const [p] = await db().select().from(pedido).where(eq(pedido.id, id)).limit(1);
   if (!p) return null;
-  const [itens, historico, [analise], [vendedor]] = await Promise.all([
+  const [itens, historico, [analise], [vendedor], cartoes] = await Promise.all([
     itensDe(p.id),
     db().select({ de: pedidoHistorico.de, para: pedidoHistorico.para, motivo: pedidoHistorico.motivo, quem: pedidoHistorico.quem, quando: pedidoHistorico.quando }).from(pedidoHistorico).where(eq(pedidoHistorico.pedidoId, p.id)).orderBy(asc(pedidoHistorico.quando)),
     db().select({ motivos: analiseRisco.motivos }).from(analiseRisco).where(eq(analiseRisco.pedidoId, p.id)).orderBy(desc(analiseRisco.criadoEm)).limit(1),
     p.vendedorId ? db().select({ nome: schema.usuario.nome }).from(schema.usuario).where(eq(schema.usuario.id, p.vendedorId)).limit(1) : Promise.resolve([]),
+    // tentativas de cartão na Rede (Passo 17): só 6 primeiros + 4 últimos e os códigos da Rede
+    db()
+      .select({ referencia: pagamento.referencia, status: pagamento.status, parcelas: pagamento.parcelas, bin: pagamento.bin, final: pagamento.final, titularConfere: pagamento.titularConfere, tresDS: pagamento.tresDS, tid: pagamento.tid, nsu: pagamento.nsu, autorizacao: pagamento.autorizacao, codigo: pagamento.codigoRetorno, mensagem: pagamento.mensagemRetorno, criadoEm: pagamento.criadoEm })
+      .from(pagamento)
+      .where(eq(pagamento.pedidoId, p.id))
+      .orderBy(asc(pagamento.criadoEm)),
   ]);
   return {
     id: p.id,
@@ -961,6 +985,7 @@ export async function detalhePedido(id: string) {
     risco: p.notaRisco === null ? null : { nota: p.notaRisco, faixa: p.faixaRisco as Faixa, motivos: analise?.motivos ?? [] },
     estorno: p.estorno as "pendente" | "feito" | null,
     estornoEm: p.estornoEm?.toISOString() ?? null,
+    cartoes: cartoes.map((c) => ({ ...c, criadoEm: c.criadoEm.toISOString() })),
   };
 }
 export type PedidoDetalhe = NonNullable<Awaited<ReturnType<typeof detalhePedido>>>;

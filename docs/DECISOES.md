@@ -964,3 +964,34 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
 - **O que mudou:** quando o vale ou o cupom cobre o pedido inteiro (`nadaAPagar`), não há o que cobrar na Rede nem no Pix. Logo depois de criar o pedido, a loja confirma o pagamento pelo mesmo `confirmarPagamento`: o antifraude roda de novo (pode ficar "Em análise"), o estoque baixa, e o saldo do vale, se houver, vira vale novo. O histórico diz "Nada a pagar: total coberto por vale ou cupom". Se a confirmação falhar, o pedido continua aguardando e o log registra `pedido.total_zero_nao_confirmado`.
 - **Checkout:** com total zero, o botão vira "Finalizar pedido".
 - **Teste prático (imagem de produção):** vale de R$ 15 numa compra de R$ 10 com retirada. O pedido saiu pago na hora ("Pedido confirmado!"), com o vale novo de R$ 5. Dados apagados.
+
+## 10/12/2026 · Passo 17: cartão pela e.Rede (base, sem credenciais)
+
+- **O que entrou:** porta de `lib/rede.js` e `lib/checkout.js` da SB Place para TypeScript (`src/modules/pagamentos`): OAuth2 com as duas URLs de token da produção, 3DS 2, consulta por TID ou referência, limite de tentativas. Só falta o PV e o token: quando chegarem, muda a configuração (`REDE_PV`, `REDE_TOKEN`, `REDE_AMBIENTE`), não o código.
+- **Onde o cliente paga:** na página do pedido (`/pedido/<token>`), depois do checkout e do link de pagamento. O pedido já reservou o estoque; o cartão vai da ação do servidor direto para a Rede, em memória. Sem `REDE_PV`/`REDE_TOKEN` a página diz "indisponível".
+- **Autoriza sem capturar** (decisão do Passo 8). Autorizado, o pedido passa pelo antifraude de novo, agora com o cartão:
+  - nota boa → "Pago" e a autorização é **capturada** na hora;
+  - revisão ou bloqueio → "Em análise", com a autorização segura. Na fila, **aprovar captura** e **recusar cancela a autorização** (nada foi cobrado, então não há estorno pendente);
+  - pedido cancelado ou expirado com autorização aberta → a autorização é cancelada.
+- **Sinais novos do antifraude** (saíram de "ainda sem sinal"): titular do cartão diferente do comprador (primeiro nome e último sobrenome do cartão no nome do pedido), mais de 2 cartões no pedido ou no aparelho em 24 h, e compra autenticada no banco (3DS, −30). O cartão entra na rede de vínculos e na lista de bloqueio como 6 primeiros + 4 últimos.
+- **3DS:** ligado por padrão (`REDE_3DS=nao` desliga). O banco devolve o cliente em `/api/rede/retorno`; o resultado nunca vem da URL, é conferido na Rede. A reserva do pedido fica de pé pelo menos 20 minutos depois de começar o pagamento; autenticação sem resposta em 20 minutos é encerrada (nada cobrado).
+- **O que fica guardado** (tabela `pagamento`, uma linha por tentativa): referência (`número-tentativa`), valor, parcelas, status, TID, NSU, autorização, código e mensagem da Rede, 6 primeiros + 4 últimos, se o titular confere e se houve 3DS. **Nunca** número, CVV, validade ou nome impresso. O log da integração (`integracao_log`, serviço `rede`) leva só códigos.
+- **Limites:** 5 tentativas por pedido, 6 por IP a cada 10 minutos (como na SB Place), parcelas travadas em 12x até `REDE_PARCELAS_ACIMA_12X=sim`.
+- **Falhas:** sem resposta da Rede, o pagamento fica "verificando" e a rotina de cada minuto consulta pela referência. Captura ou cancelamento que falha tenta de novo (2, 4, 8, 16, 32, 60 min). Cancelamento que não sai em 6 tentativas vira "estorno pendente" para a equipe cancelar no portal da Rede.
+- **Painel:** o pedido mostra as tentativas de cartão (status, final, TID, NSU, códigos). A tela Sistema e `/api/saude` acusam cartão desligado ou no sandbox na produção, e endereço de teste da Rede no servidor.
+- **Testes:** uma Rede falsa local (`src/test/rede-falsa.ts`) responde como a API v2 (token, autorização, 3DS com página de banco, consulta, captura, cancelamento, falhas). 15 testes de integração cobrem os fluxos acima.
+- **TODO(confirmar) no sandbox da ShopBike:**
+  - rota e resposta da captura (`PUT /transactions/{tid}` com o valor);
+  - códigos do cancelamento (359, 360 e 355);
+  - 3DS com `capture: false`;
+  - prazo máximo para capturar uma autorização;
+  - 13x a 21x no PV.
+- **Teste prático (imagem de produção):** a loja no Docker apontada para a Rede falsa no computador.
+  - Cartão aprovado: "Pedido confirmado!", autorizado sem captura e capturado em seguida.
+  - 3DS: a página do banco falso, "Autenticar" e a volta para o pedido pago (nota 0 com o −30 do 3DS).
+  - Recusa: a mensagem aparece e o número e a validade ficam no formulário para tentar de novo.
+  - 3DS que falha: a recusa aparece na volta do banco.
+  - O painel mostra a seção "Cartão (Rede)" no pedido.
+  - Número, nome impresso e token não aparecem no banco (pg_dump) nem no log do container.
+  - Dados apagados e o container voltou sem a Rede.
+- **Fica para depois:** estorno automático de pagamento já capturado (hoje continua marcado à mão), 2 cartões e Pix + cartão (Passo 19).

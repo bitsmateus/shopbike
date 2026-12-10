@@ -888,6 +888,56 @@ export const pedidoHistorico = pgTable(
   (t) => [index("pedido_historico_pedido").on(t.pedidoId)],
 );
 
+/**
+ * Cobranças no cartão pela Rede (Passo 17): uma linha por tentativa. Nunca guarda número, CVV,
+ * validade nem o nome impresso: só os 6 primeiros e os 4 últimos (rede de vínculos) e se o titular
+ * confere com o comprador. Autoriza sem capturar; a captura e o cancelamento seguem o antifraude.
+ */
+export const pagamento = pgTable(
+  "pagamento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    /** rede */
+    gateway: text("gateway").notNull().default("rede"),
+    /** referência única na Rede: número do pedido + tentativa (ex.: 10234-2) */
+    referencia: text("referencia").notNull().unique(),
+    valorCentavos: integer("valor_centavos").notNull(),
+    parcelas: integer("parcelas").notNull(),
+    /** enviando | autenticando | autorizado | capturado | cancelado | recusado | desconhecido | abandonado | erro */
+    status: text("status").notNull().default("enviando"),
+    bin: text("bin").notNull(),
+    final: text("final").notNull(),
+    titularConfere: boolean("titular_confere").notNull(),
+    /** a compra passou pela autenticação do banco (3DS) e foi aprovada */
+    tresDS: boolean("tres_ds").notNull().default(false),
+    tid: text("tid"),
+    nsu: text("nsu"),
+    autorizacao: text("autorizacao"),
+    codigoRetorno: text("codigo_retorno"),
+    mensagemRetorno: text("mensagem_retorno"),
+    /** recusa pelo número de parcelas (o PV não aceita esse parcelamento) */
+    recusaParcelas: boolean("recusa_parcelas").notNull().default(false),
+    /** captura ou cancelamento que falhou: tenta de novo a partir daqui */
+    tentativasAcerto: integer("tentativas_acerto").notNull().default(0),
+    proximoAcertoEm: timestamp("proximo_acerto_em", { withTimezone: true }),
+    capturadoEm: timestamp("capturado_em", { withTimezone: true }),
+    canceladoEm: timestamp("cancelado_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("pagamento_pedido").on(t.pedidoId),
+    index("pagamento_status").on(t.status),
+    check("pagamento_status_valido", sql`${t.status} in ('enviando', 'autenticando', 'autorizado', 'capturado', 'cancelado', 'recusado', 'desconhecido', 'abandonado', 'erro')`),
+    check("pagamento_valor", sql`${t.valorCentavos} > 0`),
+    check("pagamento_parcelas", sql`${t.parcelas} between 1 and 21`),
+    check("pagamento_cartao", sql`${t.bin} ~ '^[0-9]{6}$' and ${t.final} ~ '^[0-9]{4}$'`),
+  ],
+);
+
 /* ================================================================ antifraude (Passo 20) */
 
 /** Regras da nota de risco: o código liga a regra à detecção (src/modules/antifraude); peso e liga/desliga são do painel. */

@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { reais } from "@/lib/format";
 import { ROTULO_FORMA, ROTULO_STATUS } from "@/modules/pedidos";
 import { pedidoPorToken } from "@/modules/pedidos/repositorio";
+import { resolverPagamento, situacaoDoCartao } from "@/modules/pagamentos/repositorio";
 import { Icon } from "@/ui/icons";
+import { CartaoPedido } from "@/ui/loja/cartao-pedido";
 
 export const metadata: Metadata = { title: "Seu pedido", robots: { index: false, follow: false } };
 
@@ -13,8 +15,15 @@ type Props = { params: Promise<{ token: string }> };
 /** Tela do pedido pelo link secreto (token): status, itens e valores. Sem CPF, e-mail mascarado. */
 export default async function PedidoConcluido({ params }: Props) {
   const { token } = await params;
-  const p = await pedidoPorToken(token);
+  let p = await pedidoPorToken(token);
   if (!p) notFound();
+  // cartão esperando o banco (3DS) ou sem resposta da Rede: confere antes de mostrar
+  let cartao = p.formaPagamento === "cartao" && p.status === "aguardando_pagamento" ? await situacaoDoCartao(token) : null;
+  if (cartao?.pendenteId) {
+    await resolverPagamento(cartao.pendenteId);
+    p = (await pedidoPorToken(token)) ?? p;
+    cartao = p.status === "aguardando_pagamento" ? await situacaoDoCartao(token) : null;
+  }
 
   const aguardando = p.status === "aguardando_pagamento";
   /** pago, mas retido para conferência do antifraude (o cliente não vê nota nem motivo) */
@@ -62,11 +71,15 @@ export default async function PedidoConcluido({ params }: Props) {
               <Icon name="clock" className="size-3.5" /> Reservamos seus produtos até {expira}
             </p>
           )}
-          {/* TODO(passo 17/18): QR Code do Pix e pagamento com cartão (Rede, 3DS) entram aqui */}
+          {/* TODO(passo 18): QR Code do Pix entra aqui */}
           {retirada ? (
             <p className="mt-4 text-sm text-muted">Venha retirar na loja e pague na hora (Pix, cartão ou dinheiro). Leve um documento com foto.</p>
+          ) : cartao?.disponivel ? (
+            <CartaoPedido token={token} totalCentavos={p.totalCentavos} parcelas={p.parcelas} emCurso={cartao.emCurso} tentativasRestantes={cartao.tentativasRestantes} ultimaRecusa={cartao.ultimaRecusa} />
+          ) : cartao ? (
+            <p className="mt-4 text-sm text-muted">O pagamento com cartão está indisponível no momento. Fale com a gente no WhatsApp que finalizamos por lá.</p>
           ) : (
-            <p className="mt-4 text-sm text-muted">Homologação: o pagamento online (Pix e cartão) entra nas próximas etapas da implantação.</p>
+            <p className="mt-4 text-sm text-muted">Homologação: o pagamento por Pix entra na próxima etapa da implantação.</p>
           )}
         </div>
       )}

@@ -7,6 +7,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { banco, schema } from "@/db";
 import type { EnderecoPedido } from "@/db/schema";
 import { registrar } from "@/modules/auditoria";
@@ -19,7 +20,9 @@ import { apagarFotos, gravarFoto, prepararFoto } from "./documentos";
 import { calcularNota, CONFIG_RISCO_PADRAO, configValida, REGRAS_PADRAO, type ConfigRisco, type Faixa, type Motivo, type RegraRisco, type Sinal } from "./nota";
 import { chaveEndereco, dadosDoPedido, normalizarDado, ROTULO_DADO, rotuloDado, TIPOS_DADO, type Dado, type TipoDado } from "./vinculos";
 
-const { configuracao, regraRisco, bloqueio, vinculo, analiseRisco, pedido, cliente, pedidoHistorico, documentoRisco, chargeback, decisaoRisco } = schema;
+const { configuracao, regraRisco, bloqueio, vinculo, analiseRisco, pedido, cliente, pedidoHistorico, documentoRisco, chargeback, decisaoRisco, pagamento } = schema;
+
+const vAp = alias(vinculo, "v_ap");
 
 function db() {
   const b = banco();
@@ -130,6 +133,8 @@ export type EntradaAnalise = {
   cobranca: EnderecoPedido | null;
   aparelho?: string | null;
   totalCentavos: number;
+  /** cartão autorizado na Rede (Passo 17): chave 6 primeiros | 4 últimos, titular e 3DS */
+  cartao?: { chave: string; titularConfere: boolean; tresDS: boolean } | null;
 };
 
 export type ResultadoAnalise = { sinais: Sinal[]; nota: number; faixa: Faixa; motivos: Motivo[]; dados: Dado[]; ms: number };
@@ -138,7 +143,7 @@ export type ResultadoAnalise = { sinais: Sinal[]; nota: number; faixa: Faixa; mo
 export async function analisar(ex: Executor, e: EntradaAnalise, rr?: RegrasRisco): Promise<ResultadoAnalise> {
   const inicio = performance.now();
   const { regras, config } = rr ?? (await carregarRegras(ex));
-  const dados = dadosDoPedido(e);
+  const dados = dadosDoPedido({ ...e, cartao: e.cartao?.chave ?? null });
   const outroPedido = e.pedidoId ? ne(vinculo.pedidoId, e.pedidoId) : undefined;
 
   const naLista = dados.length
@@ -166,6 +171,18 @@ export async function analisar(ex: Executor, e: EntradaAnalise, rr?: RegrasRisco
     .innerJoin(cliente, eq(cliente.id, pedido.clienteId))
     .where(and(eq(cliente.documento, e.documento), inArray(pedido.status, STATUS_VENDIDOS), e.pedidoId ? ne(pedido.id, e.pedidoId) : undefined));
 
+  // cartões diferentes tentados no pedido ou em pedidos do mesmo aparelho nas últimas 24 h
+  const doAparelho = e.aparelho
+    ? ex.select({ id: vAp.pedidoId }).from(vAp).where(and(eq(vAp.tipo, "aparelho"), eq(vAp.valor, e.aparelho), gte(vAp.criadoEm, new Date(Date.now() - 86_400_000))))
+    : null;
+  const [{ cartoes }] =
+    e.pedidoId || doAparelho
+      ? await ex
+          .select({ cartoes: sql<number>`count(distinct ${vinculo.valor})::int` })
+          .from(vinculo)
+          .where(and(eq(vinculo.tipo, "cartao"), or(e.pedidoId ? eq(vinculo.pedidoId, e.pedidoId) : undefined, doAparelho ? inArray(vinculo.pedidoId, doAparelho) : undefined)))
+      : [{ cartoes: 0 }];
+
   const sinais = detectarSinais(
     {
       nome: e.nome,
@@ -175,6 +192,8 @@ export async function analisar(ex: Executor, e: EntradaAnalise, rr?: RegrasRisco
       outrosDocumentosNoEndereco: outros,
       comprasPagas: compras.pagas,
       comprasPagasAntigas: compras.antigas,
+      cartao: e.cartao ? { titularConfere: e.cartao.titularConfere, tresDS: e.cartao.tresDS } : null,
+      cartoesTentados: cartoes,
     },
     regras,
   );
@@ -201,6 +220,13 @@ export async function entradaDoPedido(ex: Executor, pedidoId: string): Promise<E
     .from(vinculo)
     .where(and(eq(vinculo.pedidoId, pedidoId), eq(vinculo.tipo, "aparelho")))
     .limit(1);
+  // o cartão que vale é o da última autorização aprovada (as recusadas contam só como "cartões tentados")
+  const [pg] = await ex
+    .select({ bin: pagamento.bin, final: pagamento.final, titularConfere: pagamento.titularConfere, tresDS: pagamento.tresDS })
+    .from(pagamento)
+    .where(and(eq(pagamento.pedidoId, pedidoId), inArray(pagamento.status, ["autorizado", "capturado"])))
+    .orderBy(desc(pagamento.criadoEm))
+    .limit(1);
   return {
     pedidoId,
     documento: p.contato.documento,
@@ -211,6 +237,7 @@ export async function entradaDoPedido(ex: Executor, pedidoId: string): Promise<E
     cobranca: p.cobranca,
     aparelho: ap?.valor ?? null,
     totalCentavos: p.totalCentavos,
+    cartao: pg ? { chave: `${pg.bin}|${pg.final}`, titularConfere: pg.titularConfere, tresDS: pg.tresDS } : null,
   };
 }
 

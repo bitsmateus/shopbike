@@ -70,6 +70,22 @@ export async function register() {
   };
   setInterval(rotinaSaida, 60_000).unref();
   setTimeout(rotinaSaida, 20_000).unref();
+  // cartão pela Rede (Passo 17): captura/cancelamento pendentes e autenticações paradas; sem REDE_PV não faz nada.
+  // Separada: a Rede lenta (até 30 s por chamada) não atrasa a expiração dos pedidos.
+  const { rotinaCartoes } = await import("./modules/pagamentos/repositorio");
+  let cartoesRodando = false;
+  const rotinaPagamentos = async () => {
+    if (cartoesRodando) return;
+    cartoesRodando = true;
+    try {
+      await rotinaCartoes();
+    } catch (e) {
+      console.log(JSON.stringify({ nivel: "erro", evento: "rede.rotina_falhou", motivo: e instanceof Error ? e.message : String(e) }));
+    }
+    cartoesRodando = false;
+  };
+  setInterval(rotinaPagamentos, 60_000).unref();
+  setTimeout(rotinaPagamentos, 30_000).unref();
   // separada: uma leitura longa de produtos da Bruning não atrasa a expiração dos pedidos
   let bruningRodando = false;
   const rotinaErp = async () => {

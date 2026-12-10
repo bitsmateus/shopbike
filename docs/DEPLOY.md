@@ -55,6 +55,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 | `BRUNING_ENVIAR_PEDIDOS` | vazia | `1` só depois das respostas da Bruning |
 | `NX_CRM_LIGADO` | vazia | `1` com as etapas confirmadas |
 | `META_CAPI_TESTE` | código de teste do Gerenciador de Eventos | vazia |
+| `REDE_PV`, `REDE_TOKEN` | do sandbox da Rede | da produção (sem elas a saúde acusa "cartão desligado") |
+| `REDE_AMBIENTE` | vazia (sandbox) | `producao` |
+| `REDE_TOKEN_URL`, `REDE_API_URL` | vazias | vazias (só para testes) |
 | `REDE_PARCELAS_ACIMA_12X` | vazia | `sim` só depois de a Rede confirmar no PV |
 
 O próprio sistema confere essas regras. O resultado aparece em **Configurações › Sistema › Configuração do servidor** e nos `alertas` de `/api/saude`:

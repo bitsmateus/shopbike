@@ -41,8 +41,16 @@ describe("conferência da configuração do servidor", () => {
 
   it("produção: senha de homologação, fora do Google e sem e-mail", () => {
     const t = textos({ ...servidorBom, APP_AMBIENTE: "producao", HOMOLOG_SENHA: "x", META_CAPI_TESTE: "TEST1", ADMIN_SENHA_INICIAL: "y" });
-    expect(t).toHaveLength(5);
-    expect(t.filter((x) => x.startsWith("erro"))).toEqual([expect.stringMatching(/E-mail não configurado/)]);
+    expect(t).toHaveLength(6);
+    expect(t.filter((x) => x.startsWith("erro"))).toEqual([expect.stringMatching(/E-mail não configurado/), expect.stringMatching(/Cartão desligado/)]);
+  });
+
+  it("Rede: sandbox ou endereço de teste na produção é erro; produção na homologação avisa", () => {
+    const prod = { ...servidorBom, APP_AMBIENTE: "producao", LOJA_INDEXAVEL: "sim", SMTP_HOST: "h", SMTP_USUARIO: "u", SMTP_SENHA: "s", REDE_PV: "1", REDE_TOKEN: "t" };
+    expect(textos({ ...prod, REDE_AMBIENTE: "producao" })).toEqual([]);
+    expect(textos(prod)).toEqual([expect.stringMatching(/^erro: Rede no sandbox/)]);
+    expect(textos({ ...prod, REDE_AMBIENTE: "producao", REDE_API_URL: "http://x" })).toEqual([expect.stringMatching(/^erro: Endereço da Rede/)]);
+    expect(textos({ ...servidorBom, APP_AMBIENTE: "homologacao", HOMOLOG_SENHA: "x", REDE_AMBIENTE: "producao" })).toEqual([expect.stringMatching(/^aviso: Homologação cobrando cartões/)]);
   });
 
   it("ambiente com erro de digitação", () => {

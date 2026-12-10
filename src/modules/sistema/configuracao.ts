@@ -38,6 +38,7 @@ export function conferirConfiguracao(env: Env): ProblemaConfig[] {
     if (env.BRUNING_ENVIAR_PEDIDOS === "1") aviso("Homologação enviando pedidos para a Bruning (BRUNING_ENVIAR_PEDIDOS)");
     if (env.NX_CRM_LIGADO === "1") aviso("Homologação enviando leads e vendas ao CRM NX (NX_CRM_LIGADO)");
     if (env.META_CAPI_TOKEN && !env.META_CAPI_TESTE) aviso("Homologação mandando compras à Meta sem código de teste (META_CAPI_TESTE)");
+    if (env.REDE_AMBIENTE === "producao") aviso("Homologação cobrando cartões de verdade na Rede (REDE_AMBIENTE=producao)");
   }
 
   if (amb === "producao") {
@@ -45,6 +46,10 @@ export function conferirConfiguracao(env: Env): ProblemaConfig[] {
     if (env.LOJA_INDEXAVEL !== "sim") aviso("Loja fora do Google (LOJA_INDEXAVEL): ligar na virada");
     if (!(env.SMTP_HOST && env.SMTP_USUARIO && env.SMTP_SENHA)) erro("E-mail não configurado (SMTP_*): clientes não recebem códigos nem avisos");
     if (env.META_CAPI_TESTE) aviso("Código de teste da Meta ligado na produção (META_CAPI_TESTE)");
+    // cartão pela Rede (Passo 17)
+    if (!(env.REDE_PV && env.REDE_TOKEN)) erro("Cartão desligado (REDE_PV e REDE_TOKEN): a loja não aceita cartão");
+    else if (env.REDE_AMBIENTE !== "producao") erro("Rede no sandbox na produção (REDE_AMBIENTE=producao)");
+    if (env.REDE_API_URL || env.REDE_TOKEN_URL) erro("Endereço da Rede trocado (REDE_API_URL e REDE_TOKEN_URL são só para testes)");
   }
 
   if (env.ADMIN_SENHA_INICIAL) aviso("ADMIN_SENHA_INICIAL ainda definida: apague depois do primeiro acesso");

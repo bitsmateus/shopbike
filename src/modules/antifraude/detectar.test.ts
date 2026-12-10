@@ -39,8 +39,19 @@ describe("detecção dos sinais", () => {
     expect(codigos({ comprasPagasAntigas: 3, bloqueados: [{ tipo: "documento", valor: "52998224725" }] })).not.toContain("cliente_recorrente");
   });
 
-  it("regras sem fonte ainda (cartão, Pix, IP) nunca disparam aqui", () => {
+  it("sem cartão, as regras de cartão não disparam; regras sem fonte (Pix, IP) nunca disparam aqui", () => {
     const tudo = codigos({ email: "x@mailinator.com", totalCentavos: 900_000, outrosDocumentosNoEndereco: 5, bloqueados: [{ tipo: "email", valor: "x@mailinator.com" }] });
     for (const c of ["titular_diferente", "muitos_cartoes", "pix_cpf_diferente", "estado_diferente", "vpn_proxy", "autenticado_3ds"]) expect(tudo).not.toContain(c);
+  });
+
+  it("cartão (Passo 17): titular diferente, mais de 2 cartões e 3DS", () => {
+    expect(codigos({ cartao: { titularConfere: true, tresDS: false }, cartoesTentados: 1 })).toEqual([]);
+    expect(codigos({ cartao: { titularConfere: false, tresDS: false } })).toEqual(["titular_diferente"]);
+    expect(codigos({ cartoesTentados: 2 })).not.toContain("muitos_cartoes");
+    expect(detectarSinais({ ...base, cartoesTentados: 3 })).toContainEqual({ codigo: "muitos_cartoes", detalhe: "3 cartões tentados no pedido ou no aparelho" });
+    const tresDS = detectarSinais({ ...base, totalCentavos: 400_000, cartao: { titularConfere: false, tresDS: true } });
+    expect(tresDS.map((s) => s.codigo)).toEqual(["primeira_compra_alta", "titular_diferente", "autenticado_3ds"]);
+    // 8 + 15 + 25 − 30 = 18: o 3DS segura a compra alta com titular diferente na faixa de aprovação
+    expect(calcularNota(tresDS)).toMatchObject({ nota: 18, faixa: "aprova" });
   });
 });
