@@ -30,6 +30,7 @@ import {
   cepValido,
   expiraEm,
   formaAceita,
+  nadaAPagar,
   formatarCep,
   MAX_LINHAS_CARRINHO,
   MAX_PEDIDOS_POR_IP_HORA,
@@ -422,7 +423,7 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
     if (porIp.n >= MAX_PEDIDOS_POR_IP_HORA) return { ok: false, erro: "Muitos pedidos em sequência. Tente de novo mais tarde ou fale com a gente no WhatsApp." };
   }
 
-  type Interno = ResultadoPedido | { ok: false; erro: string; barrado: { numero: number; nota: number } };
+  type Interno = { ok: true; token: string; numero: number; id: string; total: number } | { ok: false; erro: string; mudou?: boolean } | { ok: false; erro: string; barrado: { numero: number; nota: number } };
   const r = await db().transaction(async (tx): Promise<Interno> => {
     // trava o carrinho: dois cliques em "Finalizar" não viram dois pedidos
     const [car] = await tx.select().from(carrinho).where(eq(carrinho.id, carrinhoId)).for("update");
@@ -535,14 +536,21 @@ export async function criarPedido(carrinhoId: string, e: EntradaPedido, ctx: Con
     if (barrado) return { ok: false, erro: MENSAGEM_BLOQUEIO, barrado: { numero: p.numero, nota: risco.nota } };
     await tx.delete(carrinhoItem).where(eq(carrinhoItem.carrinhoId, car.id));
     await tx.update(carrinho).set({ cupomCodigo: null, atualizadoEm: new Date() }).where(eq(carrinho.id, car.id));
-    return { ok: true, token, numero: p.numero };
+    return { ok: true, token, numero: p.numero, id: p.id, total: visao.totais.total };
   });
-  if (r.ok) console.log(JSON.stringify({ nivel: "info", evento: "pedido.criado", numero: r.numero }));
   if (!r.ok && "barrado" in r) {
     console.log(JSON.stringify({ nivel: "aviso", evento: "pedido.barrado", numero: r.barrado.numero, nota: r.barrado.nota }));
     return { ok: false, erro: MENSAGEM_BLOQUEIO };
   }
-  return r;
+  if (!r.ok) return r;
+  console.log(JSON.stringify({ nivel: "info", evento: "pedido.criado", numero: r.numero }));
+  // vale ou cupom cobriu tudo: não há o que cobrar na Rede nem no Pix. Confirma já, pelo mesmo caminho
+  // do pagamento (antifraude de novo; pode ficar "Em análise"). Se falhar, o pedido segue aguardando.
+  if (nadaAPagar(r.total)) {
+    const c = await confirmarPagamento(r.id, "Nada a pagar: total coberto por vale ou cupom", { tipo: "sistema" });
+    if (!c.ok) console.log(JSON.stringify({ nivel: "erro", evento: "pedido.total_zero_nao_confirmado", numero: r.numero }));
+  }
+  return { ok: true, token: r.token, numero: r.numero };
 }
 
 type Autor = { tipo: "usuario"; u: Quem; ctx: Contexto } | { tipo: "sistema" } | { tipo: "cliente" };

@@ -4,6 +4,7 @@ import {
   EXPIRA_RETIRADA_HORAS,
   expiraEm,
   formaAceita,
+  nadaAPagar,
   ROTULO_STATUS,
   STATUS_PEDIDO,
   avaliarCupom,
@@ -205,6 +206,11 @@ describe("formas de pagamento (decisão de 10/12/2026)", () => {
     expect(formaAceita("retirada", null)).toBe(false);
     expect(formaAceita("pix", "tabela")).toBe(true);
     expect(formaAceita("cartao", "retirada")).toBe(true);
+  });
+
+  it("nada a pagar só com total zero", () => {
+    expect(nadaAPagar(0)).toBe(true);
+    expect(nadaAPagar(1)).toBe(false);
   });
 
   it("reserva: 30 min no Pix e no cartão, 48 h na retirada", () => {

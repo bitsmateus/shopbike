@@ -325,6 +325,26 @@ describe("decisões de 10/12/2026", () => {
     expect(await db().select().from(schema.cupom).where(like(schema.cupom.descricao, `Saldo do vale ${comum}%`))).toHaveLength(0);
   });
 
+  it("vale que cobre o pedido inteiro: confirmado na hora, sem cobrança, com o saldo guardado", async () => {
+    const u = await admin();
+    const { variacaoId } = await novoProduto(u, { estoque: 2, preco: 10_000 });
+    const r0 = await salvarForma({ nome: `Retirada ${unico()}`, tipo: "retirada", prazoTexto: "Pronto em 1 dia útil", ativo: true, ordem: 1, faixas: [] }, u, ctx);
+    if (!r0.ok) throw new Error(r0.erro);
+    const codigo = `VALE-Z${unico().toUpperCase()}`;
+    await db().insert(schema.cupom).values({ codigo, tipo: "valor", valor: 15_000, limiteUsos: 1, vale: true, fim: new Date(Date.now() + 86_400_000) });
+    const car = await criarCarrinho();
+    await adicionarItem(car, variacaoId, 1);
+    await definirCupom(car, codigo);
+    const r = await criarPedido(car, await entrada(car, r0.id), { ip: ipUnico() });
+    if (!r.ok) throw new Error(r.erro);
+    const [p] = await db().select().from(schema.pedido).where(eq(schema.pedido.token, r.token));
+    expect(p).toMatchObject({ totalCentavos: 0, status: "pago", expiraEm: null });
+    expect(await estoqueDe(variacaoId)).toEqual({ estoque: 1, reservado: 0 });
+    const hist = (await detalhePedido(p.id))?.historico.map((h) => h.motivo) ?? [];
+    expect(hist.some((m) => m?.startsWith("Nada a pagar"))).toBe(true);
+    expect(await db().select().from(schema.cupom).where(like(schema.cupom.descricao, `Saldo do vale ${codigo}%`))).toMatchObject([{ valor: 5_000 }]);
+  });
+
   it("vitrine Lançamentos: o último que entrou na loja vem primeiro", async () => {
     const u = await admin();
     const { produtoId } = await novoProduto(u, { estoque: 3 });

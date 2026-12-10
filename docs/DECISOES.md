@@ -941,7 +941,7 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
 - **Teste prático (imagem de produção):** pagar na retirada só aparece com a retirada, sem desconto, reserva até 48 h, e o "Confirmar pagamento na loja" deixou o pedido pago e auditado; um vale de R$ 15,00 numa compra de R$ 10,00 gerou o vale novo de R$ 5,00 com a mesma validade, no histórico do pedido (e-mail barrado pela trava fora da produção); a página /lancamentos mostrou o produto ativado. Dados de teste apagados.
 - **Pendências desta rodada:**
   - ~~vitrine publicada com o conteúdo antigo~~ (feito em 10/12/2026): o rascunho ganhou os selos sem "Ebit", a fonte "Lançamentos" no bloco "Novidades da loja" e os textos de Forma de pagamento e Troca refeitos pela definição atual de `institucionais.ts`, validado pelo `siteSchema`; a publicação foi pelo botão Publicar do editor (versão guardada e auditoria `vitrine.publicada`). Conferido na loja: pagar na retirada na página de pagamento, vale na de troca, rodapé sem Ebit e sem boleto;
-  - pedido com total zero (vale que cobre tudo) fica aguardando pagamento; os Passos 17 e 18 precisam confirmar esse pedido sem cobrança.
+  - ~~pedido com total zero~~ (feito em 10/12/2026, ver a entrada abaixo).
 - **Continua [A CONFIRMAR] (depende de terceiros):** Rede (PV, 13x a 21x, prazo de captura), Bruning (endpoints, `grade_agrupa`, unidades, baixa de estoque, NF, código do vendedor), Climba (exportação, aviso prévio e multa), credenciais dos Correios, IDs do GA4 e da Meta, revisão jurídica dos textos, condições do seguro, número do WhatsApp, regras do frete grátis iguais às do painel e quais transportadoras têm API.
 
 ## 10/12/2026 · Backup: cópia fora do servidor no Cloudflare R2
@@ -958,3 +958,9 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
 
   O MinIO foi removido depois.
 - **Pendente:** criar o bucket e o token na conta da Cloudflare da ShopBike e preencher as `BACKUP_R2_*` no servidor.
+
+## 10/12/2026 · Pedido com total zero
+
+- **O que mudou:** quando o vale ou o cupom cobre o pedido inteiro (`nadaAPagar`), não há o que cobrar na Rede nem no Pix. Logo depois de criar o pedido, a loja confirma o pagamento pelo mesmo `confirmarPagamento`: o antifraude roda de novo (pode ficar "Em análise"), o estoque baixa, e o saldo do vale, se houver, vira vale novo. O histórico diz "Nada a pagar: total coberto por vale ou cupom". Se a confirmação falhar, o pedido continua aguardando e o log registra `pedido.total_zero_nao_confirmado`.
+- **Checkout:** com total zero, o botão vira "Finalizar pedido".
+- **Teste prático (imagem de produção):** vale de R$ 15 numa compra de R$ 10 com retirada. O pedido saiu pago na hora ("Pedido confirmado!"), com o vale novo de R$ 5. Dados apagados.

@@ -293,7 +293,7 @@ export default function CheckoutPage() {
             )}
             <button disabled={enviando || !!visao.bloqueio} className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-red py-3.5 font-semibold text-white transition hover:bg-red-600 disabled:opacity-60">
               <Icon name="lock" className="size-4" />
-              {enviando ? "Enviando…" : visao.forma === "pix" ? "Finalizar e gerar Pix" : visao.forma === "retirada" ? "Finalizar e reservar" : "Continuar para o pagamento"}
+              {enviando ? "Enviando…" : visao.totais.total === 0 ? "Finalizar pedido" : visao.forma === "pix" ? "Finalizar e gerar Pix" : visao.forma === "retirada" ? "Finalizar e reservar" : "Continuar para o pagamento"}
             </button>
             <p className="text-center text-xs text-muted">Ao finalizar, você concorda com os termos e a política de privacidade.</p>
           </div>

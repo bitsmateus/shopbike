@@ -122,6 +122,9 @@ export type FormaPagamento = (typeof FORMAS_PAGAMENTO)[number];
 /** As que pagam pela internet (link de pagamento, IA no WhatsApp). */
 export const FORMAS_ONLINE = ["pix", "cartao"] as const;
 export const ROTULO_FORMA: Record<FormaPagamento, string> = { pix: "Pix", cartao: "Cartão de crédito", retirada: "Pagar na retirada" };
+/** Vale ou cupom cobriu o pedido inteiro: não há cobrança, o pagamento é confirmado na hora. */
+export const nadaAPagar = (totalCentavos: number) => totalCentavos <= 0;
+
 /** A forma vale para esta entrega? "Pagar na retirada" só com retirada na loja. */
 export const formaAceita = (forma: FormaPagamento, tipoFrete: "retirada" | "tabela" | null | undefined) => forma !== "retirada" || tipoFrete === "retirada";
 
