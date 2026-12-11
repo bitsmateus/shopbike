@@ -75,6 +75,10 @@ describe("lista de clientes", () => {
 
     // busca por documento e filtro de segmento
     expect((await painel.listarClientes({ q: novo })).linhas.map((l) => l.id)).toEqual([idNovo]);
+    const formatado = `${novo.slice(0, 3)}.${novo.slice(3, 6)}.${novo.slice(6, 9)}-${novo.slice(9)}`;
+    expect((await painel.listarClientes({ q: formatado })).linhas.map((l) => l.id)).toEqual([idNovo]);
+    // texto com letras não procura os dígitos nos documentos
+    expect((await painel.listarClientes({ q: `zz${novo}` })).total).toBe(0);
     expect((await painel.listarClientes({ q: marca, segmento: "sumidos" })).linhas.map((l) => l.nome)).toEqual([`Sumido ${marca}`]);
 
     // ordem por total gasto, do menor para o maior

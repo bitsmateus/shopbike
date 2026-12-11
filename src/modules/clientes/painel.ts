@@ -67,7 +67,8 @@ async function idsDaBusca(q: string): Promise<Set<string>> {
   const termo = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
   const dig = soDigitos(q);
   const conds: SQL[] = [ilike(cliente.nome, termo), ilike(cliente.email, termo), sql`exists (select 1 from ${clienteEndereco} where ${clienteEndereco.clienteId} = "cliente"."id" and ${clienteEndereco.cidade} ilike ${termo})`];
-  if (dig.length >= 3) conds.push(sql`${cliente.documento} like ${"%" + dig + "%"}`, sql`${cliente.whatsapp} like ${"%" + dig + "%"}`);
+  // CPF/CNPJ ou telefone só quando a busca é um número (com ou sem pontuação): "Loja 3k8x" não procura nos documentos
+  if (dig.length >= 3 && /^[\d\s.\-\/()+]+$/.test(q)) conds.push(sql`${cliente.documento} like ${"%" + dig + "%"}`, sql`${cliente.whatsapp} like ${"%" + dig + "%"}`);
   const r = await db()
     .select({ id: cliente.id })
     .from(cliente)
