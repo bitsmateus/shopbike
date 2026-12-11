@@ -1042,3 +1042,15 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
   - números e nome impresso não aparecem no banco nem no log;
   - dados apagados e o container voltou sem a Rede.
 - **Fica para depois:** Pix + cartão e Pix + 2 cartões (com o Pix, Passo 18). TODO(confirmar) no sandbox: a Rede aceita duas autorizações do mesmo pedido com referências diferentes (`10234-1`, `10234-2`).
+
+## 11/12/2026 · Loja no servidor sem botão de compra (LOJA_COMPRAS)
+
+- **Pedido da NX:** ao subir no servidor (Easypanel), o site não pode expor nenhum botão de compra até a ShopBike liberar as vendas.
+- **Como:** nova variável `LOJA_COMPRAS`. Vazia (padrão) = vitrine:
+  - a página do produto não mostra quantidade, "Adicionar ao carrinho" nem "Comprar pelo WhatsApp";
+  - o cabeçalho fica sem o carrinho, e o mini carrinho não é montado;
+  - `/carrinho`, `/checkout`, `/pagar/...` e `/pedido/...` voltam para a home (`proxy.ts`);
+  - as ações do servidor (adicionar ao carrinho, finalizar, pagar o link, pagar com cartão) recusam com "As compras pelo site ainda não estão abertas", mesmo chamadas direto.
+- **Continua aparecendo:** preço, estoque, frete por CEP, "Avise-me", favoritos, WhatsApp flutuante, o quadro "Falar com vendedor" e o link do rodapé para a página "Como comprar" (texto institucional).
+- **Junto:** o selo "Protótipo · dados fictícios / Ver painel" só aparece com `APP_AMBIENTE=local`. No servidor ele mostraria o caminho do painel.
+- **Ligar:** `LOJA_COMPRAS=sim` no Environment do servidor, quando a ShopBike liberar e com a Rede (e depois o Pix) configurada. Regra em `src/modules/loja/compras.ts`, com teste.

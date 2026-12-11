@@ -7,6 +7,7 @@
  */
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { comprasLigadas, MENSAGEM_COMPRAS_FECHADAS } from "@/modules/loja/compras";
 import { variacaoIdsPorSku } from "@/modules/loja/repositorio";
 import { aparelho, comDestinatario, Contato, contexto, Endereco, type EnderecoEntrada, https, rastreio, UFS } from "./borda";
 import * as repo from "./repositorio";
@@ -55,6 +56,7 @@ const Sku = z.string().trim().min(1).max(80);
 const Qtd = z.number().int().min(1).max(MAX_QTD_ITEM);
 
 export async function adicionarAoCarrinho(sku: string, qtd: number): Promise<RespostaCarrinho> {
+  if (!comprasLigadas()) return responder({ ok: false, erro: MENSAGEM_COMPRAS_FECHADAS });
   const s = Sku.safeParse(sku);
   const q = Qtd.safeParse(qtd);
   if (!s.success || !q.success) return responder({ ok: false, erro: "Quantidade inválida." });
@@ -65,6 +67,7 @@ export async function adicionarAoCarrinho(sku: string, qtd: number): Promise<Res
 
 /** Carrinho que ficou no navegador (antes do Passo 16): entra no do servidor uma vez. */
 export async function trazerCarrinhoDoNavegador(itens: { sku: string; qtd: number }[]): Promise<RespostaCarrinho> {
+  if (!comprasLigadas()) return responder({ ok: true, aviso: null });
   const lista = z
     .array(z.object({ sku: Sku, qtd: z.number().int().min(1).max(99) }))
     .max(30)
@@ -154,6 +157,7 @@ const Finalizar = z.object({
 export type RespostaFinalizar = { ok: true; token: string } | { ok: false; erro: string; campo?: string; visao?: repo.VisaoCarrinho };
 
 export async function finalizarPedido(entrada: unknown): Promise<RespostaFinalizar> {
+  if (!comprasLigadas()) return { ok: false, erro: MENSAGEM_COMPRAS_FECHADAS };
   const r = Finalizar.safeParse(entrada);
   if (!r.success) {
     const i = r.error.issues[0];

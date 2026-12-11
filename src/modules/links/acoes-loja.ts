@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { aparelho, comDestinatario, Contato, contexto, Endereco, rastreio } from "@/modules/pedidos/borda";
 import { FORMAS_ONLINE } from "@/modules/pedidos/regras";
+import { comprasLigadas, MENSAGEM_COMPRAS_FECHADAS } from "@/modules/loja/compras";
 import * as repo from "./repositorio";
 
 const Pagar = z.object({
@@ -21,6 +22,7 @@ const Pagar = z.object({
 export type RespostaPagar = { ok: true; token: string } | { ok: false; erro: string; mudou?: boolean };
 
 export async function pagarLink(token: string, entrada: unknown): Promise<RespostaPagar> {
+  if (!comprasLigadas()) return { ok: false, erro: MENSAGEM_COMPRAS_FECHADAS };
   const r = Pagar.safeParse(entrada);
   if (!r.success) return { ok: false, erro: r.error.issues[0]?.message ?? "Confira os dados." };
   const t = z.string().max(64).safeParse(token);

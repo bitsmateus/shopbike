@@ -18,7 +18,7 @@ export default async function PainelLayout({ children }: { children: React.React
         {children}
       </PainelShell>
       <div className="hidden md:block">
-        <PrototipoBadge destino="loja" />
+        {(process.env.APP_AMBIENTE || "local") === "local" && <PrototipoBadge destino="loja" />}
       </div>
     </>
   );

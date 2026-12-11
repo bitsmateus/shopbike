@@ -55,7 +55,7 @@ const NOMES_DISP: Record<Dispositivo, string> = { d: "computador", t: "tablet", 
 /* ---------------- cabeçalho e rodapé (globais) ---------------- */
 
 /** `cliente`: primeiro nome de quem está logado; o atalho da conta passa a dizer "Olá, Nome / Minha conta". */
-export function CabecalhoSite({ c, editor, cliente }: { c: Cabecalho; editor?: ModoEditor; cliente?: string | null }) {
+export function CabecalhoSite({ c, editor, cliente, semCarrinho }: { c: Cabecalho; editor?: ModoEditor; cliente?: string | null; /** compras desligadas (LOJA_COMPRAS): sem o botão do carrinho */ semCarrinho?: boolean }) {
   const ed = !!editor;
   return (
     <header>
@@ -102,7 +102,7 @@ export function CabecalhoSite({ c, editor, cliente }: { c: Cabecalho; editor?: M
             <span className="s-cart">
               <IconeSB nome="carrinho" />
             </span>
-          ) : (
+          ) : semCarrinho ? null : (
             <CarrinhoBotao />
           )}
         </div>

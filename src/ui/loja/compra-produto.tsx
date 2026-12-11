@@ -22,7 +22,7 @@ function fotosDaCor(fotos: FotoLoja[], cor: string) {
   return daCor.length ? daCor : fotos;
 }
 
-export function CompraProduto({ p, nota }: { p: ProdutoLoja; nota?: { media: number; total: number } }) {
+export function CompraProduto({ p, nota, compras = true }: { p: ProdutoLoja; nota?: { media: number; total: number }; /** LOJA_COMPRAS: desligadas, a página fica sem nenhum botão de compra */ compras?: boolean }) {
   const { adicionar, ocupado } = useCarrinho();
   const [cor, setCor] = useState(p.cores[0]?.nome ?? "");
   const [tamanho, setTamanho] = useState<string | null>(p.tamanhos.length <= 1 ? (p.tamanhos[0] ?? "") : null);
@@ -239,7 +239,7 @@ export function CompraProduto({ p, nota }: { p: ProdutoLoja; nota?: { media: num
             </div>
           )}
 
-          {p.sobConsulta ? null : !variacao || variacao.disponivel <= 0 ? (
+          {!compras ? null : p.sobConsulta ? null : !variacao || variacao.disponivel <= 0 ? (
             tamanho !== null && variacao && <AviseMe key={variacao.sku} sku={variacao.sku} />
           ) : (
             <div className="flex gap-3">
@@ -249,7 +249,7 @@ export function CompraProduto({ p, nota }: { p: ProdutoLoja; nota?: { media: num
               </button>
             </div>
           )}
-          {tamanho === null && !p.sobConsulta && (
+          {compras && tamanho === null && !p.sobConsulta && (
             <button onClick={comprar} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-red font-semibold text-white transition hover:bg-red-600">
               <Icon name="cart" className="size-5" /> Adicionar ao carrinho
             </button>
@@ -259,9 +259,11 @@ export function CompraProduto({ p, nota }: { p: ProdutoLoja; nota?: { media: num
               {erro}
             </p>
           )}
-          <a href="https://wa.me/" className="flex h-12 w-full items-center justify-center gap-2 rounded-full font-semibold ring-1 ring-line-2 transition hover:ring-[#1f9d55]">
-            <Icon name="whatsapp" className="size-5 text-[#1f9d55]" /> {p.sobConsulta ? "Consultar preço no WhatsApp" : "Comprar pelo WhatsApp"}
-          </a>
+          {compras && (
+            <a href="https://wa.me/" className="flex h-12 w-full items-center justify-center gap-2 rounded-full font-semibold ring-1 ring-line-2 transition hover:ring-[#1f9d55]">
+              <Icon name="whatsapp" className="size-5 text-[#1f9d55]" /> {p.sobConsulta ? "Consultar preço no WhatsApp" : "Comprar pelo WhatsApp"}
+            </a>
+          )}
           <Favoritar produtoId={p.id} />
         </div>
 

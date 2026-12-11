@@ -10,6 +10,7 @@ import { larguraPara, urlMidia } from "@/modules/midia";
 import { Icon } from "@/ui/icons";
 import { SecaoAvaliacoes, SecaoPerguntas } from "@/ui/loja/avaliacoes-lista";
 import { CompraProduto } from "@/ui/loja/compra-produto";
+import { comprasLigadas } from "@/modules/loja/compras";
 import { ProductCard } from "@/ui/loja/product-card";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -76,7 +77,7 @@ export default async function ProdutoPage({ params }: Props) {
         </span>
       </nav>
 
-      <CompraProduto p={p} nota={avaliacoes.resumo} />
+      <CompraProduto p={p} nota={avaliacoes.resumo} compras={comprasLigadas()} />
 
       <div className="mt-16 grid gap-10 lg:grid-cols-[1.25fr_1fr] lg:gap-12">
         <div className="space-y-12">

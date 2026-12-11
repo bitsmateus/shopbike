@@ -44,6 +44,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 | `APP_URL` | `https://homolog.shopbike.com.br` | `https://shopbike.com.br` |
 | `HOMOLOG_SENHA` | **obrigatória** (senão a loja fica aberta) | **vazia** |
 | `LOJA_INDEXAVEL` | vazia | `sim` só na virada |
+| `LOJA_COMPRAS` | vazia (vitrine, sem botão de compra) | `sim` só quando a ShopBike liberar as vendas |
 | `EMAIL_PERMITIDOS` | e-mails da equipe (ex.: `@shopbike.com.br,fulano@gmail.com`) | não usada |
 | `BANCO_SENHA`, `MEILI_CHAVE` | geradas (nunca as de exemplo) | geradas |
 | `TOTP_CHAVE` | gerada | **a mesma** em toda mudança de servidor, senão ninguém passa do Google Authenticator |

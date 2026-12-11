@@ -5,6 +5,7 @@
  * segue só em memória para a Rede: não vai para log, banco nem resposta (CLAUDE.md).
  */
 import { z } from "zod";
+import { comprasLigadas, MENSAGEM_COMPRAS_FECHADAS } from "@/modules/loja/compras";
 import { contexto } from "@/modules/pedidos/borda";
 import { pagarComCartao, pagarComDoisCartoes, type ResultadoCartao } from "./repositorio";
 
@@ -27,6 +28,7 @@ const EntradaDois = z.object({ token: z.string().min(10).max(100), cartoes: z.tu
 const FALHOU: ResultadoCartao = { ok: false, erro: "Não foi possível processar o pagamento agora. Nada foi cobrado. Tente de novo em instantes." };
 
 export async function pagarComCartaoNaLoja(bruto: unknown): Promise<ResultadoCartao> {
+  if (!comprasLigadas()) return { ok: false, erro: MENSAGEM_COMPRAS_FECHADAS };
   const e = Entrada.safeParse(bruto);
   // a mensagem de erro do Zod nunca volta (poderia repetir o que foi digitado)
   if (!e.success) return { ok: false, erro: "Confira os dados do cartão." };
@@ -40,6 +42,7 @@ export async function pagarComCartaoNaLoja(bruto: unknown): Promise<ResultadoCar
 
 /** 2 cartões (Passo 19): mesmo cuidado, os dois só em memória. */
 export async function pagarComDoisCartoesNaLoja(bruto: unknown): Promise<ResultadoCartao> {
+  if (!comprasLigadas()) return { ok: false, erro: MENSAGEM_COMPRAS_FECHADAS };
   const e = EntradaDois.safeParse(bruto);
   if (!e.success) return { ok: false, erro: "Confira os dados dos cartões e o valor de cada um." };
   try {

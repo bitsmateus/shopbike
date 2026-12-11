@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { permissoesDaSessao } from "./modules/auth/permissao-proxy";
 import { permissaoDaRota } from "./modules/auth/permissoes";
 import { ehEnderecoClimba } from "./modules/climba/regras";
+import { comprasLigadas, rotaDeCompra } from "./modules/loja/compras";
 
 /*
  * Porta de entrada de todas as requisições.
@@ -12,6 +13,8 @@ import { ehEnderecoClimba } from "./modules/climba/regras";
  *    Sem permissão, mostra /admin/sem-permissao no lugar da tela.
  * 4. Endereços da loja antiga (Climba, Passo 28): /{slug}/p/{id}, /.../c/{id}, /marcas/..., /procura
  *    vão para /api/climba/redirecionar, que responde 301 (ou 302 provisório) para a loja nova.
+ * 5. Compras desligadas (LOJA_COMPRAS vazia): carrinho, checkout, link de pagamento e pedido voltam
+ *    para a home. As ações do servidor também recusam (src/modules/loja/compras.ts).
  * O login em si é conferido de novo no servidor (exigirUsuario).
  */
 
@@ -63,6 +66,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const { pathname, search } = request.nextUrl;
+  if (!comprasLigadas() && rotaDeCompra(pathname)) return NextResponse.redirect(new URL("/", request.url));
   if (!pathname.startsWith("/admin") && !pathname.startsWith("/api/") && ehEnderecoClimba(pathname)) {
     // o caminho e a query originais vão por cabeçalho (a rota reescrita não vê a URL antiga de forma confiável)
     const h = new Headers(request.headers);
