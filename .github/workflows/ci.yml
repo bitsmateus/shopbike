@@ -88,3 +88,21 @@ jobs:
             sleep 2
           done
           echo "A imagem não ficou saudável:"; docker logs app; exit 1
+
+  # Envio na main com tudo verde: pede o deploy ao Easypanel (Deployment Trigger do serviço Compose).
+  # A URL fica no segredo EASYPANEL_DEPLOY_URL do GitHub (Settings › Secrets and variables › Actions).
+  # Sem o segredo, o passo só avisa e não implanta. Envio com teste quebrado nunca chega ao servidor.
+  implantar:
+    name: Implantar no Easypanel
+    needs: [verificar, imagem]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chamar o Deployment Trigger
+        env:
+          URL: ${{ secrets.EASYPANEL_DEPLOY_URL }}
+        run: |
+          if [ -z "$URL" ]; then echo "::notice::Segredo EASYPANEL_DEPLOY_URL não configurado: nada foi implantado."; exit 0; fi
+          curl -fsS -X POST "$URL" -o /dev/null || curl -fsS "$URL" -o /dev/null
+          echo "Deploy pedido ao Easypanel. Acompanhe em Implantações no painel."

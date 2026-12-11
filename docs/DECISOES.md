@@ -1054,3 +1054,14 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
 - **Continua aparecendo:** preço, estoque, frete por CEP, "Avise-me", favoritos, WhatsApp flutuante, o quadro "Falar com vendedor" e o link do rodapé para a página "Como comprar" (texto institucional).
 - **Junto:** o selo "Protótipo · dados fictícios / Ver painel" só aparece com `APP_AMBIENTE=local`. No servidor ele mostraria o caminho do painel.
 - **Ligar:** `LOJA_COMPRAS=sim` no Environment do servidor, quando a ShopBike liberar e com a Rede (e depois o Pix) configurada. Regra em `src/modules/loja/compras.ts`, com teste.
+
+## 11/12/2026 · Branch `main` e deploy automático no Easypanel
+
+- **Branch:** o trabalho passa para a `main` (pedido da NX), que vira a branch padrão do GitHub. A `claude/dreamy-cannon-07i47i` fica como histórico.
+- **Deploy automático:** a cada envio para a `main`, o GitHub Actions verifica tudo (lint, tipos, testes, imagem Docker). Só com tudo verde o passo "Implantar no Easypanel" chama o *Deployment Trigger* do serviço Compose.
+  - A URL do trigger fica no segredo `EASYPANEL_DEPLOY_URL` do GitHub. Sem o segredo, o passo só avisa e não implanta.
+  - Motivo: a documentação do Easypanel não garante o "Auto Deploy" em serviço Compose, e o auto deploy direto implantaria antes dos testes.
+  - TODO(confirmar) no painel: o método aceito pela URL do trigger. O passo tenta POST e, se falhar, GET.
+- **Porta do app:** o `docker-compose.yml` publica a 3000 só em `127.0.0.1`. No Easypanel o acesso é pelo domínio, com HTTPS; antes, `IP:3000` ficaria aberto sem HTTPS. No computador continua `localhost:3000`.
+- **Backups no Easypanel:** `BACKUP_PASTA=/opt/shopbike/backups`, fora da pasta do código. O padrão `./backups` ficaria dentro do código, que o Easypanel pode refazer a cada deploy.
+- Passo a passo em `docs/DEPLOY.md`, seção 3b.

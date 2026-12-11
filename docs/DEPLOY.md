@@ -91,18 +91,104 @@ O Caddy pede o certificado na primeira visita (o DNS já precisa apontar para o 
 git pull && docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
 ```
 
-## 3b. Subir no Easypanel
+## 3b. Subir no Easypanel (branch `main`, deploy automático)
 
-O Easypanel cuida do HTTPS. Não use o `docker-compose.https.yml`.
+O Easypanel cuida do HTTPS. Não use o `docker-compose.https.yml`. O serviço é do tipo **Compose** e sobe os mesmos quatro serviços do ensaio (`app`, `banco`, `busca`, `backup`).
 
-1. Projeto `shopbike` → `+ Service` → **Compose**. Fonte: GitHub `bitsmateus/shopbike`, branch `claude/dreamy-cannon-07i47i` (depois `main`), arquivo `docker-compose.yml`. Assim sobem os mesmos quatro serviços do ensaio, backup incluído.
-2. **Environment:** as variáveis da seção 2.
-3. **Domains:** o domínio no serviço `app`, porta **3000**, HTTPS ligado.
-4. Deploy e acompanhar o log (o build leva de 2 a 4 minutos). Ligar o Auto Deploy.
+**Como o deploy automático funciona:** cada envio para a `main` roda a verificação do GitHub Actions (lint, tipos, testes e a imagem Docker). Só com tudo verde o passo **Implantar no Easypanel** chama o *Deployment Trigger* do serviço, e o Easypanel roda `docker compose up --build -d`. Envio com teste quebrado nunca chega ao servidor. As outras branches só são verificadas.
 
-Conferir no servidor: a versão do Easypanel e se a porta `PORTA` (3000) deve ficar fechada no firewall. Com o domínio no Easypanel, ela não precisa ficar aberta.
+### Passo 1. Pasta dos backups no servidor (uma vez, por SSH)
 
-Alternativa sem Compose (serviços separados: App + Postgres + Meilisearch): funciona, mas fica sem o serviço `backup`. A saúde avisa "Backup diário não ligado", e o backup passa a ser o do próprio Easypanel, sem a conferência por restauração.
+```bash
+mkdir -p /opt/shopbike/backups
+```
+
+Ela fica fora da pasta do código: o Easypanel pode refazer a pasta do código a cada deploy.
+
+### Passo 2. Projeto e serviço
+
+1. Easypanel → **Criar Projeto** → nome `shopbike`.
+2. Dentro do projeto: **+ Serviço** → **Compose** → nome `loja`.
+3. Aba **Fonte** → **Git**:
+   - **URL do repositório:** `https://github.com/bitsmateus/shopbike.git` (público; se virar privado, cadastre a chave SSH do serviço no GitHub como *deploy key* só de leitura);
+   - **Branch:** `main`;
+   - **Build Path:** `/`;
+   - **Arquivo Docker Compose:** `docker-compose.yml`.
+4. Salvar. **Não** clique em Implantar ainda.
+
+### Passo 3. Variáveis (aba Ambiente)
+
+O Easypanel já traz o `.env.example` no editor. **Ligue "Criar arquivo .env"** (sem isso o Compose não lê as variáveis). Preencha, para a homologação:
+
+| Variável | Valor |
+|---|---|
+| `APP_AMBIENTE` | `homologacao` |
+| `APP_URL` | `https://` + o domínio do passo 4 |
+| `HOMOLOG_SENHA` | uma senha (o site inteiro pede usuário `shopbike` e esta senha) |
+| `LOJA_COMPRAS` | **vazia** (vitrine, sem botão de compra) |
+| `LOJA_INDEXAVEL` | vazia |
+| `BANCO_SENHA`, `MEILI_CHAVE` | geradas (comando da seção 2), nunca as de exemplo |
+| `TOTP_CHAVE` | **a mesma do `.env` do computador** (os dados vêm de lá; outra chave invalida o Google Authenticator de todos) |
+| `BACKUP_PASTA` | `/opt/shopbike/backups` |
+| `EMAIL_PERMITIDOS` e `SMTP_*` | e-mails da equipe e o SMTP da loja |
+| `BRUNING_ENVIAR_PEDIDOS`, `NX_CRM_LIGADO`, `REDE_*` | vazias |
+| `ADMIN_EMAIL`, `ADMIN_SENHA_INICIAL` | vazias (os usuários vêm no backup) |
+
+Segredos só no Easypanel e no gerenciador de senhas: nunca no Git, no chat ou no e-mail.
+
+### Passo 4. Domínio (aba Domínios)
+
+**+ Adicionar domínio**:
+- **Host:** o domínio provisório que o Easypanel sugere (`…easypanel.host`) ou `homolog.shopbike.com.br` (o DNS precisa ter um registro A apontando para o IP do servidor);
+- **Serviço:** `app`;
+- **Porta:** `3000`;
+- **HTTPS:** ligado.
+
+Use o mesmo endereço no `APP_URL`. A porta 3000 só abre em `127.0.0.1` do servidor: o acesso é sempre pelo domínio, com HTTPS.
+
+### Passo 5. Primeiro deploy
+
+Clique em **Implantar** e acompanhe o log. O build leva de 2 a 4 minutos. No fim, `https://<domínio>/api/saude` responde (sem senha) e o site pede a senha da homologação.
+
+### Passo 6. Trazer os dados do computador
+
+1. No computador, gere um backup conferido (`docker compose run --rm --no-deps backup agora`) e envie os três arquivos dele para o servidor (o `<data>` aparece no log, ex.: `20261211-155629`):
+
+```bash
+scp backups/banco-<data>.dump backups/dados-<data>.tar.gz backups/backup-<data>.sha256 root@<ip-do-servidor>:/opt/shopbike/backups/
+```
+
+2. No servidor, por SSH, ache os containers do serviço:
+
+```bash
+docker ps --format "{{.Names}}" | grep -E "app|backup"
+```
+
+3. Pare o app, restaure e suba o app de novo (troque os nomes pelos da lista acima):
+
+```bash
+docker stop <container-do-app>
+```
+
+```bash
+docker exec -e CONFIRMAR=sim <container-do-backup> sh /scripts/backup.sh restaurar <data>
+```
+
+```bash
+docker start <container-do-app>
+```
+
+4. Confira `/api/saude` e entre no painel com o seu usuário de sempre.
+
+### Passo 7. Ligar o deploy automático
+
+1. No serviço `loja`, aba **Implantações**: copie a URL do **Deployment Trigger** (é um segredo: quem tem a URL dispara deploy; se vazar, clique em renovar o token).
+2. No GitHub: repositório → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
+   - **Name:** `EASYPANEL_DEPLOY_URL`;
+   - **Secret:** a URL copiada.
+3. Pronto. No próximo envio para a `main`, a aba **Actions** do GitHub mostra "Implantar no Easypanel" depois dos testes, e o Easypanel mostra o deploy novo.
+
+Sem o segredo, o passo só avisa "nada foi implantado". **Não** ligue também o "Auto Deploy" do Easypanel (se aparecer): ele implantaria antes dos testes.
 
 ## 4. Primeira subida ou mudança com dados
 

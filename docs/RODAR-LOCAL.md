@@ -13,7 +13,7 @@ cd $HOME\Documents
 ```
 
 ```bash
-git clone -b claude/dreamy-cannon-07i47i https://github.com/bitsmateus/shopbike.git
+git clone https://github.com/bitsmateus/shopbike.git
 ```
 
 ## Subir
