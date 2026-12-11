@@ -80,6 +80,15 @@ services:
       SMTP_REMETENTE_NOME: ${SMTP_REMETENTE_NOME:-ShopBike}
       # 13x a 21x só depois de a Rede confirmar no PV da ShopBike ("sim")
       REDE_PARCELAS_ACIMA_12X: ${REDE_PARCELAS_ACIMA_12X:-}
+      # cartão pela e.Rede (Passos 17 e 19); vazios = cartão indisponível
+      REDE_PV: ${REDE_PV:-}
+      REDE_TOKEN: ${REDE_TOKEN:-}
+      REDE_AMBIENTE: ${REDE_AMBIENTE:-}
+      REDE_3DS: ${REDE_3DS:-}
+      REDE_SOFT_DESCRIPTOR: ${REDE_SOFT_DESCRIPTOR:-}
+      REDE_DOIS_CARTOES: ${REDE_DOIS_CARTOES:-}
+      # vazio = vitrine, sem botão de compra (decisão de 11/12/2026)
+      LOJA_COMPRAS: ${LOJA_COMPRAS:-}
       LOJA_INDEXAVEL: ${LOJA_INDEXAVEL:-}
       # ERP Bruning (Passo 11); sem token, a integração fica desligada
       BRUNING_TOKEN: ${BRUNING_TOKEN:-}
