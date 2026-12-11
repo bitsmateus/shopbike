@@ -127,7 +127,7 @@ O Easypanel já traz o `.env.example` no editor. **Ligue "Criar arquivo .env"** 
 | `HOMOLOG_SENHA` | uma senha (o site inteiro pede usuário `shopbike` e esta senha) |
 | `LOJA_COMPRAS` | **vazia** (vitrine, sem botão de compra) |
 | `LOJA_INDEXAVEL` | vazia |
-| `BANCO_SENHA`, `MEILI_CHAVE` | geradas (comando da seção 2), nunca as de exemplo |
+| `BANCO_SENHA`, `MEILI_CHAVE` | geradas (comando da seção 2), nunca as de exemplo. Preencha **antes** do primeiro Implantar: o banco grava a senha na criação do volume |
 | `TOTP_CHAVE` | **a mesma do `.env` do computador** (os dados vêm de lá; outra chave invalida o Google Authenticator de todos) |
 | `BACKUP_PASTA` | `/opt/shopbike/backups` |
 | `EMAIL_PERMITIDOS` e `SMTP_*` | e-mails da equipe e o SMTP da loja |
@@ -149,6 +149,13 @@ Use o mesmo endereço no `APP_URL`. O `docker-compose.yml` não publica porta ne
 ### Passo 5. Primeiro deploy
 
 Clique em **Implantar** e acompanhe o log. O build leva de 2 a 4 minutos. No fim, `https://<domínio>/api/saude` responde (sem senha) e o site pede a senha da homologação.
+
+Se o log terminar em `container ...-app-1 is unhealthy` e `docker logs <container-do-app>` mostrar `password authentication failed`, o banco foi criado antes da `BANCO_SENHA` (aconteceu na primeira subida, 11/12/2026). Com o banco ainda **vazio**, apague o volume e implante de novo (com dados, não: troque a senha dentro do banco):
+
+```bash
+docker rm -f <projeto>-app-1 <projeto>-backup-1 <projeto>-banco-1
+docker volume rm <projeto>_banco
+```
 
 ### Passo 6. Trazer os dados do computador
 
@@ -179,6 +186,7 @@ docker start <container-do-app>
 ```
 
 4. Confira `/api/saude` e entre no painel com o seu usuário de sempre.
+5. No painel, **Busca** → **Reconstruir índice** (o índice não vai no backup).
 
 ### Passo 7. Ligar o deploy automático
 
