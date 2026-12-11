@@ -120,9 +120,8 @@ services:
       MEILISEARCH_CHAVE: ${MEILI_CHAVE:-shopbike-local-chave-da-busca}
       # o app só lê: mostra o último backup na saúde e na tela Sistema
       BACKUP_PASTA: /app/backups
-    # só no próprio computador/servidor (127.0.0.1): no Easypanel o acesso é pelo domínio, com HTTPS
-    ports:
-      - "127.0.0.1:${PORTA:-3000}:3000"
+    # sem porta publicada: no Easypanel o domínio chega pela rede interna (a 3000 do servidor é do
+    # próprio Easypanel). No computador, docker-compose.local.yml abre localhost:3000 (COMPOSE_FILE no .env).
     volumes:
       - dados:/app/data
       - ${BACKUP_PASTA:-./backups}:/app/backups:ro

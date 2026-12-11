@@ -27,7 +27,7 @@ services:
       - certificados:/data
 
   app:
-    # atrás do Caddy: sem porta aberta para fora
+    # atrás do Caddy: sem porta aberta para fora (o docker-compose.yml já não publica nenhuma)
     ports: !reset []
 
 volumes:

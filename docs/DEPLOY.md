@@ -144,7 +144,7 @@ Segredos só no Easypanel e no gerenciador de senhas: nunca no Git, no chat ou n
 - **Porta:** `3000`;
 - **HTTPS:** ligado.
 
-Use o mesmo endereço no `APP_URL`. A porta 3000 só abre em `127.0.0.1` do servidor: o acesso é sempre pelo domínio, com HTTPS.
+Use o mesmo endereço no `APP_URL`. O `docker-compose.yml` não publica porta nenhuma: o domínio chega ao app pela rede interna. A porta 3000 do servidor é do próprio Easypanel (publicar a do app dá "port is already allocated").
 
 ### Passo 5. Primeiro deploy
 

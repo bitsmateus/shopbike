@@ -1065,3 +1065,11 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
 - **Porta do app:** o `docker-compose.yml` publica a 3000 só em `127.0.0.1`. No Easypanel o acesso é pelo domínio, com HTTPS; antes, `IP:3000` ficaria aberto sem HTTPS. No computador continua `localhost:3000`.
 - **Backups no Easypanel:** `BACKUP_PASTA=/opt/shopbike/backups`, fora da pasta do código. O padrão `./backups` ficaria dentro do código, que o Easypanel pode refazer a cada deploy.
 - Passo a passo em `docs/DEPLOY.md`, seção 3b.
+
+## 11/12/2026 · App sem porta publicada no docker-compose.yml
+
+- **O que aconteceu:** o primeiro deploy no Easypanel falhou com "Bind for 0.0.0.0:3000 failed: port is already allocated". A porta 3000 do servidor é do painel do próprio Easypanel.
+- **Mudança:** o `docker-compose.yml` não publica mais a porta do app. Substitui a decisão anterior do mesmo dia (porta só em `127.0.0.1`).
+  - No Easypanel e com o Caddy, o domínio chega ao app pela rede interna do Docker.
+  - No computador, `docker-compose.local.yml` abre `localhost:3000`. Ele liga pelo `COMPOSE_FILE` do `.env`; as duas linhas estão no `.env.example`.
+  - O Easypanel chama o Compose com `-f` explícito, então ignora o `COMPOSE_FILE`.

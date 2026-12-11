@@ -1,0 +1,9 @@
+# Só no computador: abre a loja em http://localhost:3000.
+# Liga sozinho com estas duas linhas no .env (o .env.example já traz):
+#   COMPOSE_PATH_SEPARATOR=,
+#   COMPOSE_FILE=docker-compose.yml,docker-compose.local.yml
+# No Easypanel e no servidor com Caddy NÃO entra: lá o acesso é pelo domínio, com HTTPS.
+services:
+  app:
+    ports:
+      - "127.0.0.1:${PORTA:-3000}:3000"
