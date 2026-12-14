@@ -87,6 +87,9 @@ services:
       REDE_3DS: ${REDE_3DS:-}
       REDE_SOFT_DESCRIPTOR: ${REDE_SOFT_DESCRIPTOR:-}
       REDE_DOIS_CARTOES: ${REDE_DOIS_CARTOES:-}
+      # Pix pela Rede (Passo 18): "sim" liga o QR na página do pedido
+      REDE_PIX: ${REDE_PIX:-}
+      REDE_PIX_AVISO_CHAVE: ${REDE_PIX_AVISO_CHAVE:-}
       # vazio = vitrine, sem botão de compra (decisão de 11/12/2026)
       LOJA_COMPRAS: ${LOJA_COMPRAS:-}
       LOJA_INDEXAVEL: ${LOJA_INDEXAVEL:-}

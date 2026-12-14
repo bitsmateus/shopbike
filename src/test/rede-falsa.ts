@@ -2,10 +2,13 @@
  * e.Rede falsa para os testes (Passo 17): servidor HTTP local que responde como a API v2 com OAuth2
  * (token, autorização sem captura, 3DS, consulta, captura e cancelamento). Também serve para o teste
  * prático no Docker (scripts de teste apontam REDE_TOKEN_URL e REDE_API_URL para ela).
+ * Pix (Passo 18): cobrança com QR, consulta pendente/paga/vencida e o aviso (webhook) para a loja;
+ * no navegador, /pix/{tid}/pagar paga o QR.
  * Guarda só o final do cartão de cada transação, nunca o número.
  */
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { horaDeBrasilia } from "../modules/pagamentos/pix-regras";
 
 export type ModoRede = "aprovar" | "recusar" | "3ds" | "parcelas" | "sem_resposta" | "cvv_errado";
 
@@ -26,7 +29,11 @@ export type TransacaoFalsa = {
   estornado?: number;
   /** para onde a página do banco devolve o cliente */
   urls?: { ok: string; falha: string };
+  /** cobrança Pix: o vencimento do QR (como veio no pedido) */
+  pix?: { vence: string };
 };
+
+export type ModoPix = "gerar" | "recusar" | "sem_resposta" | "sem_permissao";
 
 export function redeFalsa(o: { pv: string; token: string }) {
   const estado = {
@@ -45,6 +52,9 @@ export function redeFalsa(o: { pv: string; token: string }) {
     tokensVencidos: new Set<string>(),
     /** campos do último corpo de autorização, sem os do cartão */
     ultimoCorpo: null as Record<string, unknown> | null,
+    modoPix: "gerar" as ModoPix,
+    /** endereço do aviso do Pix na loja (o /pix/{tid}/pagar avisa a loja, como a Rede) */
+    avisoPix: "",
   };
   let servidor: Server | null = null;
   let porta = 0;
@@ -53,6 +63,12 @@ export function redeFalsa(o: { pv: string; token: string }) {
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(corpo));
   };
+  const corpoConsultaPix = (t: TransacaoFalsa) =>
+    t.status === "pending" && t.pix && t.pix.vence < horaDeBrasilia(new Date())
+      ? { returnCode: "3036", returnMessage: "QrCode Expired" }
+      : t.status === "pending"
+        ? { qrCodeResponse: { status: "Pending", returnCode: "00", dateTimeExpiration: t.pix!.vence } }
+        : { authorization: { tid: t.tid, reference: t.referencia, amount: t.valor, status: t.status === "canceled" ? "Canceled" : "Approved", returnCode: "00", returnMessage: "Success." } };
   const corpoConsulta = (t: TransacaoFalsa) => ({
     authorization: { tid: t.tid, reference: t.referencia, amount: t.valor, installments: t.parcelas, status: t.status === "captured" || t.status === "approved" ? "Approved" : t.status === "pending" ? "Pending" : t.status === "canceled" ? "Canceled" : "Denied", returnCode: t.codigo, returnMessage: t.mensagem, nsu: t.status === "denied" ? undefined : "123456", authorizationCode: t.codigo === "00" ? "AUT001" : undefined },
     ...(t.tresDS ? { threeDSecure: { returnCode: t.tresDSCodigo ?? "200", returnMessage: t.tresDSCodigo === "203" ? "Authentication failed" : "Success" } } : {}),
@@ -70,6 +86,14 @@ export function redeFalsa(o: { pv: string; token: string }) {
     }
     // página do banco (3DS) para o teste no navegador: autentica ou falha e devolve à loja
     const banco = /^\/banco\/([A-Za-z0-9]+)(?:\/(ok|falha))?$/.exec(url.pathname);
+    // "app do banco" do Pix, para o teste no navegador: paga o QR e avisa a loja
+    const pagarPix = /^\/pix\/([A-Za-z0-9]+)\/pagar$/.exec(url.pathname);
+    if (pagarPix) {
+      const t = estado.transacoes.find((x) => x.tid === pagarPix[1] && x.pix);
+      if (!t) return responder(res, 404, {});
+      this_.pagarPix(t.tid);
+      return void this_.avisar(t.tid).then(() => responder(res, 200, { pago: true }));
+    }
     if (banco) {
       const t = estado.transacoes.find((x) => x.tid === banco[1]);
       if (!t?.urls) return responder(res, 404, {});
@@ -94,6 +118,15 @@ export function redeFalsa(o: { pv: string; token: string }) {
       const cardNumber = c.cardNumber;
       estado.ultimoCorpo = semCartao;
       if (estado.transacoes.some((t) => t.referencia === c.reference)) return responder(res, 400, { returnCode: "58", returnMessage: "Reference: Already exists" });
+      if (c.kind === "pix") {
+        if (estado.modoPix === "sem_permissao") return responder(res, 403, { message: "Forbidden" });
+        if (estado.modoPix === "recusar") return responder(res, 400, { returnCode: "3025", returnMessage: "Pix: Invalid request" });
+        const vence = String((c.qrCode as { dateTimeExpiration?: string } | undefined)?.dateTimeExpiration ?? "");
+        const t: TransacaoFalsa = { tid: `${Date.now()}${randomBytes(3).toString("hex")}`.replace(/[^0-9a-f]/g, ""), referencia: String(c.reference), valor: Number(c.amount), parcelas: 1, capture: true, final: "", tresDS: false, status: "pending", codigo: "00", mensagem: "Success.", pix: { vence } };
+        estado.transacoes.push(t);
+        if (estado.modoPix === "sem_resposta") return responder(res, 500, { message: "Internal error" });
+        return responder(res, 201, { reference: t.referencia, tid: t.tid, amount: t.valor, qrCodeResponse: { dateTimeExpiration: `${vence}-03:00`, qrCodeData: `00020101021226850014br.gov.bcb.pix2563qrcode.teste/${t.tid}5204000053039865802BR5908SHOPBIKE6007TUBARAO62070503***6304ABCD`, qrCodeImage: "iVBORw0KGgo=" }, returnCode: "00", returnMessage: "Success." });
+      }
       const t: TransacaoFalsa = {
         tid: `TID${randomBytes(6).toString("hex")}`,
         referencia: String(c.reference),
@@ -127,6 +160,10 @@ export function redeFalsa(o: { pv: string; token: string }) {
         return responder(res, 503, { message: "Service unavailable" });
       }
       const t = resto[0] ? estado.transacoes.find((x) => x.tid === resto[0]) : estado.transacoes.find((x) => x.referencia === url.searchParams.get("reference"));
+      if (t?.pix) {
+        const corpo = corpoConsultaPix(t);
+        return responder(res, "returnCode" in corpo ? 400 : 200, corpo);
+      }
       return t ? responder(res, 200, corpoConsulta(t)) : responder(res, 404, { returnCode: "78", returnMessage: "Transaction does not exist." });
     }
     const t = estado.transacoes.find((x) => x.tid === resto[0]);
@@ -174,6 +211,18 @@ export function redeFalsa(o: { pv: string; token: string }) {
       Object.assign(t, ok ? { status: "approved", codigo: "00", mensagem: "Success.", tresDSCodigo: "200" } : { status: "denied", codigo: "1", mensagem: "Authentication failed.", tresDSCodigo: "203" });
     },
     transacao: (referencia: string) => estado.transacoes.find((t) => t.referencia === referencia),
+    /** quem pagou leu o QR no app do banco */
+    pagarPix(tid: string) {
+      const t = estado.transacoes.find((x) => x.tid === tid && x.pix);
+      if (!t) throw new Error(`Pix ${tid} não existe`);
+      t.status = "approved";
+    },
+    /** a Rede avisa a loja (webhook) que a cobrança mudou */
+    async avisar(tid: string, evento = "PV.UPDATE_TRANSACTION_PIX") {
+      if (!estado.avisoPix) return 0;
+      const r = await fetch(estado.avisoPix, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ merchantId: o.pv, events: [evento], data: { id: tid, txid: tid } }) }).catch(() => null);
+      return r?.status ?? 0;
+    },
     /** `todas`: escuta em 0.0.0.0 (o container da loja chama por host.docker.internal) */
     async iniciar(op: { todas?: boolean; porta?: number } = {}) {
       servidor = createServer((req, res) => {

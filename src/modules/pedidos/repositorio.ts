@@ -945,7 +945,7 @@ export async function detalhePedido(id: string) {
   if (!ehUuid(id)) return null;
   const [p] = await db().select().from(pedido).where(eq(pedido.id, id)).limit(1);
   if (!p) return null;
-  const [itens, historico, [analise], [vendedor], cartoes] = await Promise.all([
+  const [itens, historico, [analise], [vendedor], cartoes, pixes] = await Promise.all([
     itensDe(p.id),
     db().select({ de: pedidoHistorico.de, para: pedidoHistorico.para, motivo: pedidoHistorico.motivo, quem: pedidoHistorico.quem, quando: pedidoHistorico.quando }).from(pedidoHistorico).where(eq(pedidoHistorico.pedidoId, p.id)).orderBy(asc(pedidoHistorico.quando)),
     db().select({ motivos: analiseRisco.motivos }).from(analiseRisco).where(eq(analiseRisco.pedidoId, p.id)).orderBy(desc(analiseRisco.criadoEm)).limit(1),
@@ -956,6 +956,12 @@ export async function detalhePedido(id: string) {
       .from(pagamento)
       .where(eq(pagamento.pedidoId, p.id))
       .orderBy(asc(pagamento.criadoEm), sql`length(${pagamento.referencia})`, asc(pagamento.referencia)),
+    // QR do Pix gerados na Rede (Passo 18): status, TID e códigos, nada do pagador
+    db()
+      .select({ referencia: schema.pagamentoPix.referencia, status: schema.pagamentoPix.status, valorCentavos: schema.pagamentoPix.valorCentavos, tid: schema.pagamentoPix.tid, venceEm: schema.pagamentoPix.venceEm, pagoEm: schema.pagamentoPix.pagoEm, codigo: schema.pagamentoPix.codigoRetorno, mensagem: schema.pagamentoPix.mensagemRetorno, criadoEm: schema.pagamentoPix.criadoEm })
+      .from(schema.pagamentoPix)
+      .where(eq(schema.pagamentoPix.pedidoId, p.id))
+      .orderBy(asc(schema.pagamentoPix.criadoEm)),
   ]);
   return {
     id: p.id,
@@ -986,6 +992,7 @@ export async function detalhePedido(id: string) {
     estorno: p.estorno as "pendente" | "feito" | null,
     estornoEm: p.estornoEm?.toISOString() ?? null,
     cartoes: cartoes.map((c) => ({ ...c, criadoEm: c.criadoEm.toISOString() })),
+    pix: pixes.map((x) => ({ ...x, venceEm: x.venceEm.toISOString(), pagoEm: x.pagoEm?.toISOString() ?? null, criadoEm: x.criadoEm.toISOString() })),
   };
 }
 export type PedidoDetalhe = NonNullable<Awaited<ReturnType<typeof detalhePedido>>>;

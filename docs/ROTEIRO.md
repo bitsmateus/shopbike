@@ -47,7 +47,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 |---|---|---|
 | 16 | Carrinho persistente, frete por CEP, cupom; pedido e reserva de estoque | ✅ (+ pagar na retirada, 10/12/2026) |
 | 17 | Cartão pela e.Rede com 3DS (porta do `rede.js` do `sbplace`), no sandbox | ✅ base pronta e testada contra uma Rede falsa (autorização sem captura, 3DS, captura e cancelamento ligados ao antifraude); ⏳ PV e token de sandbox da Rede para conferir captura, cancelamento e 3DS |
-| 18 | Pix com QR dinâmico e baixa automática | ⏳ Pix pela Rede (decidido); credenciais da Rede |
+| 18 | Pix com QR dinâmico e baixa automática | ✅ pela Rede, testado contra a Rede falsa (14/12/2026); ⏳ conferir no sandbox (credenciais da Rede) |
 | 19 | 2 cartões e Pix + cartão, com estorno automático se uma parte falhar | ✅ estorno automático do cartão capturado (pedido e troca) e 2 cartões contra a Rede falsa, desligado até o texto das páginas mudar (10/12/2026); ⏳ Pix + cartão (com o 18) |
 
 ## Etapa 5 · Antifraude (§5.8)
@@ -75,7 +75,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 - **DNS** de `shopbike.com.br`: decidido Cloudflare, administrado pela NX (10/12/2026); falta o acesso ao registro.br para apontar.
 - **Bruning:** respostas às perguntas de `docs/bruning/INTEGRACAO.md` (tabela de preço, vendedor do site, grade, peso, NF-e, cancelamento) para ligar o envio de vendas. O token já chegou e a leitura de produtos está ligada.
 - **Rede:** PV e token de sandbox e produção, 3DS habilitado, teste de 13x a 21x (Passo 17).
-- **Pix:** pela Rede (decidido em 10/12/2026); confirmar com a Rede que devolve o CPF de quem pagou (Passo 18).
+- **Pix:** pela Rede (decidido em 10/12/2026; construído em 14/12/2026). Confirmar com a Rede: Pix habilitado no PV, se a consulta devolve o CPF de quem pagou, o formato do vencimento do QR, o cadastro do endereço do aviso (`/api/rede/pix`) e o estorno do Pix pela API (Passo 18).
 - **Correios:** contrato, cartão de postagem e credenciais da API (Passo 22).
 - **Climba:** exportação completa (produtos, clientes, pedidos, URLs) e prazo de aviso do contrato (Passos 12 e 28).
 - **Monitoramento (Passo 7, anotado em 07/12/2026, o Mateus ainda não tem):**

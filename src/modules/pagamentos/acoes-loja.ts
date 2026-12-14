@@ -1,12 +1,14 @@
 "use server";
 
 /*
- * Pagamento com cartão na página do pedido (Passo 17). O cartão chega aqui, é conferido com Zod e
+ * Pagamento com cartão e Pix na página do pedido (Passos 17 e 18). O cartão chega aqui, é conferido com Zod e
  * segue só em memória para a Rede: não vai para log, banco nem resposta (CLAUDE.md).
  */
+import QRCode from "qrcode";
 import { z } from "zod";
 import { comprasLigadas, MENSAGEM_COMPRAS_FECHADAS } from "@/modules/loja/compras";
 import { contexto } from "@/modules/pedidos/borda";
+import { conferirPixDoPedido, gerarPix } from "./pix";
 import { pagarComCartao, pagarComDoisCartoes, type ResultadoCartao } from "./repositorio";
 
 const Cartao = z.object({
@@ -50,5 +52,37 @@ export async function pagarComDoisCartoesNaLoja(bruto: unknown): Promise<Resulta
   } catch {
     console.log(JSON.stringify({ nivel: "erro", evento: "rede.pagamento_falhou", cartoes: 2 }));
     return FALHOU;
+  }
+}
+
+/* ================================================================ Pix (Passo 18) */
+
+const Token = z.string().regex(/^[A-Za-z0-9_-]{32}$/);
+export type PixNaLoja = { ok: true; copiaECola: string; imagem: string; venceEm: string; valorCentavos: number } | { ok: true; pago: true } | { ok: false; erro: string };
+
+/** QR do Pix do pedido (o que ainda vale ou um novo). A imagem é desenhada aqui, a partir do copia e cola. */
+export async function gerarPixNaLoja(bruto: unknown): Promise<PixNaLoja> {
+  if (!comprasLigadas()) return { ok: false, erro: MENSAGEM_COMPRAS_FECHADAS };
+  const t = Token.safeParse(bruto);
+  if (!t.success) return { ok: false, erro: "Pedido não encontrado." };
+  try {
+    const r = await gerarPix(t.data, await contexto());
+    if (!r.ok || "pago" in r) return r;
+    const imagem = await QRCode.toDataURL(r.qr.copiaECola, { margin: 1, width: 480, errorCorrectionLevel: "M" });
+    return { ok: true, ...r.qr, imagem };
+  } catch {
+    console.log(JSON.stringify({ nivel: "erro", evento: "rede.pix_falhou" }));
+    return { ok: false, erro: "Não conseguimos gerar o Pix agora. Tente de novo em instantes." };
+  }
+}
+
+/** A página pergunta se o Pix já foi pago (consulta a Rede, no máximo a cada poucos segundos). */
+export async function conferirPixNaLoja(bruto: unknown): Promise<"pago" | "aguardando" | "vencido"> {
+  const t = Token.safeParse(bruto);
+  if (!t.success) return "vencido";
+  try {
+    return await conferirPixDoPedido(t.data);
+  } catch {
+    return "aguardando";
   }
 }

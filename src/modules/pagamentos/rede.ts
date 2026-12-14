@@ -7,6 +7,7 @@
  * Erros e logs levam só status HTTP e código de retorno da Rede.
  */
 import "server-only";
+import { corpoPix, lerCobrancaPix, lerConsultaPix, type CobrancaPix, type ConsultaPix } from "./pix-regras";
 import { aparelho3DS, configRede, lerAutorizacao, lerCancelamento, lerCaptura, lerConsulta, type Aparelho3DS, type Autorizacao, type Cartao, type Consulta } from "./regras";
 
 const TIMEOUT_MS = 30_000;
@@ -144,5 +145,30 @@ export async function cancelar(tid: string, valorCentavos: number): Promise<{ ok
     return lerCancelamento(r.status, r.corpo);
   } catch (e) {
     return { ok: false, codigo: "", mensagem: e instanceof FalhaAutenticacao ? e.message : "sem resposta da Rede" };
+  }
+}
+
+/* ================================================================ Pix (Passo 18) */
+
+/** Gera o QR do Pix. Nunca lança: sem resposta vira falha (o cliente gera outro). */
+export async function cobrarPix(referencia: string, valorCentavos: number, venceEm: Date): Promise<CobrancaPix> {
+  const cfg = configRede();
+  try {
+    const r = await chamar(cfg.apiUrl, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(corpoPix(referencia, valorCentavos, venceEm)) });
+    return lerCobrancaPix(r.status, r.corpo);
+  } catch (e) {
+    if (e instanceof FalhaAutenticacao) return { ok: false, tid: "", codigo: "", mensagem: e.message, erroConfig: true };
+    return { ok: false, tid: "", codigo: "", mensagem: "sem resposta da Rede" };
+  }
+}
+
+/** Consulta a cobrança Pix pelo TID. Nunca lança. */
+export async function consultarPix(tid: string): Promise<ConsultaPix | { erro: string }> {
+  const cfg = configRede();
+  try {
+    const r = await chamar(`${cfg.apiUrl}/${encodeURIComponent(tid)}`, { method: "GET", headers: { accept: "application/json" } });
+    return lerConsultaPix(r.status, r.corpo);
+  } catch (e) {
+    return { erro: e instanceof FalhaAutenticacao ? e.message : "Não foi possível falar com a Rede agora." };
   }
 }

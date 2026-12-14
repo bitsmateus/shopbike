@@ -72,7 +72,9 @@ export async function register() {
   setTimeout(rotinaSaida, 20_000).unref();
   // cartão pela Rede (Passo 17): captura/cancelamento pendentes e autenticações paradas; sem REDE_PV não faz nada.
   // Separada: a Rede lenta (até 30 s por chamada) não atrasa a expiração dos pedidos.
+  // Pix pela Rede (Passo 18): QR em aberto pago sem aviso; sem REDE_PIX=sim não faz nada.
   const { rotinaCartoes } = await import("./modules/pagamentos/repositorio");
+  const { rotinaPix } = await import("./modules/pagamentos/pix");
   let cartoesRodando = false;
   const rotinaPagamentos = async () => {
     if (cartoesRodando) return;
@@ -81,6 +83,11 @@ export async function register() {
       await rotinaCartoes();
     } catch (e) {
       console.log(JSON.stringify({ nivel: "erro", evento: "rede.rotina_falhou", motivo: e instanceof Error ? e.message : String(e) }));
+    }
+    try {
+      await rotinaPix();
+    } catch (e) {
+      console.log(JSON.stringify({ nivel: "erro", evento: "rede.rotina_pix_falhou", motivo: e instanceof Error ? e.message : String(e) }));
     }
     cartoesRodando = false;
   };

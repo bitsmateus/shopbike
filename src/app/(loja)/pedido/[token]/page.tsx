@@ -4,9 +4,11 @@ import { notFound } from "next/navigation";
 import { reais } from "@/lib/format";
 import { ROTULO_FORMA, ROTULO_STATUS } from "@/modules/pedidos";
 import { pedidoPorToken } from "@/modules/pedidos/repositorio";
+import { pixDisponivel } from "@/modules/pagamentos/pix";
 import { resolverPagamento, situacaoDoCartao } from "@/modules/pagamentos/repositorio";
 import { Icon } from "@/ui/icons";
 import { CartaoPedido } from "@/ui/loja/cartao-pedido";
+import { PixPedido } from "@/ui/loja/pix-pedido";
 
 export const metadata: Metadata = { title: "Seu pedido", robots: { index: false, follow: false } };
 
@@ -71,7 +73,6 @@ export default async function PedidoConcluido({ params }: Props) {
               <Icon name="clock" className="size-3.5" /> Reservamos seus produtos até {expira}
             </p>
           )}
-          {/* TODO(passo 18): QR Code do Pix entra aqui */}
           {retirada ? (
             <p className="mt-4 text-sm text-muted">Venha retirar na loja e pague na hora (Pix, cartão ou dinheiro). Leve um documento com foto.</p>
           ) : cartao?.disponivel ? (
@@ -87,8 +88,10 @@ export default async function PedidoConcluido({ params }: Props) {
             />
           ) : cartao ? (
             <p className="mt-4 text-sm text-muted">O pagamento com cartão está indisponível no momento. Fale com a gente no WhatsApp que finalizamos por lá.</p>
+          ) : pix && pixDisponivel() ? (
+            <PixPedido token={token} />
           ) : (
-            <p className="mt-4 text-sm text-muted">Homologação: o pagamento por Pix entra na próxima etapa da implantação.</p>
+            <p className="mt-4 text-sm text-muted">O Pix está indisponível no momento. Fale com a gente no WhatsApp que finalizamos por lá.</p>
           )}
         </div>
       )}

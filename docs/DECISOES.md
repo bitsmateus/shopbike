@@ -1083,3 +1083,25 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
   - `LOJA_INDEXAVEL` vazia: o site pede aos buscadores para não indexar.
 - **Efeito colateral aceito:** `/api/saude` mostra o alerta "Homologação sem senha" (não derruba a saúde).
 - Para voltar a trancar: preencher `HOMOLOG_SENHA` na aba Ambiente e implantar.
+
+## 14/12/2026 · Passo 18: Pix pela Rede (QR dinâmico e baixa automática)
+
+- **Como funciona:**
+  - a página do pedido com Pix pede o QR à Rede (`POST /v2/transactions`, `kind: "pix"`) e mostra o QR e o copia e cola;
+  - abrir de novo a página reaproveita o QR que ainda vale;
+  - o QR vence 2 minutos antes da reserva do pedido (30 min), para a consulta ver o pagamento antes de o pedido expirar;
+  - QR vencido sem pagamento: o cliente gera outro, até 5 por pedido.
+- **Baixa automática, sempre pela consulta na Rede:**
+  - três caminhos levam à consulta: a página (a cada 4 s), o aviso da Rede (`/api/rede/pix`) e a rotina de cada minuto;
+  - o aviso nunca vale sozinho: ele só diz qual cobrança mudou, e o resultado vem de `GET /v2/transactions/{tid}`. Assim um aviso falso não marca nada como pago, e o endereço do aviso fica fora da senha da homologação;
+  - `REDE_PIX_AVISO_CHAVE` (opcional) confere um cabeçalho fixo, se a Rede oferecer.
+- **Pago:** o pedido passa pelo antifraude (`confirmarPagamento`) e fica "Pago" ou "Em análise", como no cartão.
+- **Pago fora do prazo** (pedido já expirado ou cancelado) **ou 2º Pix pago:** o pedido fica com estorno pendente e o histórico diz para devolver. O estoque não volta a ser reservado.
+- **Tabela nova** `pagamento_pix` (migração 0032), separada do cartão: um QR por linha, com status, TID, copia e cola, vencimento e códigos da Rede. Nada do pagador vai para log.
+- **Ligar:** `REDE_PIX=sim`, com a Rede configurada (`REDE_PV`, `REDE_TOKEN`). Sem isso, o pedido com Pix mostra "fale no WhatsApp". No servidor continua desligado, junto com `LOJA_COMPRAS`.
+- **Fonte do formato:** o portal da Rede não abre para leitura automática. Os campos vieram do código aberto de outra integração que cita o manual. Testado só contra a Rede falsa.
+- **TODO(confirmar) no sandbox da Rede:**
+  - formato de `dateTimeExpiration` (hora de Brasília, sem fuso) e prazo mínimo e máximo do QR;
+  - se a consulta devolve o CPF de quem pagou. O campo `pagador_documento` está pronto, mas o sinal do antifraude "Pix de outro CPF" ainda não pontua;
+  - estorno do Pix pela API. Até lá, a devolução é feita no banco e marcada à mão;
+  - como cadastrar o endereço do aviso (pela central da Rede).

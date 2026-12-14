@@ -8,7 +8,7 @@ import { cn, reais } from "@/lib/format";
 import type { Faixa } from "@/modules/antifraude";
 import { podeCancelar, ROTULO_SIMULACAO, simulacaoDoStatus, ROTULO_FORMA, ROTULO_STATUS, STATUS_PEDIDO, type StatusPedido } from "@/modules/pedidos";
 import * as acoesAntifraude from "@/modules/antifraude/acoes-painel";
-import { ROTULO_STATUS_PAGAMENTO } from "@/modules/pagamentos";
+import { ROTULO_STATUS_PAGAMENTO, ROTULO_STATUS_PIX } from "@/modules/pagamentos";
 import * as acoes from "@/modules/pedidos/acoes-painel";
 import * as acoesErp from "@/modules/erp-bruning/acoes";
 import { ROTULO_SITUACAO_ERP } from "@/modules/erp-bruning/venda";
@@ -295,6 +295,27 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
                       </span>
                     </span>
                     <span className="text-xs text-muted">{dataHora(c.criadoEm)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {p.pix.length > 0 && (
+            <section className="tile p-4">
+              <h3 className="mb-2 text-sm font-bold">Pix (Rede)</h3>
+              <ul className="space-y-2 text-sm">
+                {p.pix.map((x) => (
+                  <li key={x.referencia} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span>
+                      <strong>{ROTULO_STATUS_PIX[x.status] ?? x.status}</strong> · {reais(x.valorCentavos)}
+                      {x.pagoEm ? ` · pago em ${dataHora(x.pagoEm)}` : ` · vence ${dataHora(x.venceEm)}`}
+                      <span className="block text-xs text-muted">
+                        Ref. {x.referencia}
+                        {x.tid ? ` · TID ${x.tid}` : ""}
+                        {x.codigo ? ` · código ${x.codigo}${x.mensagem ? ` (${x.mensagem})` : ""}` : ""}
+                      </span>
+                    </span>
+                    <span className="text-xs text-muted">{dataHora(x.criadoEm)}</span>
                   </li>
                 ))}
               </ul>

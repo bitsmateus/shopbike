@@ -946,6 +946,44 @@ export const pagamento = pgTable(
   ],
 );
 
+/**
+ * Cobrança Pix pela Rede (Passo 18): um QR por linha. O pedido reaproveita o QR que ainda vale; QR vencido
+ * ou com erro dá lugar a outro. Só um QR pago por pedido é o esperado; um 2º pago vira estorno pendente.
+ */
+export const pagamentoPix = pgTable(
+  "pagamento_pix",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pedidoId: uuid("pedido_id")
+      .notNull()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    /** referência única na Rede: número do pedido + P + tentativa (ex.: 10234P2) */
+    referencia: text("referencia").notNull().unique(),
+    tid: text("tid").unique(),
+    valorCentavos: integer("valor_centavos").notNull(),
+    /** gerando | pendente | pago | expirado | cancelado | erro */
+    status: text("status").notNull().default("gerando"),
+    /** o "copia e cola" (o QR é desenhado a partir dele) */
+    copiaECola: text("copia_e_cola"),
+    venceEm: timestamp("vence_em", { withTimezone: true }).notNull(),
+    pagoEm: timestamp("pago_em", { withTimezone: true }),
+    /** TODO(confirmar): CPF/CNPJ de quem pagou, se a Rede devolver na consulta (sinal do antifraude) */
+    pagadorDocumento: text("pagador_documento"),
+    codigoRetorno: text("codigo_retorno"),
+    mensagemRetorno: text("mensagem_retorno"),
+    /** última consulta na Rede (a página e a rotina não repetem em menos de alguns segundos) */
+    consultadoEm: timestamp("consultado_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("pagamento_pix_pedido").on(t.pedidoId),
+    index("pagamento_pix_status").on(t.status),
+    check("pagamento_pix_status_valido", sql`${t.status} in ('gerando', 'pendente', 'pago', 'expirado', 'cancelado', 'erro')`),
+    check("pagamento_pix_valor", sql`${t.valorCentavos} > 0`),
+  ],
+);
+
 /* ================================================================ antifraude (Passo 20) */
 
 /** Regras da nota de risco: o código liga a regra à detecção (src/modules/antifraude); peso e liga/desliga são do painel. */

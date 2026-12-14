@@ -57,6 +57,8 @@ export async function proxy(request: NextRequest) {
   }
   // imagens da vitrine: abertas (o otimizador de imagem busca sem senha); só a conferência acima
   if (request.nextUrl.pathname.startsWith("/api/vitrine/midia/")) return NextResponse.next();
+  // aviso do Pix vem da Rede, que não sabe a senha da homologação; ele só faz o sistema consultar a Rede
+  if (request.nextUrl.pathname === "/api/rede/pix") return NextResponse.next();
 
   if (!senhaHomologacaoOk(request)) {
     return new NextResponse("Acesso restrito à homologação da ShopBike.", {
