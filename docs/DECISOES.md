@@ -1105,3 +1105,33 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
   - se a consulta devolve o CPF de quem pagou. O campo `pagador_documento` está pronto, mas o sinal do antifraude "Pix de outro CPF" ainda não pontua;
   - estorno do Pix pela API. Até lá, a devolução é feita no banco e marcada à mão;
   - como cadastrar o endereço do aviso (pela central da Rede).
+
+## 14/12/2026 · Passo 19 (parte 2): Pix + cartão no mesmo pedido
+
+- **Onde:** na página do pedido com cartão, a escolha passa a ser "1 cartão / 2 cartões / Pix + cartão". O cliente diz quanto vai no cartão; o resto vai no Pix.
+- **Desligado por padrão** (`REDE_PIX_CARTAO=sim` liga, junto com `REDE_PIX=sim`). Motivo: o mesmo dos 2 cartões; as páginas institucionais não falam desse pagamento.
+- **Ordem: cartão primeiro, Pix depois.**
+  - O cartão é só autorizado, sem captura. Com ele autorizado, a página mostra "Cartão final X autorizado: R$ A. Falta pagar R$ B no Pix" e o QR do resto.
+  - Pix pago → o pedido passa pelo antifraude (uma análise só) e o cartão é capturado. Em análise → o cartão fica autorizado até a decisão.
+  - Pix não pago → o pedido expira e a autorização do cartão é cancelada: nada é cobrado.
+  - Motivo da ordem: na ordem inversa, um cartão recusado deixaria um Pix já pago para devolver à mão (o estorno do Pix pela API ainda não está confirmado).
+- **Prazo:** com o cartão autorizado, a reserva do pedido vai para pelo menos 20 minutos dali, para dar tempo de pagar o Pix (a autenticação no banco pode ter usado parte da reserva).
+- **Regras da divisão** (`dividirPixECartao`, com teste): cartão e Pix com pelo menos R$ 10,00 cada; o cartão usa as parcelas do pedido, limitadas pela parcela mínima no valor dele.
+- **Como fica no banco:** `pagamento.pix_centavos` diz quanto vai no Pix; `pagamento_pix.grupo` liga o QR à cobrança do cartão (migração 0033). O QR vencido pode ser gerado de novo (limite de 5 QR por pedido).
+- **Pagamento a mais ou fora do prazo:** Pix pago com o cartão já cancelado (pedido expirado) ou 2º Pix pago → estorno pendente, como no Passo 18.
+- **Recusa no antifraude com o Pix pago:** o pedido é cancelado, a autorização do cartão é cancelada na Rede e o Pix fica com estorno pendente.
+- **"Estornar na Rede" no painel:**
+  - pedido cancelado com Pix + cartão: o cartão volta pela Rede e o estorno continua pendente, com o aviso "falta devolver R$ X do Pix no banco";
+  - **correção junto:** em pedido que continua valendo (estorno pendente por um 2º Pix, ou por uma autorização de cobrança que falhou e não foi cancelada), o botão só desfaz autorizações de cobranças que falharam. Antes, ele também devolveria o cartão que pagou o pedido.
+- **TODO(confirmar) com a ShopBike:** a parte do Pix ganha o desconto à vista? Hoje não: o total é o do pedido no cartão.
+- **TODO(confirmar) no sandbox:** os mesmos do Passo 18 (Pix) e dos 2 cartões; além disso, se a autorização sem captura continua válida pelo tempo do Pix (até ~40 min).
+- **Fica para depois:** Pix + 2 cartões; botão para o cliente desistir do Pix + cartão no meio (hoje a autorização é desfeita quando o pedido expira).
+- **Testes:**
+  - unidade: divisão e chave liga/desliga;
+  - integração contra a Rede falsa (7 testes): caminho completo, cartão recusado, Pix não pago com o pedido expirando, revisão do antifraude e recusa, estorno pelo painel com o Pix pendente, 2º Pix pago sem devolver o cartão, validações.
+- **Teste prático (imagem de produção, Rede falsa, R$ 27,00 em R$ 10,00 no cartão + R$ 17,00 no Pix):**
+  - cartão autorizado sem captura, QR de R$ 17,00 na tela, pago no banco falso → "Pedido confirmado!" e o cartão capturado;
+  - cartão recusado → mensagem e nenhum QR;
+  - no celular, a opção é escolhida pelo teclado;
+  - número e nome impresso não aparecem no banco nem no log;
+  - dados apagados, produto de volta a rascunho e o app voltou sem a Rede.

@@ -781,12 +781,14 @@ export async function decidirPedido(id: string, acao: AcaoRisco, motivoBruto: st
         para = "cancelado";
         // cartão só autorizado (não capturado): a autorização é cancelada na Rede, nada a estornar
         const [aberta] = await tx.select({ id: pagamento.id }).from(pagamento).where(and(eq(pagamento.pedidoId, p.id), eq(pagamento.status, "autorizado"))).limit(1);
-        const estornar = de === "em_analise" && !aberta;
+        // Pix + cartão: o Pix já entrou e volta à mão, mesmo com o cartão só autorizado
+        const [pixPago] = await tx.select({ id: schema.pagamentoPix.id }).from(schema.pagamentoPix).where(and(eq(schema.pagamentoPix.pedidoId, p.id), eq(schema.pagamentoPix.status, "pago"))).limit(1);
+        const estornar = de === "em_analise" && (!aberta || Boolean(pixPago));
         await tx
           .update(pedido)
           .set({ status: "cancelado", expiraEm: null, estorno: estornar ? "pendente" : null, atualizadoEm: agora })
           .where(eq(pedido.id, p.id));
-        await historico("cancelado", `Recusado no antifraude${estornar ? "; estorno pendente" : aberta ? "; a autorização do cartão é cancelada na Rede" : ""}`);
+        await historico("cancelado", `Recusado no antifraude${aberta ? "; a autorização do cartão é cancelada na Rede" : ""}${estornar ? `; estorno pendente${aberta ? " do Pix" : ""}` : ""}`);
       } else {
         await historico(de, "Fraude confirmada no antifraude");
       }
@@ -952,13 +954,13 @@ export async function detalhePedido(id: string) {
     p.vendedorId ? db().select({ nome: schema.usuario.nome }).from(schema.usuario).where(eq(schema.usuario.id, p.vendedorId)).limit(1) : Promise.resolve([]),
     // tentativas de cartão na Rede (Passo 17): só 6 primeiros + 4 últimos e os códigos da Rede
     db()
-      .select({ referencia: pagamento.referencia, status: pagamento.status, parcelas: pagamento.parcelas, bin: pagamento.bin, final: pagamento.final, titularConfere: pagamento.titularConfere, tresDS: pagamento.tresDS, tid: pagamento.tid, nsu: pagamento.nsu, autorizacao: pagamento.autorizacao, codigo: pagamento.codigoRetorno, mensagem: pagamento.mensagemRetorno, valorCentavos: pagamento.valorCentavos, estornadoCentavos: pagamento.estornadoCentavos, criadoEm: pagamento.criadoEm })
+      .select({ referencia: pagamento.referencia, status: pagamento.status, parcelas: pagamento.parcelas, bin: pagamento.bin, final: pagamento.final, titularConfere: pagamento.titularConfere, tresDS: pagamento.tresDS, tid: pagamento.tid, nsu: pagamento.nsu, autorizacao: pagamento.autorizacao, codigo: pagamento.codigoRetorno, mensagem: pagamento.mensagemRetorno, valorCentavos: pagamento.valorCentavos, pixCentavos: pagamento.pixCentavos, estornadoCentavos: pagamento.estornadoCentavos, criadoEm: pagamento.criadoEm })
       .from(pagamento)
       .where(eq(pagamento.pedidoId, p.id))
       .orderBy(asc(pagamento.criadoEm), sql`length(${pagamento.referencia})`, asc(pagamento.referencia)),
     // QR do Pix gerados na Rede (Passo 18): status, TID e códigos, nada do pagador
     db()
-      .select({ referencia: schema.pagamentoPix.referencia, status: schema.pagamentoPix.status, valorCentavos: schema.pagamentoPix.valorCentavos, tid: schema.pagamentoPix.tid, venceEm: schema.pagamentoPix.venceEm, pagoEm: schema.pagamentoPix.pagoEm, codigo: schema.pagamentoPix.codigoRetorno, mensagem: schema.pagamentoPix.mensagemRetorno, criadoEm: schema.pagamentoPix.criadoEm })
+      .select({ referencia: schema.pagamentoPix.referencia, grupo: schema.pagamentoPix.grupo, status: schema.pagamentoPix.status, valorCentavos: schema.pagamentoPix.valorCentavos, tid: schema.pagamentoPix.tid, venceEm: schema.pagamentoPix.venceEm, pagoEm: schema.pagamentoPix.pagoEm, codigo: schema.pagamentoPix.codigoRetorno, mensagem: schema.pagamentoPix.mensagemRetorno, criadoEm: schema.pagamentoPix.criadoEm })
       .from(schema.pagamentoPix)
       .where(eq(schema.pagamentoPix.pedidoId, p.id))
       .orderBy(asc(schema.pagamentoPix.criadoEm)),

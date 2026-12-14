@@ -308,6 +308,25 @@ export function dividirEmDoisCartoes(totalCentavos: number, primeiraCentavos: nu
   return { ok: true, partes: [{ valorCentavos: p1, parcelas: parcelas(p1) }, { valorCentavos: p2, parcelas: parcelas(p2) }] };
 }
 
+/* ================================================================ Pix + cartão (Passo 19) */
+
+/** Liga "Pix + cartão" na página do pedido (com o Pix ligado). Desligado por padrão, como os 2 cartões. */
+export const pixCartaoLigado = (env: Env = process.env) => env.REDE_PIX_CARTAO === "sim";
+
+/**
+ * Divide o pedido em cartão + Pix: o cliente diz quanto vai no cartão, o resto vai no Pix. Cada parte com
+ * pelo menos R$ 10,00; o cartão usa as parcelas do pedido, limitadas pela parcela mínima no valor dele.
+ * TODO(confirmar): a parte do Pix não ganha o desconto à vista (o total é o do pedido no cartão).
+ */
+export function dividirPixECartao(totalCentavos: number, cartaoCentavos: number, parcelasPedido: number): { ok: true; cartao: Parte; pixCentavos: number } | { ok: false; erro: string } {
+  const c = Math.round(cartaoCentavos);
+  const pix = totalCentavos - c;
+  const minimo = (PARTE_MINIMA_CENTAVOS / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  if (!Number.isInteger(totalCentavos) || totalCentavos < 2 * PARTE_MINIMA_CENTAVOS) return { ok: false, erro: "Este pedido não pode ser dividido em Pix + cartão." };
+  if (!(c >= PARTE_MINIMA_CENTAVOS && pix >= PARTE_MINIMA_CENTAVOS)) return { ok: false, erro: `O cartão e o Pix precisam ter pelo menos ${minimo} cada.` };
+  return { ok: true, cartao: { valorCentavos: c, parcelas: Math.max(1, Math.min(parcelasPedido, Math.floor(c / PARCELA_MINIMA_CENTAVOS))) }, pixCentavos: pix };
+}
+
 /** Status que encerram uma parte sem cobrança: o grupo inteiro é desfeito. */
 export const STATUS_FALHOS = ["recusado", "abandonado", "erro", "cancelado"] as const;
 

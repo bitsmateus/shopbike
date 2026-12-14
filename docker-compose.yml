@@ -90,6 +90,7 @@ services:
       # Pix pela Rede (Passo 18): "sim" liga o QR na página do pedido
       REDE_PIX: ${REDE_PIX:-}
       REDE_PIX_AVISO_CHAVE: ${REDE_PIX_AVISO_CHAVE:-}
+      REDE_PIX_CARTAO: ${REDE_PIX_CARTAO:-}
       # vazio = vitrine, sem botão de compra (decisão de 11/12/2026)
       LOJA_COMPRAS: ${LOJA_COMPRAS:-}
       LOJA_INDEXAVEL: ${LOJA_INDEXAVEL:-}

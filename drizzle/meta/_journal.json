@@ -232,6 +232,13 @@
       "when": 1797258871209,
       "tag": "0032_pagamento_pix",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797274670502,
+      "tag": "0033_pagamento_pix_cartao",
+      "breakpoints": true
     }
   ]
 }

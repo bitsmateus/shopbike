@@ -75,6 +75,18 @@ export default async function PedidoConcluido({ params }: Props) {
           )}
           {retirada ? (
             <p className="mt-4 text-sm text-muted">Venha retirar na loja e pague na hora (Pix, cartão ou dinheiro). Leve um documento com foto.</p>
+          ) : cartao?.faltaPix && pixDisponivel() ? (
+            <div className="mt-5">
+              <p className="flex items-start gap-2 rounded-2xl bg-ok-50 p-4 text-sm" role="status">
+                <Icon name="check" className="mt-0.5 size-4 shrink-0 text-ok" />
+                <span>
+                  Cartão final {cartao.faltaPix.final} autorizado: {reais(cartao.faltaPix.cartaoCentavos)}. Falta pagar <strong>{reais(cartao.faltaPix.pixCentavos)}</strong> no Pix. O cartão só é cobrado quando o Pix for pago; sem o Pix no prazo, a autorização é cancelada.
+                </span>
+              </p>
+              <PixPedido token={token} />
+            </div>
+          ) : cartao?.faltaPix ? (
+            <p className="mt-4 text-sm text-muted">O Pix está indisponível no momento. Fale com a gente no WhatsApp que finalizamos por lá.</p>
           ) : cartao?.disponivel ? (
             <CartaoPedido
               token={token}
@@ -83,6 +95,7 @@ export default async function PedidoConcluido({ params }: Props) {
               emCurso={cartao.emCurso}
               autenticar={cartao.autenticar}
               doisCartoes={cartao.doisCartoes}
+              pixECartao={cartao.pixECartao && pixDisponivel()}
               tentativasRestantes={cartao.tentativasRestantes}
               ultimaRecusa={cartao.ultimaRecusa}
             />

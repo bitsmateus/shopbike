@@ -1,10 +1,13 @@
 /*
  * Cartão pela Rede no pedido (Passos 17 e 19). Fluxo:
- * 1. A página do pedido manda 1 ou 2 cartões; aqui eles são conferidos e vão para a Rede só em memória.
+ * 1. A página do pedido manda 1 ou 2 cartões (ou 1 cartão + Pix); aqui eles são conferidos e vão para a Rede
+ *    só em memória.
  * 2. A Rede autoriza SEM capturar (ou pede autenticação no banco, 3DS 2). As partes de uma tentativa
  *    formam uma cobrança (mesmo `grupo`; 1 cartão = grupo de 1). Se uma parte falha, as autorizadas
  *    são canceladas: nada é cobrado.
- * 3. Cobrança completa (todas as partes autorizadas): o pedido passa pelo antifraude de novo (com
+ *    Pix + cartão: o cartão é autorizado primeiro; depois a página mostra o QR do resto (./pix.ts, mesmo grupo).
+ *    Sem o Pix pago, o pedido expira e a autorização é cancelada.
+ * 3. Cobrança completa (todas as partes autorizadas e o Pix pago, se houver): o pedido passa pelo antifraude de novo (com
  *    titular, 3DS e cartões tentados). Nota boa → "Pago" e as autorizações são capturadas. Revisão →
  *    "Em análise" com as autorizações seguras.
  * 4. Na fila: aprovar captura; recusar cancela as autorizações (nada foi cobrado).
@@ -26,12 +29,14 @@ import {
   binEFinal,
   configRede,
   dividirEmDoisCartoes,
+  dividirPixECartao,
   doisCartoesLigado,
   esperaAcertoMin,
   limitador,
   MAX_ACERTOS_AUTOMATICOS,
   MAX_TENTATIVAS_PEDIDO,
   mensagemRecusaCliente,
+  pixCartaoLigado,
   recusaPorParcelas,
   redeConfigurada,
   situacaoDoGrupo,
@@ -46,8 +51,9 @@ import {
   type DadosTransacao,
   type Parte,
 } from "./regras";
+import { pixLigado } from "./pix-regras";
 
-const { pedido, pagamento, pedidoHistorico, vinculo, integracaoLog } = schema;
+const { pedido, pagamento, pagamentoPix, pedidoHistorico, vinculo, integracaoLog } = schema;
 
 function db() {
   const b = banco();
@@ -61,6 +67,10 @@ const EM_CURSO = ["enviando", "autenticando", "autorizado", "desconhecido"];
 const INDISPONIVEL = "O pagamento com cartão está indisponível no momento. Fale com a gente no WhatsApp.";
 
 export const cartaoDisponivel = () => redeConfigurada(configRede());
+/** Pix + cartão: precisa do cartão, do Pix e da chave própria */
+const pixCartaoDisponivel = () => pixCartaoLigado() && pixLigado() && cartaoDisponivel();
+/** depois do cartão autorizado, o cliente tem pelo menos isto para pagar o Pix (o QR vence 2 min antes) */
+const PRAZO_PIX_DEPOIS_DO_CARTAO_MIN = 20;
 
 const urlDaLoja = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "");
 const reaisTexto = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -89,8 +99,10 @@ const porIp = limitador();
 
 export type EntradaCartao = { cartao: CartaoEntrada; aparelho?: Aparelho3DS };
 export type EntradaDoisCartoes = { cartoes: [CartaoEntrada, CartaoEntrada]; primeiraCentavos: number; aparelho?: Aparelho3DS };
+export type EntradaPixECartao = { cartao: CartaoEntrada; cartaoCentavos: number; aparelho?: Aparelho3DS };
 export type ResultadoCartao =
-  | { ok: true; status: "pago" | "em_analise" | "verificando" }
+  /** pix: cartão autorizado, falta pagar o resto no Pix */
+  | { ok: true; status: "pago" | "em_analise" | "verificando" | "pix" }
   | { ok: true; status: "autenticar"; url: string }
   | { ok: false; erro: string };
 
@@ -99,15 +111,23 @@ export async function pagarComCartao(token: string, e: EntradaCartao, ctx: { ip?
   return cobrar(token, [e.cartao], null, e.aparelho, ctx);
 }
 
+type Divisao = { tipo: "dois"; primeiraCentavos: number } | { tipo: "pix"; cartaoCentavos: number };
+
+/** Pix + cartão (Passo 19): autoriza o cartão; o resto vai num Pix. Sem o Pix pago, a autorização é cancelada. */
+export async function pagarComPixECartao(token: string, e: EntradaPixECartao, ctx: { ip?: string; navegador?: string }): Promise<ResultadoCartao> {
+  if (!pixCartaoDisponivel()) return { ok: false, erro: "O pagamento com Pix + cartão não está disponível. Pague com um cartão só." };
+  return cobrar(token, [e.cartao], { tipo: "pix", cartaoCentavos: e.cartaoCentavos }, e.aparelho, ctx);
+}
+
 /** Cobra o pedido em 2 cartões (Passo 19): se um falhar, a autorização do outro é cancelada. */
 export async function pagarComDoisCartoes(token: string, e: EntradaDoisCartoes, ctx: { ip?: string; navegador?: string }): Promise<ResultadoCartao> {
   if (!doisCartoesLigado()) return { ok: false, erro: "O pagamento com 2 cartões não está disponível. Pague com um cartão só." };
-  return cobrar(token, e.cartoes, e.primeiraCentavos, e.aparelho, ctx);
+  return cobrar(token, e.cartoes, { tipo: "dois", primeiraCentavos: e.primeiraCentavos }, e.aparelho, ctx);
 }
 
 const ORDINAL = ["1º", "2º"];
 
-async function cobrar(token: string, entradas: CartaoEntrada[], primeiraCentavos: number | null, aparelho: Aparelho3DS | undefined, ctx: { ip?: string; navegador?: string }): Promise<ResultadoCartao> {
+async function cobrar(token: string, entradas: CartaoEntrada[], divisao: Divisao | null, aparelho: Aparelho3DS | undefined, ctx: { ip?: string; navegador?: string }): Promise<ResultadoCartao> {
   const cfg = configRede();
   if (!redeConfigurada(cfg)) return { ok: false, erro: INDISPONIVEL };
   const dois = entradas.length === 2;
@@ -134,10 +154,16 @@ async function cobrar(token: string, entradas: CartaoEntrada[], primeiraCentavos
     const limite = redeAcimaDe12x() ? 21 : LIMITE_SEM_CONFIRMACAO_REDE;
     if (p.parcelas > limite) return { ok: false as const, erro: `Parcelamento acima de ${limite}x indisponível. Fale com a gente no WhatsApp.` };
     let partes: Parte[] = [{ valorCentavos: p.total, parcelas: p.parcelas }];
-    if (dois) {
-      const d = dividirEmDoisCartoes(p.total, primeiraCentavos ?? 0, p.parcelas);
+    let pixCentavos: number | null = null;
+    if (divisao?.tipo === "dois") {
+      const d = dividirEmDoisCartoes(p.total, divisao.primeiraCentavos, p.parcelas);
       if (!d.ok) return d;
       partes = d.partes;
+    } else if (divisao?.tipo === "pix") {
+      const d = dividirPixECartao(p.total, divisao.cartaoCentavos, p.parcelas);
+      if (!d.ok) return d;
+      partes = [d.cartao];
+      pixCentavos = d.pixCentavos;
     }
     const anteriores = await tx.select({ status: pagamento.status, grupo: pagamento.grupo }).from(pagamento).where(eq(pagamento.pedidoId, p.id));
     const sit = situacoes(anteriores);
@@ -149,7 +175,7 @@ async function cobrar(token: string, entradas: CartaoEntrada[], primeiraCentavos
       const { bin, final } = binEFinal(c.numero);
       const [pg] = await tx
         .insert(pagamento)
-        .values({ pedidoId: p.id, referencia: `${p.numero}-${anteriores.length + 1 + i}`, grupo, valorCentavos: partes[i].valorCentavos, parcelas: partes[i].parcelas, bin, final, titularConfere: titularConfere(c.titular, p.contato.nome) })
+        .values({ pedidoId: p.id, referencia: `${p.numero}-${anteriores.length + 1 + i}`, grupo, valorCentavos: partes[i].valorCentavos, pixCentavos, parcelas: partes[i].parcelas, bin, final, titularConfere: titularConfere(c.titular, p.contato.nome) })
         .returning();
       pgs.push(pg);
       // todo cartão tentado entra na rede de vínculos (lista de bloqueio, "muitos cartões")
@@ -209,14 +235,14 @@ async function aplicarAutorizacao(pg: Pagamento, r: Autorizacao, ms: number, pre
       await db().update(pagamento).set({ ...base, status: "erro" }).where(eq(pagamento.id, pg.id));
       await log(pg.pedidoId, "autorizacao", "erro", r.erroConfig, ms);
       console.log(JSON.stringify({ nivel: "erro", evento: "rede.configuracao", motivo: r.erroConfig }));
-      await avaliarGrupo(pg.grupo);
+      await avaliarCobranca(pg.grupo);
       return { ok: false, erro: INDISPONIVEL };
     }
     const parcelas = recusaPorParcelas(d.mensagem, pg.parcelas);
     await db().update(pagamento).set({ ...base, status: "recusado", recusaParcelas: parcelas }).where(eq(pagamento.id, pg.id));
     await log(pg.pedidoId, "autorizacao", "aviso", `Recusado (código ${d.codigo || "-"})`, ms);
     await historico(pg.pedidoId, textoRecusa(parcelas ? `Cartão recusado pelo número de parcelas (${pg.parcelas}x)` : `Cartão recusado${prefixo ? ` (final ${pg.final})` : ""}`, d));
-    await avaliarGrupo(pg.grupo);
+    await avaliarCobranca(pg.grupo);
     return { ok: false, erro: `${prefixo}${mensagemRecusaCliente(pg.parcelas, parcelas)}` };
   }
   // sem resposta: a rotina consulta pela referência
@@ -234,7 +260,7 @@ async function aprovar(pg: Pagamento, de: string, campos: Partial<Pagamento>, tr
     .where(and(eq(pagamento.id, pg.id), eq(pagamento.status, de)))
     .returning({ id: pagamento.id });
   if (!ganhou) return { ok: true, status: "verificando" };
-  return avaliarGrupo(pg.grupo);
+  return avaliarCobranca(pg.grupo);
 }
 
 /**
@@ -244,7 +270,7 @@ async function aprovar(pg: Pagamento, de: string, campos: Partial<Pagamento>, tr
  * - senão espera a outra parte (banco ou consulta).
  * Pedido que não aguarda mais pagamento (expirou no meio) tem as autorizações canceladas.
  */
-async function avaliarGrupo(grupo: string): Promise<ResultadoCartao> {
+export async function avaliarCobranca(grupo: string): Promise<ResultadoCartao> {
   const partes = emOrdem(await db().select().from(pagamento).where(eq(pagamento.grupo, grupo)));
   if (!partes.length) return { ok: false, erro: "Pagamento não encontrado." };
   const pedidoId = partes[0].pedidoId;
@@ -254,8 +280,29 @@ async function avaliarGrupo(grupo: string): Promise<ResultadoCartao> {
     return { ok: false, erro: "O pagamento não foi concluído. Nada foi cobrado." };
   }
   if (s === "aguardando") return { ok: true, status: "verificando" };
-  const motivo =
-    partes.length === 1
+  // Pix + cartão: o cartão está autorizado; a cobrança só fecha com o Pix pago
+  const pixCentavos = partes[0].pixCentavos;
+  let pixPago: { tid: string | null; valorCentavos: number } | undefined;
+  if (pixCentavos) {
+    [pixPago] = await db()
+      .select({ tid: pagamentoPix.tid, valorCentavos: pagamentoPix.valorCentavos })
+      .from(pagamentoPix)
+      .where(and(eq(pagamentoPix.grupo, grupo), eq(pagamentoPix.status, "pago")))
+      .orderBy(asc(pagamentoPix.pagoEm))
+      .limit(1);
+    if (!pixPago) {
+      // o cliente ganha tempo para pagar o Pix (a autenticação no banco pode ter comido a reserva)
+      await db()
+        .update(pedido)
+        .set({ expiraEm: new Date(Date.now() + PRAZO_PIX_DEPOIS_DO_CARTAO_MIN * 60_000), atualizadoEm: new Date() })
+        .where(and(eq(pedido.id, pedidoId), eq(pedido.status, "aguardando_pagamento"), lt(pedido.expiraEm, new Date(Date.now() + PRAZO_PIX_DEPOIS_DO_CARTAO_MIN * 60_000))));
+      return { ok: true, status: "pix" };
+    }
+  }
+  const textoCartao = (p: Pagamento) => `${p.parcelas}x, final ${p.final}${p.tresDS ? ", com autenticação do banco (3DS)" : ""}`;
+  const motivo = pixPago
+    ? `Pix + cartão: ${reaisTexto(partes[0].valorCentavos)} autorizados no cartão (${textoCartao(partes[0])}) e ${reaisTexto(pixPago.valorCentavos)} pagos no Pix (TID ${pixPago.tid})`
+    : partes.length === 1
       ? `Cartão autorizado na Rede${partes[0].tresDS ? " com autenticação do banco (3DS)" : ""} (${partes[0].parcelas}x, final ${partes[0].final})`
       : `2 cartões autorizados na Rede: ${partes.map((p) => `${reaisTexto(p.valorCentavos)} em ${p.parcelas}x no final ${p.final}${p.tresDS ? " (3DS)" : ""}`).join(" e ")}`;
   const c = await confirmarPagamento(pedidoId, motivo, { tipo: "sistema" });
@@ -308,7 +355,7 @@ export async function resolverPagamento(id: string, o: { banco?: "ok" | "falha";
     if (mudou) {
       await log(pg.pedidoId, "consulta", "aviso", `Recusado na consulta (código ${c.dados.codigo || "-"}${c.tresDS ? `, 3DS ${c.tresDS.codigo}` : ""})`);
       await historico(pg.pedidoId, textoRecusa(veioDo3DS ? `Cartão recusado na autenticação do banco (final ${pg.final})` : `Cartão recusado (final ${pg.final})`, c.dados, c.tresDS));
-      await avaliarGrupo(pg.grupo);
+      await avaliarCobranca(pg.grupo);
     }
     return;
   }
@@ -324,7 +371,7 @@ export async function resolverPagamento(id: string, o: { banco?: "ok" | "falha";
       pg.pedidoId,
       o.banco === "falha" ? `Compra não autenticada no banco (final ${pg.final}). Nada foi cobrado.` : veioDo3DS ? `Autenticação no banco não concluída em ${AUTENTICACAO_MINUTOS} minutos (final ${pg.final}). Nada foi cobrado.` : "A Rede não tem esta transação: nada foi cobrado.",
     );
-    await avaliarGrupo(pg.grupo);
+    await avaliarCobranca(pg.grupo);
   }
 }
 
@@ -446,7 +493,7 @@ export async function rotinaCartoes(agora = new Date()) {
 /** O que a página do pedido (pelo token) precisa saber do cartão: nada do cartão em si. */
 export async function situacaoDoCartao(token: string) {
   const lista = await db()
-    .select({ id: pagamento.id, grupo: pagamento.grupo, referencia: pagamento.referencia, status: pagamento.status, parcelas: pagamento.parcelas, recusaParcelas: pagamento.recusaParcelas, final: pagamento.final, url: pagamento.urlAutenticacao })
+    .select({ id: pagamento.id, grupo: pagamento.grupo, referencia: pagamento.referencia, status: pagamento.status, valorCentavos: pagamento.valorCentavos, pixCentavos: pagamento.pixCentavos, parcelas: pagamento.parcelas, recusaParcelas: pagamento.recusaParcelas, final: pagamento.final, url: pagamento.urlAutenticacao })
     .from(pagamento)
     .innerJoin(pedido, eq(pedido.id, pagamento.pedidoId))
     .where(eq(pedido.token, token))
@@ -459,6 +506,9 @@ export async function situacaoDoCartao(token: string) {
   return {
     disponivel: cartaoDisponivel(),
     doisCartoes: doisCartoesLigado(),
+    pixECartao: pixCartaoDisponivel(),
+    /** Pix + cartão com o cartão autorizado: a página mostra o QR do resto */
+    faltaPix: sit === "completa" && partes[0].pixCentavos ? { cartaoCentavos: partes[0].valorCentavos, pixCentavos: partes[0].pixCentavos, final: partes[0].final } : null,
     emCurso: sit === "aguardando" && !falta,
     autenticar: falta ? { url: falta.url!, ordem: ORDINAL[partes.indexOf(falta)] ?? "", final: falta.final } : null,
     /** pagamentos esperando o banco ou sem resposta (a página confere antes de mostrar) */
@@ -485,6 +535,7 @@ export async function pagamentosDoPedido(pedidoId: string) {
       grupo: pagamento.grupo,
       status: pagamento.status,
       valorCentavos: pagamento.valorCentavos,
+      pixCentavos: pagamento.pixCentavos,
       parcelas: pagamento.parcelas,
       bin: pagamento.bin,
       final: pagamento.final,
@@ -582,13 +633,20 @@ export async function estornarNoCartao(pedidoId: string, valorCentavos: number, 
 
 /**
  * "Estorno pendente" de um pedido pago no cartão: cancela as autorizações que ficaram abertas ou devolve
- * o que foi capturado, e marca o estorno como feito. Auditado. Pix e pagamento na loja seguem à mão.
+ * o que foi capturado, e marca o estorno como feito. Auditado. Pix e pagamento na loja seguem à mão: no
+ * Pix + cartão, o cartão volta pela Rede e o estorno continua pendente até a equipe devolver o Pix.
+ * Pedido que continua valendo (o estorno é de um pagamento a mais: 2º Pix, ou autorização de uma cobrança
+ * que falhou e não foi cancelada): só desfaz as autorizações das cobranças que falharam; o que pagou o
+ * pedido fica.
  */
-export async function estornarPedidoNaRede(pedidoId: string, quem: QuemEstorna, ctx: { ip?: string }): Promise<{ ok: true } | { ok: false; erro: string }> {
-  const [p] = await db().select({ numero: pedido.numero, estorno: pedido.estorno }).from(pedido).where(eq(pedido.id, pedidoId));
+export async function estornarPedidoNaRede(pedidoId: string, quem: QuemEstorna, ctx: { ip?: string }): Promise<{ ok: true; aviso?: string } | { ok: false; erro: string }> {
+  const [p] = await db().select({ numero: pedido.numero, estorno: pedido.estorno, status: pedido.status }).from(pedido).where(eq(pedido.id, pedidoId));
   if (!p || p.estorno !== "pendente") return { ok: false, erro: "Este pedido não tem estorno pendente." };
+  const encerrado = p.status === "cancelado" || p.status === "bloqueado";
   let devolvido = 0;
-  const abertas = await db().select().from(pagamento).where(and(eq(pagamento.pedidoId, pedidoId), eq(pagamento.status, "autorizado")));
+  const todas = await db().select().from(pagamento).where(eq(pagamento.pedidoId, pedidoId));
+  const sit = situacoes(todas);
+  const abertas = todas.filter((a) => a.status === "autorizado" && (encerrado || sit.get(a.grupo) === "falhou"));
   for (const a of abertas) {
     if (!a.tid) continue;
     const r = await cancelar(a.tid, a.valorCentavos);
@@ -597,13 +655,26 @@ export async function estornarPedidoNaRede(pedidoId: string, quem: QuemEstorna, 
     await log(pedidoId, "cancelamento", "ok", `Autorização cancelada pelo painel (código ${r.codigo})`);
     devolvido += a.valorCentavos;
   }
-  const livre = await cartaoEstornavel(pedidoId);
+  const livre = encerrado ? await cartaoEstornavel(pedidoId) : null;
   if (livre && livre.disponivelCentavos > 0) {
     const r = await estornarNoCartao(pedidoId, livre.disponivelCentavos, "pedido recusado depois de pago", quem);
     if (!r.ok) return r;
     devolvido += livre.disponivelCentavos;
   }
   if (!devolvido) return { ok: false, erro: "Não há cartão para estornar pela Rede neste pedido. Faça a devolução no banco e marque o estorno como feito." };
+  const [pix] = await db()
+    .select({ total: sql<number>`coalesce(sum(${pagamentoPix.valorCentavos}), 0)::int` })
+    .from(pagamentoPix)
+    .where(and(eq(pagamentoPix.pedidoId, pedidoId), eq(pagamentoPix.status, "pago")));
+  if (encerrado && pix.total > 0) {
+    // TODO(confirmar): estorno do Pix pela API da Rede. Até lá, a equipe devolve no banco e marca.
+    const [s] = await db().select({ status: pedido.status }).from(pedido).where(eq(pedido.id, pedidoId));
+    await db()
+      .insert(pedidoHistorico)
+      .values({ pedidoId, de: s.status, para: s.status, motivo: `Cartão devolvido pela Rede (${reaisTexto(devolvido)}). Falta devolver ${reaisTexto(pix.total)} do Pix no banco e marcar o estorno como feito.`, quem: quem.nome, usuarioId: quem.id });
+    await registrar({ categoria: "acao", acao: "pedido.estorno", descricao: `Estornou ${reaisTexto(devolvido)} do pedido #${p.numero} no cartão, pela Rede (falta o Pix)`, usuario: quem, alvo: `pedido:${pedidoId}`, ip: ctx.ip });
+    return { ok: true, aviso: `Cartão devolvido pela Rede (${reaisTexto(devolvido)}). Falta devolver ${reaisTexto(pix.total)} do Pix no banco e marcar o estorno como feito.` };
+  }
   const [feito] = await db()
     .update(pedido)
     .set({ estorno: "feito", estornoEm: new Date(), atualizadoEm: new Date() })

@@ -163,7 +163,7 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
       if (!window.confirm("Devolver o valor ao cliente no cartão, pela Rede? Isso não pode ser desfeito.")) return;
       const r = await acoesAntifraude.estornarNaRede(id);
       if (!r.ok) return avisar(r.erro);
-      avisar("Estorno feito pela Rede. Registrado na auditoria.");
+      avisar(r.aviso ?? "Estorno feito pela Rede. Registrado na auditoria.");
       setP(await acoes.verPedido(id));
       router.refresh();
     });
@@ -283,7 +283,7 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
                 {p.cartoes.map((c) => (
                   <li key={c.referencia} className="flex flex-wrap items-baseline justify-between gap-x-3">
                     <span>
-                      <strong>{ROTULO_STATUS_PAGAMENTO[c.status] ?? c.status}</strong> · {c.bin}••••••{c.final} · {reais(c.valorCentavos)} em {c.parcelas}x{c.tresDS ? " · 3DS" : ""}
+                      <strong>{ROTULO_STATUS_PAGAMENTO[c.status] ?? c.status}</strong> · {c.bin}••••••{c.final} · {reais(c.valorCentavos)} em {c.parcelas}x{c.tresDS ? " · 3DS" : ""}{c.pixCentavos ? ` · + ${reais(c.pixCentavos)} no Pix` : ""}
                       {c.estornadoCentavos > 0 && <span className="text-ok"> · estornado {reais(c.estornadoCentavos)}{c.estornadoCentavos === c.valorCentavos ? " (total)" : ""}</span>}
                       {!c.titularConfere && <span className="text-warn"> · titular diferente</span>}
                       <span className="block text-xs text-muted">
@@ -307,7 +307,7 @@ function DetalhePedido({ id, fechar, podeAlterar, podeEstornar, simular }: { id:
                 {p.pix.map((x) => (
                   <li key={x.referencia} className="flex flex-wrap items-baseline justify-between gap-x-3">
                     <span>
-                      <strong>{ROTULO_STATUS_PIX[x.status] ?? x.status}</strong> · {reais(x.valorCentavos)}
+                      <strong>{ROTULO_STATUS_PIX[x.status] ?? x.status}</strong> · {reais(x.valorCentavos)}{x.grupo ? ` · Pix + cartão (${x.grupo})` : ""}
                       {x.pagoEm ? ` · pago em ${dataHora(x.pagoEm)}` : ` · vence ${dataHora(x.venceEm)}`}
                       <span className="block text-xs text-muted">
                         Ref. {x.referencia}

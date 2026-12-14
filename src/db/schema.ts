@@ -909,6 +909,8 @@ export const pagamento = pgTable(
     /** página do banco (3DS) enquanto a autenticação está aberta: a do 2º cartão é oferecida na volta do 1º */
     urlAutenticacao: text("url_autenticacao"),
     valorCentavos: integer("valor_centavos").notNull(),
+    /** Pix + cartão (Passo 19): quanto do pedido vai no Pix (QR com o mesmo grupo); a cobrança só fecha com ele pago */
+    pixCentavos: integer("pix_centavos"),
     parcelas: integer("parcelas").notNull(),
     /** enviando | autenticando | autorizado | capturado | cancelado | recusado | desconhecido | abandonado | erro */
     status: text("status").notNull().default("enviando"),
@@ -940,6 +942,7 @@ export const pagamento = pgTable(
     index("pagamento_grupo").on(t.grupo),
     check("pagamento_status_valido", sql`${t.status} in ('enviando', 'autenticando', 'autorizado', 'capturado', 'cancelado', 'recusado', 'desconhecido', 'abandonado', 'erro')`),
     check("pagamento_valor", sql`${t.valorCentavos} > 0`),
+    check("pagamento_pix_centavos", sql`${t.pixCentavos} is null or ${t.pixCentavos} > 0`),
     check("pagamento_estornado", sql`${t.estornadoCentavos} between 0 and ${t.valorCentavos}`),
     check("pagamento_parcelas", sql`${t.parcelas} between 1 and 21`),
     check("pagamento_cartao", sql`${t.bin} ~ '^[0-9]{6}$' and ${t.final} ~ '^[0-9]{4}$'`),
@@ -960,6 +963,8 @@ export const pagamentoPix = pgTable(
     /** referência única na Rede: número do pedido + P + tentativa (ex.: 10234P2) */
     referencia: text("referencia").notNull().unique(),
     tid: text("tid").unique(),
+    /** Pix + cartão: o grupo da cobrança no cartão que este Pix completa; null = pedido todo no Pix */
+    grupo: text("grupo"),
     valorCentavos: integer("valor_centavos").notNull(),
     /** gerando | pendente | pago | expirado | cancelado | erro */
     status: text("status").notNull().default("gerando"),
@@ -979,6 +984,7 @@ export const pagamentoPix = pgTable(
   (t) => [
     index("pagamento_pix_pedido").on(t.pedidoId),
     index("pagamento_pix_status").on(t.status),
+    index("pagamento_pix_grupo").on(t.grupo),
     check("pagamento_pix_status_valido", sql`${t.status} in ('gerando', 'pendente', 'pago', 'expirado', 'cancelado', 'erro')`),
     check("pagamento_pix_valor", sql`${t.valorCentavos} > 0`),
   ],

@@ -4,13 +4,14 @@
  * Pagamento com cartão na página do pedido (Passos 17 e 19). Os cartões vão direto para a ação do
  * servidor, que os leva à Rede em memória; aqui eles vivem só no estado do formulário e o CVV é
  * apagado ao enviar. Com 3DS, o cliente segue para a página do banco e volta para esta mesma tela;
- * com 2 cartões e 3DS nos dois, a volta do 1º oferece o banco do 2º.
+ * com 2 cartões e 3DS nos dois, a volta do 1º oferece o banco do 2º. Pix + cartão: o cartão é autorizado
+ * aqui e a página passa a mostrar o QR do resto.
  */
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { cn, reais } from "@/lib/format";
-import { dividirEmDoisCartoes, PARTE_MINIMA_CENTAVOS } from "@/modules/pagamentos";
-import { pagarComCartaoNaLoja, pagarComDoisCartoesNaLoja } from "@/modules/pagamentos/acoes-loja";
+import { dividirEmDoisCartoes, dividirPixECartao, PARTE_MINIMA_CENTAVOS } from "@/modules/pagamentos";
+import { pagarComCartaoNaLoja, pagarComDoisCartoesNaLoja, pagarComPixECartaoNaLoja } from "@/modules/pagamentos/acoes-loja";
 import { valorParcela } from "@/modules/precos/parcelamento";
 import { Icon } from "@/ui/icons";
 import { Campo } from "./pagamento";
@@ -23,9 +24,13 @@ type Props = {
   /** 2 cartões: o 1º já voltou do banco, falta confirmar o outro */
   autenticar: { url: string; ordem: string; final: string } | null;
   doisCartoes: boolean;
+  pixECartao: boolean;
   tentativasRestantes: number;
   ultimaRecusa: string | null;
 };
+
+type Modo = "um" | "dois" | "pix";
+const ROTULO_MODO: Record<Modo, string> = { um: "1 cartão", dois: "2 cartões", pix: "Pix + cartão" };
 
 type Dados = { numero: string; titular: string; validade: string; cvv: string };
 const VAZIO: Dados = { numero: "", titular: "", validade: "", cvv: "" };
@@ -42,10 +47,12 @@ const paraEnvio = (d: Dados) => {
 };
 const textoParcelas = (valor: number, parcelas: number) => (parcelas > 1 ? `${parcelas}x de ${reais(valorParcela(valor, parcelas))}` : `${reais(valor)} em 1x`);
 
-export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, autenticar, doisCartoes, tentativasRestantes, ultimaRecusa }: Props) {
+export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, autenticar, doisCartoes, pixECartao, tentativasRestantes, ultimaRecusa }: Props) {
   const router = useRouter();
-  const podeDividir = doisCartoes && totalCentavos >= 2 * PARTE_MINIMA_CENTAVOS;
-  const [dois, setDois] = useState(false);
+  const cabe = totalCentavos >= 2 * PARTE_MINIMA_CENTAVOS;
+  const modos: Modo[] = ["um", ...(cabe && doisCartoes ? (["dois"] as const) : []), ...(cabe && pixECartao ? (["pix"] as const) : [])];
+  const [modo, setModo] = useState<Modo>("um");
+  const dois = modo === "dois";
   const [c1, setC1] = useState<Dados>(VAZIO);
   const [c2, setC2] = useState<Dados>(VAZIO);
   const [primeira, setPrimeira] = useState(((Math.round(totalCentavos / 2) / 100).toFixed(2)).replace(".", ","));
@@ -81,18 +88,21 @@ export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, autentic
     return <p className="mt-4 rounded-2xl bg-snow p-4 text-sm">{ultimaRecusa ?? "O pagamento não foi concluído."} Chegou o limite de tentativas neste pedido: fale com a gente no WhatsApp.</p>;
 
   const divisao = dois ? dividirEmDoisCartoes(totalCentavos, centavosDe(primeira), parcelas) : null;
+  const comPix = modo === "pix" ? dividirPixECartao(totalCentavos, centavosDe(primeira), parcelas) : null;
 
   const enviar = (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
     if (divisao && !divisao.ok) return setErro(divisao.erro);
+    if (comPix && !comPix.ok) return setErro(comPix.erro);
     const aparelho = { colorDepth: screen.colorDepth, screenHeight: screen.height, screenWidth: screen.width, timeZoneOffset: Math.round(new Date().getTimezoneOffset() / 60) };
     const pedidoDois = dois ? { token, cartoes: [paraEnvio(c1), paraEnvio(c2)], primeiraCentavos: centavosDe(primeira), aparelho } : null;
     const pedidoUm = { token, cartao: paraEnvio(c1), aparelho };
+    const pedidoPix = modo === "pix" ? { ...pedidoUm, cartaoCentavos: centavosDe(primeira) } : null;
     setC1((d) => ({ ...d, cvv: "" }));
     setC2((d) => ({ ...d, cvv: "" }));
     comecar(async () => {
-      const r = pedidoDois ? await pagarComDoisCartoesNaLoja(pedidoDois) : await pagarComCartaoNaLoja(pedidoUm);
+      const r = pedidoDois ? await pagarComDoisCartoesNaLoja(pedidoDois) : pedidoPix ? await pagarComPixECartaoNaLoja(pedidoPix) : await pagarComCartaoNaLoja(pedidoUm);
       if (!r.ok) return setErro(r.erro);
       if (r.status === "autenticar") {
         window.location.assign(r.url);
@@ -104,21 +114,21 @@ export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, autentic
     });
   };
 
-  const botao = dois ? "Pagar com os 2 cartões" : parcelas > 1 ? `Pagar ${parcelas}x de ${reais(valorParcela(totalCentavos, parcelas))}` : `Pagar ${reais(totalCentavos)}`;
+  const botao = dois ? "Pagar com os 2 cartões" : comPix ? "Pagar no cartão e seguir para o Pix" : parcelas > 1 ? `Pagar ${parcelas}x de ${reais(valorParcela(totalCentavos, parcelas))}` : `Pagar ${reais(totalCentavos)}`;
   return (
     <form onSubmit={enviar} className="mt-5 space-y-3" aria-label="Pagar com cartão de crédito">
-      {podeDividir && (
-        <div role="radiogroup" aria-label="Quantos cartões" className="grid grid-cols-2 gap-2">
-          {[false, true].map((d) => (
+      {modos.length > 1 && (
+        <div role="radiogroup" aria-label="Como pagar" className={cn("grid gap-2", modos.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+          {modos.map((m) => (
             <button
-              key={String(d)}
+              key={m}
               type="button"
               role="radio"
-              aria-checked={dois === d}
-              onClick={() => setDois(d)}
-              className={cn("rounded-full px-4 py-2 text-sm font-semibold ring-1 transition", dois === d ? "bg-white ring-2 ring-ink" : "bg-snow ring-transparent hover:ring-line-2")}
+              aria-checked={modo === m}
+              onClick={() => setModo(m)}
+              className={cn("rounded-full px-3 py-2 text-sm font-semibold ring-1 transition", modo === m ? "bg-white ring-2 ring-ink" : "bg-snow ring-transparent hover:ring-line-2")}
             >
-              {d ? "2 cartões" : "1 cartão"}
+              {ROTULO_MODO[m]}
             </button>
           ))}
         </div>
@@ -143,6 +153,18 @@ export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, autentic
             <CamposCartao dados={c2} mudar={setC2} />
           </fieldset>
         </>
+      ) : comPix ? (
+        <>
+          <Campo label="Valor no cartão (R$)" inputMode="decimal" required value={primeira} onChange={(e) => setPrimeira(e.target.value.replace(/[^\d,]/g, "").slice(0, 12))} />
+          {comPix.ok ? (
+            <p className="text-xs text-muted">
+              Cartão: {textoParcelas(comPix.cartao.valorCentavos, comPix.cartao.parcelas)} · Pix: {reais(comPix.pixCentavos)} (o QR Code aparece depois que o cartão for autorizado)
+            </p>
+          ) : (
+            <p className="text-xs font-semibold text-danger">{comPix.erro}</p>
+          )}
+          <CamposCartao dados={c1} mudar={setC1} />
+        </>
       ) : (
         <CamposCartao dados={c1} mudar={setC1} />
       )}
@@ -159,6 +181,7 @@ export function CartaoPedido({ token, totalCentavos, parcelas, emCurso, autentic
         <Icon name="lock" className="size-3.5" /> Os dados do cartão vão direto para a Rede e não ficam salvos. Seu banco pode pedir uma confirmação no app.
       </p>
       {dois && <p className="text-xs text-muted">Se um dos cartões for recusado, a autorização do outro é cancelada e nada é cobrado.</p>}
+      {comPix && <p className="text-xs text-muted">O cartão só é cobrado quando o Pix for pago. Se o Pix não for pago no prazo, a autorização do cartão é cancelada e nada é cobrado.</p>}
     </form>
   );
 }

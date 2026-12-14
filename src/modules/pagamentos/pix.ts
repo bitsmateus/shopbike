@@ -7,6 +7,8 @@
  * 3. Pago → o pedido passa pelo antifraude (confirmarPagamento): "Pago" ou "Em análise".
  * 4. Pix pago com o pedido já cancelado (pagou depois do prazo) ou com outro Pix já pago: o pedido fica
  *    com estorno pendente e a equipe devolve (TODO(confirmar): estorno do Pix pela API da Rede).
+ * 5. Pix + cartão (Passo 19): com o cartão autorizado, o QR é do resto do pedido e leva o grupo da cobrança
+ *    no cartão. Pago → a cobrança fecha (avaliarCobranca): antifraude e captura do cartão.
  * Nenhum dado pessoal vai para o log; só códigos, status e valores.
  */
 import "server-only";
@@ -14,10 +16,11 @@ import { and, asc, count, desc, eq, inArray, isNull, lt, or } from "drizzle-orm"
 import { banco, schema } from "@/db";
 import { confirmarPagamento } from "@/modules/pedidos/repositorio";
 import { cobrarPix, consultarPix } from "./rede";
+import { avaliarCobranca } from "./repositorio";
 import { configRede, limitador, redeConfigurada } from "./regras";
 import { INTERVALO_CONSULTA_MS, MAX_PIX_POR_PEDIDO, pixLigado, referenciaPix, validadeDoQr } from "./pix-regras";
 
-const { pedido, pagamentoPix, pedidoHistorico, integracaoLog } = schema;
+const { pedido, pagamento, pagamentoPix, pedidoHistorico, integracaoLog } = schema;
 
 function db() {
   const b = banco();
@@ -58,20 +61,35 @@ export async function gerarPix(token: string, ctx: { ip?: string } = {}, agora =
       .for("update");
     if (!p) return { ok: false as const, erro: "Pedido não encontrado." };
     if (p.status !== "aguardando_pagamento") return { ok: false as const, erro: "Este pedido não está aguardando pagamento." };
-    if (p.forma !== "pix" || p.total <= 0) return { ok: false as const, erro: "Este pedido não é pago com Pix." };
-    const anteriores = await tx.select().from(pagamentoPix).where(eq(pagamentoPix.pedidoId, p.id)).orderBy(desc(pagamentoPix.criadoEm));
+    // valor e grupo: o pedido todo no Pix, ou o resto de um Pix + cartão com o cartão já autorizado
+    let valor = p.total;
+    let grupo: string | null = null;
+    if (p.forma === "cartao") {
+      const [c] = await tx
+        .select({ grupo: pagamento.grupo, pixCentavos: pagamento.pixCentavos })
+        .from(pagamento)
+        .where(eq(pagamento.pedidoId, p.id))
+        .orderBy(desc(pagamento.criadoEm))
+        .limit(1);
+      const partes = c?.pixCentavos ? await tx.select({ status: pagamento.status }).from(pagamento).where(eq(pagamento.grupo, c.grupo)) : [];
+      if (!c?.pixCentavos || !partes.every((x) => x.status === "autorizado")) return { ok: false as const, erro: "Este pedido não é pago com Pix." };
+      valor = c.pixCentavos;
+      grupo = c.grupo;
+    } else if (p.forma !== "pix" || p.total <= 0) return { ok: false as const, erro: "Este pedido não é pago com Pix." };
+    const todos = await tx.select().from(pagamentoPix).where(eq(pagamentoPix.pedidoId, p.id)).orderBy(desc(pagamentoPix.criadoEm));
+    const anteriores = todos.filter((a) => a.grupo === grupo);
     if (anteriores.some((a) => a.status === "pago")) return { ok: true as const, pago: true as const };
     const vale = anteriores.find((a) => a.status === "pendente" && a.copiaECola && a.venceEm.getTime() - agora.getTime() > 60_000);
     if (vale) return { ok: true as const, existente: vale };
     // outro processo gerando agora (dois cliques, duas abas)
     if (anteriores.some((a) => a.status === "gerando" && agora.getTime() - a.criadoEm.getTime() < 60_000)) return { ok: true as const, ocupado: p.id };
-    if (anteriores.length >= MAX_PIX_POR_PEDIDO) return { ok: false as const, erro: "Limite de QR Codes neste pedido. Fale com a gente no WhatsApp." };
+    if (todos.length >= MAX_PIX_POR_PEDIDO) return { ok: false as const, erro: "Limite de QR Codes neste pedido. Fale com a gente no WhatsApp." };
     const venceEm = validadeDoQr(p.expiraEm, agora);
     if (!venceEm) return { ok: false as const, erro: "O prazo deste pedido está acabando. Faça o pedido de novo para pagar com Pix." };
     if (ctx.ip && porIp(ctx.ip)) return { ok: false as const, erro: "Muitas tentativas. Aguarde alguns minutos e tente de novo." };
     const [novo] = await tx
       .insert(pagamentoPix)
-      .values({ pedidoId: p.id, referencia: referenciaPix(p.numero, anteriores.length + 1), valorCentavos: p.total, venceEm })
+      .values({ pedidoId: p.id, referencia: referenciaPix(p.numero, todos.length + 1), grupo, valorCentavos: valor, venceEm })
       .returning();
     return { ok: true as const, novo };
   });
@@ -159,7 +177,15 @@ async function marcarPago(x: Pix, pagadorDocumento: string | null, codigo: strin
   if (!ganhou) return;
   await log(x.pedidoId, "pix_consulta", "ok", `Pix pago (${reaisTexto(x.valorCentavos)})`);
   const pagos = await db().select({ n: count() }).from(pagamentoPix).where(and(eq(pagamentoPix.pedidoId, x.pedidoId), eq(pagamentoPix.status, "pago")));
-  const c = pagos[0].n > 1 ? null : await confirmarPagamento(x.pedidoId, `Pix pago na Rede (${reaisTexto(x.valorCentavos)}, TID ${x.tid})`, { tipo: "sistema" });
+  let c: { ok: boolean } | null = null;
+  if (pagos[0].n === 1) {
+    if (x.grupo) {
+      // Pix + cartão: fecha a cobrança (antifraude e captura do cartão). Cartão já cancelado ou pedido
+      // fora de "aguardando pagamento" → este Pix volta para o cliente.
+      const r = await avaliarCobranca(x.grupo);
+      c = { ok: r.ok && (r.status === "pago" || r.status === "em_analise") };
+    } else c = await confirmarPagamento(x.pedidoId, `Pix pago na Rede (${reaisTexto(x.valorCentavos)}, TID ${x.tid})`, { tipo: "sistema" });
+  }
   if (c?.ok) return;
   // pagou depois do prazo (pedido cancelado) ou pagou duas vezes: o dinheiro volta para o cliente
   await db().update(pedido).set({ estorno: "pendente", atualizadoEm: new Date() }).where(and(eq(pedido.id, x.pedidoId), isNull(pedido.estorno)));
@@ -219,7 +245,7 @@ export async function rotinaPix(agora = new Date()) {
 /** Cobranças Pix do pedido para o painel: status, TID e valores (nada do pagador). */
 export async function pixDoPedido(pedidoId: string) {
   return db()
-    .select({ id: pagamentoPix.id, referencia: pagamentoPix.referencia, status: pagamentoPix.status, valorCentavos: pagamentoPix.valorCentavos, tid: pagamentoPix.tid, venceEm: pagamentoPix.venceEm, pagoEm: pagamentoPix.pagoEm, codigoRetorno: pagamentoPix.codigoRetorno, mensagemRetorno: pagamentoPix.mensagemRetorno, criadoEm: pagamentoPix.criadoEm })
+    .select({ id: pagamentoPix.id, referencia: pagamentoPix.referencia, grupo: pagamentoPix.grupo, status: pagamentoPix.status, valorCentavos: pagamentoPix.valorCentavos, tid: pagamentoPix.tid, venceEm: pagamentoPix.venceEm, pagoEm: pagamentoPix.pagoEm, codigoRetorno: pagamentoPix.codigoRetorno, mensagemRetorno: pagamentoPix.mensagemRetorno, criadoEm: pagamentoPix.criadoEm })
     .from(pagamentoPix)
     .where(eq(pagamentoPix.pedidoId, pedidoId))
     .orderBy(asc(pagamentoPix.criadoEm));
