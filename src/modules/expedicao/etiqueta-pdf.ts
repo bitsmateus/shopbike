@@ -1,8 +1,8 @@
 /*
  * Etiqueta de envio em PDF, 10 × 15 cm (padrão de impressora térmica), uma página por pedido.
- * Etapa 0: etiqueta de conferência gerada aqui. TODO(etapa1): para Correios e transportadoras,
- * usar o PDF oficial que volta da pré-postagem (com código de barras e DataMatrix) e só montar
- * esta quando o serviço não tiver etiqueta própria (Entrega ShopBike).
+ * Etiqueta de conferência gerada aqui (Passo 22, sem a API dos Correios). TODO(passo 22, Correios):
+ * para Correios e transportadoras, usar o PDF oficial que volta da pré-postagem (código de barras e
+ * DataMatrix) e só montar esta quando o serviço não tiver etiqueta própria (entrega ShopBike).
  * Só servidor.
  */
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
@@ -107,7 +107,7 @@ export async function gerarEtiquetasPdf(etiquetas: DadosEtiqueta[]): Promise<Uin
     yr -= 11;
     yr = escrever(pg, r.nome, MARGEM, yr, negrito, 8, util);
     yr = escrever(pg, `${r.endereco} · ${r.cidade}/${r.uf} · CEP ${r.cep}`, MARGEM, yr, normal, 7.5, util);
-    pg.drawText("Etiqueta de exemplo (protótipo)", { x: MARGEM, y: MARGEM + 4, size: 6, font: normal, color: CINZA });
+    pg.drawText("Etiqueta de conferência ShopBike", { x: MARGEM, y: MARGEM + 4, size: 6, font: normal, color: CINZA });
   }
   return doc.save();
 }

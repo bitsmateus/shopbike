@@ -41,7 +41,7 @@ export default async function PedidoConcluido({ params }: Props) {
     [pix ? "Pix pago" : retirada ? "Pago na loja" : "Pagamento aprovado", pago],
     ["Em separação", ["em_separacao", "faturado", "enviado", "entregue"].includes(p.status)],
     ["Nota fiscal", ["faturado", "enviado", "entregue"].includes(p.status)],
-    [p.frete.tipo === "retirada" ? "Pronto para retirar" : "Enviado", ["enviado", "entregue"].includes(p.status)],
+    p.frete.tipo === "retirada" ? ["Pronto para retirar", p.status === "entregue" || Boolean(p.envio?.pronto)] : ["Enviado", ["enviado", "entregue"].includes(p.status)],
   ];
   // hoje só a hora; outro dia (link de pagamento reserva por até 7 dias) também a data
   const dia = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
@@ -144,6 +144,22 @@ export default async function PedidoConcluido({ params }: Props) {
               </li>
             ))}
           </ol>
+          {p.envio?.codigo && (
+            <div className="mt-5 rounded-[20px] bg-white p-4 ring-1 ring-line">
+              <p className="text-sm text-muted">Enviado por {p.envio.transportadora}</p>
+              <p className="mt-1 text-lg font-bold tracking-wide tabular">{p.envio.codigo}</p>
+              {p.envio.link && (
+                <a href={p.envio.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold underline underline-offset-4">
+                  Rastrear nos Correios <Icon name="chevronRight" className="size-3.5" />
+                </a>
+              )}
+            </div>
+          )}
+          {p.frete.tipo === "retirada" && p.envio?.pronto && p.status !== "entregue" && (
+            <p className="mt-5 rounded-[20px] bg-white p-4 text-sm ring-1 ring-line">
+              <strong>Seu pedido está pronto para retirar</strong> na loja. Traga um documento com foto do titular.
+            </p>
+          )}
         </div>
       )}
 

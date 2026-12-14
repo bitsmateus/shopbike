@@ -1155,3 +1155,37 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
   - no celular, as quatro opções em duas linhas;
   - dados apagados, produto de volta a rascunho e o app voltou sem a Rede.
 - **Com isso o Passo 19 fica completo** contra a Rede falsa. Continua desligado; antes de ligar, ajustar as páginas institucionais. Os TODO(confirmar) do sandbox continuam os das partes 1 e 2.
+
+## 14/12/2026 · Passo 22 (parte 1): expedição real, sem a API dos Correios
+
+- **Onde:** Pedidos → Expedição. O quadro deixa o protótipo e lê os pedidos do banco. Permissão "Expedição e etiquetas"; toda ação vai para o histórico do pedido e para a auditoria.
+- **Fluxo** (ESPECIFICACAO §5.9), uma coluna por etapa:
+  - **Separar:** pago e aprovado no antifraude → "Marcar separado" (vira Em separação);
+  - **Aguardando NF:** "Informar nota fiscal" (número digitado; vira Faturado). Com o envio à Bruning ligado, o Faturado chega sozinho, como já era;
+  - **Etiqueta:** imprimir ou baixar a etiqueta. Imprimir passa para Pronto;
+  - **Pronto:** "Despachar" pede quem leva e o código de rastreio (Correios: formato AB123456789BR) ou a minuta da transportadora (vira Enviado);
+  - **Enviado:** fica 7 dias no quadro; "Marcar entregue" (vira Entregue).
+  - **Retirada na loja:** sem etiqueta nem despacho: nota → "Pronto para retirada" → "Entregue ao titular".
+- **Arrastar** o card para a coluna seguinte faz a mesma ação; as que pedem dados (nota, despacho) abrem a ficha com o campo pronto. Não dá para voltar etapa. Tudo também funciona pelo teclado (Enter abre a ficha).
+- **Banco:** tabela `envio` (migração 0034): NF digitada, transportadora, código e as datas de separado, pronto, enviado e entregue.
+- **O cliente vê** na página do pedido: quem leva, o código e o link "Rastrear nos Correios"; na retirada, "Seu pedido está pronto para retirar".
+- **Antifraude:** se um dado entra na lista de bloqueio depois do pagamento, o pedido fica **retido** no quadro (não anda, sem etiqueta). Quem tem a permissão da fila do antifraude libera na ficha, com motivo (grava a decisão "aprovar" e a auditoria). Um bloqueio novo depois disso retém de novo.
+- **Etiqueta:** continua a de conferência (10 × 15 cm), agora com os dados do banco: NF, endereço, telefone e o código quando já houver. A oficial, com código de barras, vem com a API dos Correios.
+- **Saíram do quadro** os botões que eram só simulação: "Lista de separação" e "Gerar PLP Correios" (voltam com os Correios).
+- **Junto:** as gavetas do painel fecham com Esc (só a do topo, e não com o foco num campo, para não perder o que foi digitado).
+- **TODO(confirmar) com a ShopBike:**
+  - quem emite a NF e digita o número enquanto o envio à Bruning está desligado;
+  - "pagar na retirada": o pedido só entra no quadro depois de pago no balcão; a loja quer separar antes?
+  - o que fazer com um pedido pago retido que é fraude: hoje o antifraude só libera; cancelar e devolver um pedido pago continua manual.
+- **Fica para depois:**
+  - API dos Correios: etiqueta oficial, PLP e rastreio automático (marca Entregue sozinho);
+  - aviso ao cliente no envio (e-mail e WhatsApp, Passo 24).
+- **Testes:**
+  - unidade: etapas, ações por status, retirada, retido, NF e código de rastreio;
+  - integração (4 testes): caminho completo com rastreio e o que o cliente vê, retirada, retido e liberação, pedido sem pagar fora do quadro.
+- **Teste prático (imagem de produção, compras ligadas só no computador):**
+  - pedido com entrega: separado, NF com letra recusada, NF 12345, etiqueta em PDF, código errado recusado, despachado com AB123456789BR, cliente vendo o rastreio, entregue;
+  - pedido com retirada: NF pela ficha aberta pelo teclado, pronto para retirada, cliente vendo "pronto para retirar", entregue ao titular;
+  - auditoria com cada ação; celular;
+  - dados apagados, forma de frete de teste removida, produto de volta a rascunho e o app voltou sem compras. O estoque do item ficou no valor que a leitura da Bruning gravou (as vendas de teste nunca foram para lá).
+

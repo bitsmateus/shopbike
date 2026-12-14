@@ -61,7 +61,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 | # | Passo | Status |
 |---|---|---|
-| 22 | Pedidos, expedição, NF da Bruning, etiquetas e rastreio (Correios) | ⏳ credenciais dos Correios |
+| 22 | Pedidos, expedição, NF da Bruning, etiquetas e rastreio (Correios) | ✅ expedição real sem os Correios: quadro lendo o banco, separação, NF (Bruning ou digitada), etiqueta de conferência, despacho com código de rastreio, entregue, retirada na loja, pedido retido pelo antifraude, rastreio na página do cliente (14/12/2026); ⏳ credenciais dos Correios (etiqueta oficial, PLP e rastreio automático) |
 | 23 | Trocas e devoluções, clientes e área do cliente | ✅ área do cliente, clientes no painel (oportunidades, grupos, cadastro, fila LGPD) e trocas e devoluções (área e painel, vale-compra, estoque); ✅ decisões de 10/12/2026: só devolução e garantia (sem troca por outra peça), saldo do vale vira vale novo, lojista desligado; ⏳ fotos na troca (R2), etiqueta reversa (Correios) |
 | 24 | Notificações WhatsApp (NX) e e-mail, recuperação de carrinho e Pix | ⏳ templates aprovados na Meta |
 | 25 | Link de pagamento do vendedor, cupons, promoções, leads, avaliações | ✅ link de pagamento (só o valor ou produtos, desconto do perfil, reserva de estoque, antifraude, venda do vendedor); cupom automático e de vendedor; leads (pop-up, rodapé, exportar, revelar, excluir) e avise-me; avaliações nativas (compra verificada) e perguntas, com moderação e aggregateRating; promoções do marketing lidas do banco, com vendas no período |

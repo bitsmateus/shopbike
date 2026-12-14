@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/format";
 import { Icon } from "@/ui/icons";
 
@@ -53,8 +53,27 @@ export function useAviso() {
  * até 560px, rodapé fixo: ação destrutiva à esquerda, primária à direita.
  */
 export function Gaveta({ titulo, sub, fechar, children, rodape, largura = "max-w-[560px]" }: { titulo: React.ReactNode; sub?: React.ReactNode; fechar: () => void; children: React.ReactNode; rodape?: React.ReactNode; largura?: string }) {
+  // Esc fecha (teclado). Só a gaveta do topo, e não com o foco num campo (a busca de alguns usa Esc
+  // para limpar; e não se perde o que foi digitado). A referência evita trocar o ouvinte a cada render.
+  const refFechar = useRef(fechar);
+  const refRaiz = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    refFechar.current = fechar;
+  });
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const alvo = e.target as HTMLElement | null;
+      if (alvo?.closest("input, textarea, select, [contenteditable=true]")) return;
+      const modais = document.querySelectorAll("[aria-modal]");
+      if (modais[modais.length - 1] !== refRaiz.current) return;
+      refFechar.current();
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, []);
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal aria-label={typeof titulo === "string" ? titulo : "Detalhe"}>
+    <div ref={refRaiz} className="fixed inset-0 z-50" role="dialog" aria-modal aria-label={typeof titulo === "string" ? titulo : "Detalhe"}>
       <button className="absolute inset-0 bg-ink/20 backdrop-blur-[2px]" aria-label="Fechar" onClick={fechar} />
       <aside className={cn("drawer-in absolute inset-y-2 right-2 flex w-[calc(100%-16px)] flex-col overflow-hidden rounded-[var(--radius-card)] bg-paper shadow-[var(--shadow-pop)]", largura)}>
         <header className="flex items-start gap-3 border-b border-line p-5">

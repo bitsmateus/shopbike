@@ -1,24 +1,32 @@
 import type { Metadata } from "next";
-import { expedicao } from "@/mock/painel";
+import { connection } from "next/server";
+import { exigirUsuario, pode } from "@/modules/auth";
+import { quadroExpedicao, resumoQuadro } from "@/modules/expedicao/repositorio";
 import { Cabecalho } from "@/ui/painel/ui";
 import { QuadroExpedicao } from "./quadro";
 
 export const metadata: Metadata = { title: "Expedição" };
 
-// TODO(Passo 22, docs/ROTEIRO.md): quadro e contagens leem os pedidos do banco.
-export default function ExpedicaoPage() {
-  const n = (e: string) => expedicao.filter((x) => x.etapa === e).length;
+/*
+ * Expedição (Passo 22): quadro lendo os pedidos do banco. Pago → separação → nota fiscal → etiqueta
+ * → despacho (código de rastreio digitado) → entregue. Sem a API dos Correios por enquanto.
+ */
+export default async function ExpedicaoPage() {
+  await connection();
+  const u = await exigirUsuario();
+  const cards = await quadroExpedicao();
+  const r = await resumoQuadro(cards);
   return (
     <>
       <Cabecalho
         titulo="Expedição"
         kpis={[
-          { icon: "box", rotulo: "Para separar", valor: `${n("Separar")}` },
-          { icon: "doc", rotulo: "Aguardando NF", valor: `${n("Aguardando NF")}` },
-          { icon: "truck", rotulo: "Enviados hoje", valor: `${n("Enviado")}` },
+          { icon: "box", rotulo: "Para separar", valor: `${r.separar}` },
+          { icon: "doc", rotulo: "Aguardando NF", valor: `${r.aguardandoNf}` },
+          { icon: "truck", rotulo: "Enviados hoje", valor: `${r.enviadosHoje}` },
         ]}
       />
-      <QuadroExpedicao />
+      <QuadroExpedicao cards={cards} podeLiberar={pode(u.permissoes, "antifraude.fila")} />
     </>
   );
 }

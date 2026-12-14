@@ -889,6 +889,33 @@ export const pedidoHistorico = pgTable(
 );
 
 /**
+ * Expedição do pedido (Passo 22): o que não cabe no status. Pago → separação → faturado (NF da
+ * Bruning ou informada à mão) → etiqueta/pronto → enviado (código de rastreio) → entregue.
+ * Uma linha por pedido, criada na primeira ação da expedição.
+ */
+export const envio = pgTable(
+  "envio",
+  {
+    pedidoId: uuid("pedido_id")
+      .primaryKey()
+      .references(() => pedido.id, { onDelete: "cascade" }),
+    /** número da NF informado no painel (enquanto o envio de vendas à Bruning está desligado) */
+    nf: text("nf"),
+    separadoEm: timestamp("separado_em", { withTimezone: true }),
+    /** etiqueta impressa e embalado, ou pronto para retirada na loja */
+    prontoEm: timestamp("pronto_em", { withTimezone: true }),
+    /** quem leva (Correios, transportadora, entrega própria), informado ao despachar */
+    transportadora: text("transportadora"),
+    /** código de rastreio (Correios) ou número da minuta/coleta da transportadora */
+    codigo: text("codigo"),
+    enviadoEm: timestamp("enviado_em", { withTimezone: true }),
+    entregueEm: timestamp("entregue_em", { withTimezone: true }),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("envio_nf", sql`${t.nf} is null or ${t.nf} ~ '^[0-9]{1,9}$'`), check("envio_codigo", sql`${t.codigo} is null or length(${t.codigo}) between 3 and 40`)],
+);
+
+/**
  * Cobranças no cartão pela Rede (Passo 17): uma linha por tentativa. Nunca guarda número, CVV,
  * validade nem o nome impresso: só os 6 primeiros e os 4 últimos (rede de vínculos) e se o titular
  * confere com o comprador. Autoriza sem capturar; a captura e o cancelamento seguem o antifraude.

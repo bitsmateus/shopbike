@@ -69,7 +69,6 @@ export type Recuperacao = {
 export const recuperacoes: Recuperacao[] = [];
 
 // ---------- Expedição ----------
-export const expedicao: { pedido: string; cliente: string; itens: number; envio: string; etapa: "Separar" | "Aguardando NF" | "Etiqueta" | "Pronto" | "Enviado"; nf: boolean; obs?: string; rastreio?: string }[] = [];
 
 // ---------- Notificações ----------
 export const eventosNotificacao = [

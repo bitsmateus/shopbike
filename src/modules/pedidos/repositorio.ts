@@ -24,6 +24,7 @@ import { cupomPorCodigo, cuponsAutomaticos, historicoDoDocumento, paraRegra, uso
 import { formasAtivas, regrasGratisAtivas } from "./frete";
 import { codigoVale, saldoDoVale } from "@/modules/trocas";
 import { enviarEmail, moldeEmail, smtpConfigurado } from "@/modules/email";
+import { linkRastreio } from "@/modules/expedicao";
 import {
   avaliarCupom,
   cepNumero,
@@ -890,7 +891,17 @@ export async function pedidoPorToken(token: string) {
     estorno: p.estorno as "pendente" | "feito" | null,
     /** pedido de documento do antifraude em aberto (link da tela de envio) */
     documento: p.status === "em_analise" || p.status === "aguardando_pagamento" ? await documentoAbertoDoPedido(p.id) : null,
+    /** expedição (Passo 22): quem leva e o código, só depois de despachado; retirada: pronto na loja */
+    envio: await envioPublico(p.id, p.status as StatusPedido),
   };
+}
+
+async function envioPublico(pedidoId: string, status: StatusPedido) {
+  if (!["faturado", "enviado", "entregue"].includes(status)) return null;
+  const [e] = await db().select({ transportadora: schema.envio.transportadora, codigo: schema.envio.codigo, prontoEm: schema.envio.prontoEm }).from(schema.envio).where(eq(schema.envio.pedidoId, pedidoId)).limit(1);
+  if (!e) return null;
+  const despachado = status !== "faturado" && Boolean(e.codigo);
+  return { pronto: Boolean(e.prontoEm), transportadora: despachado ? e.transportadora : null, codigo: despachado ? e.codigo : null, link: despachado ? linkRastreio(e.transportadora, e.codigo) : null };
 }
 export type PedidoPublico = NonNullable<Awaited<ReturnType<typeof pedidoPorToken>>>;
 
