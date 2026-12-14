@@ -1073,3 +1073,13 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
   - No Easypanel e com o Caddy, o domínio chega ao app pela rede interna do Docker.
   - No computador, `docker-compose.local.yml` abre `localhost:3000`. Ele liga pelo `COMPOSE_FILE` do `.env`; as duas linhas estão no `.env.example`.
   - O Easypanel chama o Compose com `-f` explícito, então ignora o `COMPOSE_FILE`.
+
+## 14/12/2026 · Servidor sem a senha da homologação (HOMOLOG_SENHA vazia)
+
+- **Decisão do Mateus:** tirar o pop-up de usuário e senha do site no servidor (`shopbike.nxdigital.com.br`). O que importa agora é ninguém conseguir comprar.
+- **O que continua protegendo:**
+  - `LOJA_COMPRAS` vazia: sem botão de compra nem carrinho, rotas de compra voltam para a home e as ações do servidor recusam;
+  - painel com login, senha e código do autenticador;
+  - `LOJA_INDEXAVEL` vazia: o site pede aos buscadores para não indexar.
+- **Efeito colateral aceito:** `/api/saude` mostra o alerta "Homologação sem senha" (não derruba a saúde).
+- Para voltar a trancar: preencher `HOMOLOG_SENHA` na aba Ambiente e implantar.
