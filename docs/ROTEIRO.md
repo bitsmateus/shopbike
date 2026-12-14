@@ -71,7 +71,7 @@ Legenda: ✅ feito · 🔜 próximo · ⏳ depende de terceiros (ver "Pendência
 
 ## Pendências que travam passos (pedir já, em paralelo)
 
-- **Servidor da ShopBike:** a loja vai contratar um servidor novo. Até lá, tudo roda local; o servidor é necessário antes da homologação com a equipe e da virada (Passo 27).
+- ~~**Servidor da ShopBike**~~: no ar desde 11/12/2026 no Easypanel, em `https://shopbike.nxdigital.com.br` (vitrine sem compras, dados restaurados do computador, deploy automático pela `main`).
 - **DNS** de `shopbike.com.br`: decidido Cloudflare, administrado pela NX (10/12/2026); falta o acesso ao registro.br para apontar.
 - **Bruning:** respostas às perguntas de `docs/bruning/INTEGRACAO.md` (tabela de preço, vendedor do site, grade, peso, NF-e, cancelamento) para ligar o envio de vendas. O token já chegou e a leitura de produtos está ligada.
 - **Rede:** PV e token de sandbox e produção, 3DS habilitado, teste de 13x a 21x (Passo 17).
