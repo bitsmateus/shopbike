@@ -327,6 +327,21 @@ export function dividirPixECartao(totalCentavos: number, cartaoCentavos: number,
   return { ok: true, cartao: { valorCentavos: c, parcelas: Math.max(1, Math.min(parcelasPedido, Math.floor(c / PARCELA_MINIMA_CENTAVOS))) }, pixCentavos: pix };
 }
 
+/**
+ * Pix + 2 cartões: o cliente diz quanto vai em cada cartão; o resto vai no Pix. As três partes com pelo
+ * menos R$ 10,00; cada cartão com as parcelas que cabem no valor dele (como nos 2 cartões).
+ */
+export function dividirPixEDoisCartoes(totalCentavos: number, primeiraCentavos: number, segundaCentavos: number, parcelasPedido: number): { ok: true; partes: [Parte, Parte]; pixCentavos: number } | { ok: false; erro: string } {
+  const c1 = Math.round(primeiraCentavos);
+  const c2 = Math.round(segundaCentavos);
+  const pix = totalCentavos - c1 - c2;
+  const minimo = (PARTE_MINIMA_CENTAVOS / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  if (!Number.isInteger(totalCentavos) || totalCentavos < 3 * PARTE_MINIMA_CENTAVOS) return { ok: false, erro: "Este pedido não pode ser dividido em Pix + 2 cartões." };
+  if (!(c1 >= PARTE_MINIMA_CENTAVOS && c2 >= PARTE_MINIMA_CENTAVOS && pix >= PARTE_MINIMA_CENTAVOS)) return { ok: false, erro: `Cada cartão e o Pix precisam ter pelo menos ${minimo}.` };
+  const parcelas = (v: number) => Math.max(1, Math.min(parcelasPedido, Math.floor(v / PARCELA_MINIMA_CENTAVOS)));
+  return { ok: true, partes: [{ valorCentavos: c1, parcelas: parcelas(c1) }, { valorCentavos: c2, parcelas: parcelas(c2) }], pixCentavos: pix };
+}
+
 /** Status que encerram uma parte sem cobrança: o grupo inteiro é desfeito. */
 export const STATUS_FALHOS = ["recusado", "abandonado", "erro", "cancelado"] as const;
 

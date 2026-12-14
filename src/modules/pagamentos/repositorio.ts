@@ -30,6 +30,7 @@ import {
   configRede,
   dividirEmDoisCartoes,
   dividirPixECartao,
+  dividirPixEDoisCartoes,
   doisCartoesLigado,
   esperaAcertoMin,
   limitador,
@@ -100,6 +101,7 @@ const porIp = limitador();
 export type EntradaCartao = { cartao: CartaoEntrada; aparelho?: Aparelho3DS };
 export type EntradaDoisCartoes = { cartoes: [CartaoEntrada, CartaoEntrada]; primeiraCentavos: number; aparelho?: Aparelho3DS };
 export type EntradaPixECartao = { cartao: CartaoEntrada; cartaoCentavos: number; aparelho?: Aparelho3DS };
+export type EntradaPixEDoisCartoes = { cartoes: [CartaoEntrada, CartaoEntrada]; cartoesCentavos: [number, number]; aparelho?: Aparelho3DS };
 export type ResultadoCartao =
   /** pix: cartão autorizado, falta pagar o resto no Pix */
   | { ok: true; status: "pago" | "em_analise" | "verificando" | "pix" }
@@ -111,12 +113,18 @@ export async function pagarComCartao(token: string, e: EntradaCartao, ctx: { ip?
   return cobrar(token, [e.cartao], null, e.aparelho, ctx);
 }
 
-type Divisao = { tipo: "dois"; primeiraCentavos: number } | { tipo: "pix"; cartaoCentavos: number };
+type Divisao = { tipo: "dois"; primeiraCentavos: number } | { tipo: "pix"; cartoesCentavos: number[] };
 
 /** Pix + cartão (Passo 19): autoriza o cartão; o resto vai num Pix. Sem o Pix pago, a autorização é cancelada. */
 export async function pagarComPixECartao(token: string, e: EntradaPixECartao, ctx: { ip?: string; navegador?: string }): Promise<ResultadoCartao> {
   if (!pixCartaoDisponivel()) return { ok: false, erro: "O pagamento com Pix + cartão não está disponível. Pague com um cartão só." };
-  return cobrar(token, [e.cartao], { tipo: "pix", cartaoCentavos: e.cartaoCentavos }, e.aparelho, ctx);
+  return cobrar(token, [e.cartao], { tipo: "pix", cartoesCentavos: [e.cartaoCentavos] }, e.aparelho, ctx);
+}
+
+/** Pix + 2 cartões: os dois cartões autorizados (se um falha, o outro é cancelado) e depois o Pix do resto. */
+export async function pagarComPixEDoisCartoes(token: string, e: EntradaPixEDoisCartoes, ctx: { ip?: string; navegador?: string }): Promise<ResultadoCartao> {
+  if (!pixCartaoDisponivel() || !doisCartoesLigado()) return { ok: false, erro: "O pagamento com Pix + 2 cartões não está disponível. Pague com um cartão só." };
+  return cobrar(token, e.cartoes, { tipo: "pix", cartoesCentavos: e.cartoesCentavos }, e.aparelho, ctx);
 }
 
 /** Cobra o pedido em 2 cartões (Passo 19): se um falhar, a autorização do outro é cancelada. */
@@ -160,10 +168,18 @@ async function cobrar(token: string, entradas: CartaoEntrada[], divisao: Divisao
       if (!d.ok) return d;
       partes = d.partes;
     } else if (divisao?.tipo === "pix") {
-      const d = dividirPixECartao(p.total, divisao.cartaoCentavos, p.parcelas);
-      if (!d.ok) return d;
-      partes = [d.cartao];
-      pixCentavos = d.pixCentavos;
+      const [c1 = 0, c2] = divisao.cartoesCentavos;
+      if (dois) {
+        const d = dividirPixEDoisCartoes(p.total, c1, c2 ?? 0, p.parcelas);
+        if (!d.ok) return d;
+        partes = d.partes;
+        pixCentavos = d.pixCentavos;
+      } else {
+        const d = dividirPixECartao(p.total, c1, p.parcelas);
+        if (!d.ok) return d;
+        partes = [d.cartao];
+        pixCentavos = d.pixCentavos;
+      }
     }
     const anteriores = await tx.select({ status: pagamento.status, grupo: pagamento.grupo }).from(pagamento).where(eq(pagamento.pedidoId, p.id));
     const sit = situacoes(anteriores);
@@ -301,7 +317,9 @@ export async function avaliarCobranca(grupo: string): Promise<ResultadoCartao> {
   }
   const textoCartao = (p: Pagamento) => `${p.parcelas}x, final ${p.final}${p.tresDS ? ", com autenticação do banco (3DS)" : ""}`;
   const motivo = pixPago
-    ? `Pix + cartão: ${reaisTexto(partes[0].valorCentavos)} autorizados no cartão (${textoCartao(partes[0])}) e ${reaisTexto(pixPago.valorCentavos)} pagos no Pix (TID ${pixPago.tid})`
+    ? partes.length === 1
+      ? `Pix + cartão: ${reaisTexto(partes[0].valorCentavos)} autorizados no cartão (${textoCartao(partes[0])}) e ${reaisTexto(pixPago.valorCentavos)} pagos no Pix (TID ${pixPago.tid})`
+      : `Pix + 2 cartões: ${partes.map((p) => `${reaisTexto(p.valorCentavos)} no cartão (${textoCartao(p)})`).join(" e ")} autorizados e ${reaisTexto(pixPago.valorCentavos)} pagos no Pix (TID ${pixPago.tid})`
     : partes.length === 1
       ? `Cartão autorizado na Rede${partes[0].tresDS ? " com autenticação do banco (3DS)" : ""} (${partes[0].parcelas}x, final ${partes[0].final})`
       : `2 cartões autorizados na Rede: ${partes.map((p) => `${reaisTexto(p.valorCentavos)} em ${p.parcelas}x no final ${p.final}${p.tresDS ? " (3DS)" : ""}`).join(" e ")}`;
@@ -508,7 +526,7 @@ export async function situacaoDoCartao(token: string) {
     doisCartoes: doisCartoesLigado(),
     pixECartao: pixCartaoDisponivel(),
     /** Pix + cartão com o cartão autorizado: a página mostra o QR do resto */
-    faltaPix: sit === "completa" && partes[0].pixCentavos ? { cartaoCentavos: partes[0].valorCentavos, pixCentavos: partes[0].pixCentavos, final: partes[0].final } : null,
+    faltaPix: sit === "completa" && partes[0].pixCentavos ? { cartaoCentavos: partes.reduce((s, p) => s + p.valorCentavos, 0), pixCentavos: partes[0].pixCentavos, finais: partes.map((p) => p.final) } : null,
     emCurso: sit === "aguardando" && !falta,
     autenticar: falta ? { url: falta.url!, ordem: ORDINAL[partes.indexOf(falta)] ?? "", final: falta.final } : null,
     /** pagamentos esperando o banco ou sem resposta (a página confere antes de mostrar) */

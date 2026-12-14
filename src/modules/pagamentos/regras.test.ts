@@ -6,6 +6,7 @@ import {
   configRede,
   dividirEmDoisCartoes,
   dividirPixECartao,
+  dividirPixEDoisCartoes,
   doisCartoesLigado,
   pixCartaoLigado,
   situacaoDoGrupo,
@@ -178,6 +179,11 @@ describe("2 cartões (Passo 19)", () => {
     expect(dividirPixECartao(100_000, 99_500, 1)).toMatchObject({ ok: false, erro: expect.stringContaining("pelo menos") });
     expect(dividirPixECartao(100_000, 999, 1)).toMatchObject({ ok: false });
     expect(dividirPixECartao(1_999, 1_000, 1)).toMatchObject({ ok: false, erro: expect.stringContaining("não pode ser dividido") });
+    expect(dividirPixEDoisCartoes(100_000, 30_000, 20_000, 10)).toEqual({ ok: true, partes: [{ valorCentavos: 30_000, parcelas: 6 }, { valorCentavos: 20_000, parcelas: 4 }], pixCentavos: 50_000 });
+    expect(dividirPixEDoisCartoes(3_000, 1_000, 1_000, 1)).toMatchObject({ ok: true, pixCentavos: 1_000 });
+    expect(dividirPixEDoisCartoes(100_000, 50_000, 49_500, 1)).toMatchObject({ ok: false, erro: expect.stringContaining("pelo menos") });
+    expect(dividirPixEDoisCartoes(100_000, 999, 50_000, 1)).toMatchObject({ ok: false });
+    expect(dividirPixEDoisCartoes(2_999, 1_000, 1_000, 1)).toMatchObject({ ok: false, erro: expect.stringContaining("não pode ser dividido") });
     expect(pixCartaoLigado({})).toBe(false);
     expect(pixCartaoLigado({ REDE_PIX_CARTAO: "sim" })).toBe(true);
   });

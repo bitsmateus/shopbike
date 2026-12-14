@@ -9,7 +9,7 @@ import { z } from "zod";
 import { comprasLigadas, MENSAGEM_COMPRAS_FECHADAS } from "@/modules/loja/compras";
 import { contexto } from "@/modules/pedidos/borda";
 import { conferirPixDoPedido, gerarPix } from "./pix";
-import { pagarComCartao, pagarComDoisCartoes, pagarComPixECartao, type ResultadoCartao } from "./repositorio";
+import { pagarComCartao, pagarComDoisCartoes, pagarComPixECartao, pagarComPixEDoisCartoes, type ResultadoCartao } from "./repositorio";
 
 const Cartao = z.object({
   numero: z.string().max(30),
@@ -26,6 +26,8 @@ const Aparelho = z
 
 const Entrada = z.object({ token: z.string().min(10).max(100), cartao: Cartao, aparelho: Aparelho });
 const EntradaPix = z.object({ token: z.string().min(10).max(100), cartao: Cartao, cartaoCentavos: z.number().int().positive().max(100_000_000), aparelho: Aparelho });
+const Centavos = z.number().int().positive().max(100_000_000);
+const EntradaPixDois = z.object({ token: z.string().min(10).max(100), cartoes: z.tuple([Cartao, Cartao]), cartoesCentavos: z.tuple([Centavos, Centavos]), aparelho: Aparelho });
 const EntradaDois = z.object({ token: z.string().min(10).max(100), cartoes: z.tuple([Cartao, Cartao]), primeiraCentavos: z.number().int().positive().max(100_000_000), aparelho: Aparelho });
 
 const FALHOU: ResultadoCartao = { ok: false, erro: "Não foi possível processar o pagamento agora. Nada foi cobrado. Tente de novo em instantes." };
@@ -65,6 +67,19 @@ export async function pagarComPixECartaoNaLoja(bruto: unknown): Promise<Resultad
     return await pagarComPixECartao(e.data.token, { cartao: e.data.cartao, cartaoCentavos: e.data.cartaoCentavos, aparelho: e.data.aparelho }, await contexto());
   } catch {
     console.log(JSON.stringify({ nivel: "erro", evento: "rede.pagamento_falhou", pix: true }));
+    return FALHOU;
+  }
+}
+
+/** Pix + 2 cartões: os dois cartões só em memória; o QR do resto aparece depois das duas autorizações. */
+export async function pagarComPixEDoisCartoesNaLoja(bruto: unknown): Promise<ResultadoCartao> {
+  if (!comprasLigadas()) return { ok: false, erro: MENSAGEM_COMPRAS_FECHADAS };
+  const e = EntradaPixDois.safeParse(bruto);
+  if (!e.success) return { ok: false, erro: "Confira os dados dos cartões e o valor de cada um." };
+  try {
+    return await pagarComPixEDoisCartoes(e.data.token, { cartoes: e.data.cartoes, cartoesCentavos: e.data.cartoesCentavos, aparelho: e.data.aparelho }, await contexto());
+  } catch {
+    console.log(JSON.stringify({ nivel: "erro", evento: "rede.pagamento_falhou", cartoes: 2, pix: true }));
     return FALHOU;
   }
 }

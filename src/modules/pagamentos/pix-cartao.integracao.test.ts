@@ -8,7 +8,7 @@ import { redeFalsa } from "@/test/rede-falsa";
 import { esquecerToken } from "./rede";
 import { avisoDaRede, conferirPix, conferirPixDoPedido, gerarPix, rotinaPix } from "./pix";
 import { horaDeBrasilia } from "./pix-regras";
-import { estornarPedidoNaRede, pagarComCartao, pagarComPixECartao, situacaoDoCartao } from "./repositorio";
+import { estornarPedidoNaRede, pagarComCartao, pagarComPixECartao, pagarComPixEDoisCartoes, retornoDoBanco, situacaoDoCartao } from "./repositorio";
 
 /* Pix + cartão no mesmo pedido (Passo 19) contra a Rede falsa: o cartão é autorizado primeiro e só é capturado com o Pix pago. */
 const PV = `pv${Date.now()}`;
@@ -37,6 +37,11 @@ afterAll(async () => {
 beforeEach(() => {
   Object.assign(falsa.estado, { modo: "aprovar", modoPix: "gerar", falharCaptura: 0, falharCancelamento: 0, falharConsulta: 0 });
   process.env.REDE_PIX_CARTAO = "sim";
+  process.env.REDE_DOIS_CARTOES = "sim";
+  falsa.estado.modoPorFinal.clear();
+});
+afterAll(() => {
+  delete process.env.REDE_DOIS_CARTOES;
 });
 
 async function pedidoCartao(o: { revisao?: boolean } = {}) {
@@ -72,7 +77,7 @@ describe("Pix + cartão (Passo 19)", () => {
     const atual = await pedidoAtual(p.id);
     expect(atual.status).toBe("aguardando_pagamento");
     expect(atual.expiraEm!.getTime()).toBeGreaterThan(Date.now() + 19 * 60_000);
-    expect(await situacaoDoCartao(token)).toMatchObject({ emCurso: false, faltaPix: { cartaoCentavos: 30_000, pixCentavos: resto, final: "0007" } });
+    expect(await situacaoDoCartao(token)).toMatchObject({ emCurso: false, faltaPix: { cartaoCentavos: 30_000, pixCentavos: resto, finais: ["0007"] } });
     // outro cartão não entra enquanto este está autorizado
     expect(await pagarComCartao(token, { cartao }, { ip: ipUnico() })).toMatchObject({ ok: false, erro: expect.stringContaining("em andamento") });
 
@@ -195,6 +200,80 @@ describe("Pix + cartão (Passo 19)", () => {
     process.env.REDE_PIX_CARTAO = "";
     expect(await pagar(token)).toMatchObject({ ok: false, erro: expect.stringContaining("não está disponível") });
     expect(await situacaoDoCartao(token)).toMatchObject({ pixECartao: false });
+    expect(await cartoes(p.id)).toHaveLength(0);
+  });
+});
+
+describe("Pix + 2 cartões (Passo 19)", () => {
+  const OUTRO = "4111111111111111";
+  const pagarDois = (token: string, valores: [number, number] = [30_000, 20_000]) =>
+    pagarComPixEDoisCartoes(token, { cartoes: [cartao, { ...cartao, numero: OUTRO }], cartoesCentavos: valores, aparelho: { screenWidth: 1440 } }, { ip: ipUnico(), navegador: "Mozilla/5.0 (teste)" });
+
+  it("os dois cartões autorizados, depois o Pix do resto: Pago e os dois capturados", async () => {
+    const { p, token } = await pedidoCartao();
+    const resto = p.totalCentavos - 50_000;
+    expect(await pagarDois(token)).toEqual({ ok: true, status: "pix" });
+    expect((await cartoes(p.id)).map((c) => [c.valorCentavos, c.parcelas, c.final, c.status, c.pixCentavos]).sort()).toEqual([
+      [20_000, 3, "1111", "autorizado", resto],
+      [30_000, 3, "0007", "autorizado", resto],
+    ]);
+    expect(await situacaoDoCartao(token)).toMatchObject({ faltaPix: { cartaoCentavos: 50_000, pixCentavos: resto, finais: ["0007", "1111"] } });
+    const r = await gerarPix(token, { ip: ipUnico() });
+    expect(r.ok && "qr" in r && r.qr.valorCentavos).toBe(resto);
+    const [x] = await pixs(p.id);
+    expect(x.grupo).toBe(`${p.numero}-1`);
+    falsa.pagarPix(x.tid!);
+    await avisoDaRede(x.tid!);
+    expect(await pedidoAtual(p.id)).toMatchObject({ status: "pago", estorno: null });
+    expect((await cartoes(p.id)).map((c) => c.status)).toEqual(["capturado", "capturado"]);
+    expect([falsa.transacao(`${p.numero}-1`)!.status, falsa.transacao(`${p.numero}-2`)!.status]).toEqual(["captured", "captured"]);
+    const h = await historico(p.id);
+    expect(h).toMatch(/Pix \+ 2 cartões: R\$\s300,00 no cartão \(3x, final 0007\) e R\$\s200,00 no cartão \(3x, final 1111\) autorizados/);
+    expect(JSON.stringify([await cartoes(p.id), h])).not.toMatch(/5448280000000007|4111111111111111|BRUNO LIMA/);
+  });
+
+  it("2º cartão recusado: o 1º é cancelado, nada é cobrado e não há QR", async () => {
+    falsa.estado.modoPorFinal.set("1111", "recusar");
+    const { p, token } = await pedidoCartao();
+    expect(await pagarDois(token)).toMatchObject({ ok: false, erro: expect.stringContaining("2º cartão (final 1111)") });
+    expect(falsa.transacao(`${p.numero}-1`)!.status).toBe("canceled");
+    expect(await situacaoDoCartao(token)).toMatchObject({ faltaPix: null });
+    expect(await gerarPix(token, { ip: ipUnico() })).toEqual({ ok: false, erro: "Este pedido não é pago com Pix." });
+  });
+
+  it("3DS nos dois: o QR só aparece depois do 2º banco", async () => {
+    falsa.estado.modo = "3ds";
+    const { p, token } = await pedidoCartao();
+    expect(await pagarDois(token)).toMatchObject({ ok: true, status: "autenticar" });
+    const [pg1, pg2] = (await cartoes(p.id)).sort((a, b) => a.referencia.localeCompare(b.referencia));
+    falsa.autenticar(pg1.tid!, true);
+    await retornoDoBanco(token, "ok", [0], pg1.id);
+    expect(await situacaoDoCartao(token)).toMatchObject({ faltaPix: null, autenticar: { final: "1111" } });
+    expect(await gerarPix(token, { ip: ipUnico() })).toEqual({ ok: false, erro: "Este pedido não é pago com Pix." });
+    falsa.autenticar(pg2.tid!, true);
+    await retornoDoBanco(token, "ok", [0], pg2.id);
+    expect(await situacaoDoCartao(token)).toMatchObject({ faltaPix: { finais: ["0007", "1111"] } });
+    expect(await gerarPix(token, { ip: ipUnico() })).toMatchObject({ ok: true, qr: expect.anything() });
+  });
+
+  it("Pix não pago: o pedido expira e as duas autorizações são canceladas", async () => {
+    const { p, token } = await pedidoCartao();
+    await pagarDois(token);
+    await gerarPix(token, { ip: ipUnico() });
+    await db().update(schema.pedido).set({ expiraEm: new Date(Date.now() - 1000) }).where(eq(schema.pedido.id, p.id));
+    await expirarPedidos();
+    expect((await cartoes(p.id)).map((c) => c.status)).toEqual(["cancelado", "cancelado"]);
+    expect([falsa.transacao(`${p.numero}-1`)!.status, falsa.transacao(`${p.numero}-2`)!.status]).toEqual(["canceled", "canceled"]);
+  });
+
+  it("validações: três partes com o mínimo e as duas chaves ligadas", async () => {
+    const { p, token } = await pedidoCartao();
+    expect(await pagarDois(token, [30_000, p.totalCentavos - 30_500])).toMatchObject({ ok: false, erro: expect.stringContaining("pelo menos") });
+    process.env.REDE_DOIS_CARTOES = "";
+    expect(await pagarDois(token)).toMatchObject({ ok: false, erro: expect.stringContaining("não está disponível") });
+    process.env.REDE_DOIS_CARTOES = "sim";
+    process.env.REDE_PIX_CARTAO = "";
+    expect(await pagarDois(token)).toMatchObject({ ok: false, erro: expect.stringContaining("não está disponível") });
     expect(await cartoes(p.id)).toHaveLength(0);
   });
 });

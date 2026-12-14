@@ -80,7 +80,7 @@ export default async function PedidoConcluido({ params }: Props) {
               <p className="flex items-start gap-2 rounded-2xl bg-ok-50 p-4 text-sm" role="status">
                 <Icon name="check" className="mt-0.5 size-4 shrink-0 text-ok" />
                 <span>
-                  Cartão final {cartao.faltaPix.final} autorizado: {reais(cartao.faltaPix.cartaoCentavos)}. Falta pagar <strong>{reais(cartao.faltaPix.pixCentavos)}</strong> no Pix. O cartão só é cobrado quando o Pix for pago; sem o Pix no prazo, a autorização é cancelada.
+                  {cartao.faltaPix.finais.length > 1 ? `Cartões finais ${cartao.faltaPix.finais.join(" e ")} autorizados` : `Cartão final ${cartao.faltaPix.finais[0]} autorizado`}: {reais(cartao.faltaPix.cartaoCentavos)}. Falta pagar <strong>{reais(cartao.faltaPix.pixCentavos)}</strong> no Pix. {cartao.faltaPix.finais.length > 1 ? "Os cartões só são cobrados quando o Pix for pago; sem o Pix no prazo, as autorizações são canceladas." : "O cartão só é cobrado quando o Pix for pago; sem o Pix no prazo, a autorização é cancelada."}
                 </span>
               </p>
               <PixPedido token={token} />

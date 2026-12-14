@@ -1135,3 +1135,23 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
   - no celular, a opção é escolhida pelo teclado;
   - número e nome impresso não aparecem no banco nem no log;
   - dados apagados, produto de volta a rascunho e o app voltou sem a Rede.
+
+## 14/12/2026 · Passo 19 (parte 3): Pix + 2 cartões
+
+- **Onde:** 4ª opção na página do pedido com cartão: "Pix + 2 cartões". O cliente diz quanto vai em cada cartão; o resto vai no Pix. A tela começa com um terço em cada parte.
+- **Ligar:** precisa das duas chaves, `REDE_DOIS_CARTOES=sim` e `REDE_PIX_CARTAO=sim` (com `REDE_PIX=sim`). Sem uma delas, a opção não aparece e a ação recusa.
+- **Regras da divisão** (`dividirPixEDoisCartoes`, com teste): as três partes com pelo menos R$ 10,00 (pedido de pelo menos R$ 30,00); cada cartão com as parcelas que cabem no valor dele.
+- **Como cobra:** junta as duas regras que já existiam.
+  - Os dois cartões são autorizados como nos 2 cartões: se um falha, o outro é cancelado e nada é cobrado; com 3DS nos dois, a volta do 1º banco oferece o 2º.
+  - Só com os dois autorizados aparece o QR do resto ("Cartões finais 0007 e 1111 autorizados: R$ 20,00. Falta pagar R$ 16,00 no Pix").
+  - Pix pago → um antifraude e as duas capturas. Pix não pago → o pedido expira e as duas autorizações são canceladas.
+- **Banco:** nada novo. As duas linhas de `pagamento` levam o mesmo `pix_centavos`, e o QR leva o grupo da cobrança.
+- **Testes:**
+  - unidade: a divisão em três;
+  - integração contra a Rede falsa (5 testes): caminho completo, 2º cartão recusado, 3DS nos dois com o QR só depois do 2º banco, Pix não pago cancelando as duas autorizações, validações e chaves.
+- **Teste prático (imagem de produção, Rede falsa, R$ 36,00 em R$ 10,00 + R$ 10,00 + R$ 16,00 no Pix):**
+  - os dois aprovados → QR de R$ 16,00, pago → "Pedido confirmado!" e os dois capturados;
+  - 3DS nos dois → banco do 1º, banco do 2º, QR, pago → confirmado;
+  - no celular, as quatro opções em duas linhas;
+  - dados apagados, produto de volta a rascunho e o app voltou sem a Rede.
+- **Com isso o Passo 19 fica completo** contra a Rede falsa. Continua desligado; antes de ligar, ajustar as páginas institucionais. Os TODO(confirmar) do sandbox continuam os das partes 1 e 2.
