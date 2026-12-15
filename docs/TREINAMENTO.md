@@ -9,7 +9,8 @@ Para quem vai usar o painel no dia a dia. Explica o que cada área faz, a rotina
 - **Errou a senha 5 vezes:** o acesso trava por 15 minutos. Um administrador pode desbloquear antes.
 - **Esqueceu a senha:** "Esqueci minha senha" na tela de entrada manda um link por e-mail (vale 30 minutos).
 - **Perdeu o celular:** use um código de recuperação ou peça ao administrador para **Redefinir o Google Authenticator**.
-- Em **Minha conta** você troca a senha, vê onde está logado e encerra sessões de outros computadores.
+- Em **Minha conta** você troca a senha, vê onde está logado e encerra sessões de outros computadores. Em **Meus alertas** escolhe se recebe os alertas também por e-mail.
+- **O sino (no alto da tela)** mostra os alertas que o seu perfil recebe: novo pedido pago, pedido em análise no antifraude, integração com a Bruning parada e estoque baixo depois de uma venda. O número vermelho é quantos você ainda não viu; clique no alerta para ir direto à tela dele.
 
 Nunca passe sua senha ou código para outra pessoa, nem para alguém que diga ser da NX. Cada pessoa tem o seu acesso, e tudo que é sensível fica registrado com o nome de quem fez.
 

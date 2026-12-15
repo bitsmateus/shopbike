@@ -53,6 +53,10 @@ export const usuario = pgTable(
     /** último passo de 30 s aceito: o mesmo código não serve duas vezes */
     totpUltimoPasso: integer("totp_ultimo_passo").notNull().default(0),
     senhaAlteradaEm: timestamp("senha_alterada_em", { withTimezone: true }).notNull().defaultNow(),
+    /** sino do painel: alertas depois disso contam como novos (null = desde a criação do usuário) */
+    alertasLidosEm: timestamp("alertas_lidos_em", { withTimezone: true }),
+    /** recebe por e-mail os alertas internos ligados (Minha conta) */
+    alertasEmail: boolean("alertas_email").notNull().default(true),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("usuario_email_unico").on(t.email)],
@@ -1719,6 +1723,44 @@ export const notificacao = pgTable(
     index("notificacao_cliente").on(t.clienteId, t.evento, t.criadoEm),
     check("notificacao_canal", sql`${t.canal} in ('email', 'whatsapp')`),
     check("notificacao_status", sql`${t.status} in ('enviando', 'enviado', 'bloqueado', 'erro')`),
+  ],
+);
+
+/**
+ * Alertas internos para a equipe (Passo 24): novo pedido, pedido em análise, integração parada e
+ * estoque baixo. Aparecem no sino do painel para quem tem a permissão e, se ligado, vão por e-mail.
+ * Sem dado pessoal do cliente: número do pedido, valor e produto. A chave única impede repetição.
+ */
+export const alerta = pgTable(
+  "alerta",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** ex.: pedido:<id>:novo, bruning:produtos:<epoch>, estoque:<variacao>:<pedido> */
+    chave: text("chave").notNull(),
+    /** pedido_novo | pedido_analise | integracao_parada | estoque_baixo */
+    tipo: text("tipo").notNull(),
+    titulo: text("titulo").notNull(),
+    texto: text("texto").notNull(),
+    /** caminho do painel (ex.: /admin/pedidos?pedido=100026) */
+    link: text("link"),
+    /** quem vê: a permissão exigida (src/modules/auth/permissoes.ts) */
+    permissao: text("permissao").notNull(),
+    pedidoId: uuid("pedido_id").references(() => pedido.id, { onDelete: "set null" }),
+    /** null = e-mail desligado para o tipo | enviando | enviado | bloqueado | sem_destino | erro */
+    emailStatus: text("email_status"),
+    emailTentativas: integer("email_tentativas").notNull().default(0),
+    /** ids dos usuários que já receberam (a nova tentativa não repete para eles) */
+    emailFeitos: jsonb("email_feitos").$type<string[]>().notNull().default([]),
+    emailErro: text("email_erro"),
+    emailAtualizadoEm: timestamp("email_atualizado_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("alerta_chave").on(t.chave),
+    index("alerta_criado").on(t.criadoEm),
+    index("alerta_email").on(t.emailStatus),
+    check("alerta_tipo", sql`${t.tipo} in ('pedido_novo', 'pedido_analise', 'integracao_parada', 'estoque_baixo')`),
+    check("alerta_email_status", sql`${t.emailStatus} is null or ${t.emailStatus} in ('enviando', 'enviado', 'bloqueado', 'sem_destino', 'erro')`),
   ],
 );
 

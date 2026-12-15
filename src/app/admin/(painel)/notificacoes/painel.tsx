@@ -11,7 +11,8 @@ import { Card, Chip, Vazio, type Tom } from "@/ui/painel/ui";
 
 type EventoTela = { evento: Evento; rotulo: string; quando: string; ligado: boolean; assunto: string; html: string };
 
-const abas = ["Para o cliente", "Log de envios"] as const;
+const abas = ["Para o cliente", "Log de envios", "Alertas internos"] as const;
+export type AbaNotificacoes = (typeof abas)[number];
 const dataHora = (d: string) => new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const STATUS: Record<string, { texto: string; tom: Tom }> = {
   enviado: { texto: "Enviado", tom: "ok" },
@@ -20,8 +21,22 @@ const STATUS: Record<string, { texto: string; tom: Tom }> = {
   enviando: { texto: "Enviando", tom: "info" },
 };
 
-export function PainelNotificacoes({ eventos, log, smtp, bloqueadosMes }: { eventos: EventoTela[]; log: LinhaEnvio[]; smtp: boolean; bloqueadosMes: number }) {
-  const [aba, setAba] = useState<(typeof abas)[number]>("Para o cliente");
+export function PainelNotificacoes({
+  eventos,
+  log,
+  smtp,
+  bloqueadosMes,
+  abaInicial = "Para o cliente",
+  alertas,
+}: {
+  eventos: EventoTela[];
+  log: LinhaEnvio[];
+  smtp: boolean;
+  bloqueadosMes: number;
+  abaInicial?: AbaNotificacoes;
+  alertas: React.ReactNode;
+}) {
+  const [aba, setAba] = useState<AbaNotificacoes>(abaInicial);
   const [sel, setSel] = useState<Evento>(eventos[0]?.evento ?? "pagamento_aprovado");
   const [ligados, setLigados] = useState(() => Object.fromEntries(eventos.map((e) => [e.evento, e.ligado])) as Record<Evento, boolean>);
   const [erro, setErro] = useState("");
@@ -46,7 +61,7 @@ export function PainelNotificacoes({ eventos, log, smtp, bloqueadosMes }: { even
 
   return (
     <>
-      {!smtp && (
+      {!smtp && aba !== "Alertas internos" && (
         <p role="alert" className="mb-4 rounded-[var(--radius-tile)] bg-warn-50 px-4 py-3 text-sm font-semibold text-warn">
           O e-mail do servidor não está configurado (SMTP_*). Nenhum aviso sai até configurar.
         </p>
@@ -150,6 +165,7 @@ export function PainelNotificacoes({ eventos, log, smtp, bloqueadosMes }: { even
           </div>
         </Card>
       )}
+      {aba === "Alertas internos" && alertas}
       {aviso}
     </>
   );

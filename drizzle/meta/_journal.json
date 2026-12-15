@@ -253,6 +253,13 @@
       "when": 1797293723790,
       "tag": "0035_notificacao",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797336877126,
+      "tag": "0036_alerta",
+      "breakpoints": true
     }
   ]
 }

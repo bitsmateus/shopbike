@@ -61,4 +61,3 @@ export const redirects: { de: string; para: string; acessos30d: number }[] = [];
 export const importacoes: { arquivo: string; tipo: string; quando: string; linhas: number; ok: number; erros: number; status: "Concluída" | "Processando" | "Falhou" }[] = [];
 
 
-export const notificacoesInternas: { icone: "shield" | "alert" | "box" | "doc" | "whatsapp"; texto: string; quando: string; nova: boolean }[] = [];

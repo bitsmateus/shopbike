@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { exigirUsuario } from "@/modules/auth";
+import { INFO_ALERTA, TIPOS_ALERTA } from "@/modules/alertas";
+import { obterConfigAlertas, preferenciaAlertas } from "@/modules/alertas/repositorio";
+import { exigirUsuario, pode } from "@/modules/auth";
 import { SENHA_MINIMO } from "@/modules/auth/senha";
 import Link from "next/link";
 import { codigosRestantes, dispositivosDoUsuario, sessoesDoUsuario } from "@/modules/auth/sessao";
 import { CampoSenha } from "@/ui/campo-senha";
 import { Icon } from "@/ui/icons";
-import { InterruptorLocal } from "@/ui/painel/controles";
 import { Botao, Cabecalho, CampoPainel, Card, Chip } from "@/ui/painel/ui";
+import { MeusAlertas } from "./meus-alertas";
 
 export const metadata: Metadata = { title: "Minha conta" };
 
@@ -24,7 +26,7 @@ type Props = { searchParams: Promise<{ erro?: string; senha?: string; dispositiv
 export default async function ContaPage({ searchParams }: Props) {
   const u = await exigirUsuario();
   const { erro, senha, dispositivos: dispOk, codigos_restantes } = await searchParams;
-  const [sessoes, dispositivos, restantes] = await Promise.all([sessoesDoUsuario(u.id), dispositivosDoUsuario(u.id), codigosRestantes(u.id)]);
+  const [sessoes, dispositivos, restantes, preferencia, cfgAlertas] = await Promise.all([sessoesDoUsuario(u.id), dispositivosDoUsuario(u.id), codigosRestantes(u.id), preferenciaAlertas(u.id), obterConfigAlertas()]);
   const iniciais = u.nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
 
   return (
@@ -144,17 +146,7 @@ export default async function ContaPage({ searchParams }: Props) {
             </form>
           </Card>
           <Card titulo="Meus alertas">
-            {[
-              ["Pedido em análise no antifraude", true],
-              ["Integração parada", true],
-              ["Novo pedido pago", false],
-              ["Resumo do dia às 18h", true],
-            ].map(([t, on]) => (
-              <label key={t as string} className="flex items-center justify-between border-b border-black/5 py-2.5 text-sm">
-                {t} <InterruptorLocal inicial={on as boolean} rotulo={t as string} />
-              </label>
-            ))}
-            <p className="mt-2 text-xs text-muted">Alertas ainda de exemplo: ligam junto com as notificações.</p>
+            <MeusAlertas inicial={preferencia.email} alertas={TIPOS_ALERTA.filter((t) => pode(u.permissoes, INFO_ALERTA[t].permissao)).map((t) => ({ rotulo: INFO_ALERTA[t].rotulo, email: cfgAlertas.email[t] }))} />
           </Card>
         </div>
       </div>

@@ -1234,3 +1234,25 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
   - o teste mostrou que um pedido feito antes do aviso de cancelamento contava como recuperado. Corrigido e coberto por teste;
   - dados apagados, forma de frete de teste removida, produto de volta a rascunho e o app voltou sem compras.
 
+
+## 15/12/2026 · Passo 24 (parte 2): alertas internos para a equipe
+
+- **Quatro alertas** (ESPECIFICACAO §5.14, "notificações internas"), detectados por uma rotina a cada minuto a partir do estado do banco:
+  - **novo pedido pago:** o pagamento foi aprovado (inclui link de pagamento e venda pela IA; não conta o "pagar na retirada", pago no balcão). Quem vê: "Ver pedidos";
+  - **pedido em análise:** o antifraude segurou o pedido, com a nota. Quem vê: "Fila do antifraude";
+  - **integração parada:** a leitura de produtos da Bruning ficou 3 intervalos sem funcionar (a mesma regra da tela Integrações; um alerta por parada), ou uma venda desistiu das tentativas automáticas de ir para a Bruning. Só com `BRUNING_TOKEN`. Quem vê: "Usuários e configurações";
+  - **estoque baixo:** uma venda deixou a variação de um produto ativo com até N unidades à venda (padrão 2, editável). Olha só a variação vendida: avisar de todo o catálogo que já está zerado na Bruning seria ruído. Quem vê: "Editar produtos e fotos".
+- **Tabela `alerta`** (migração 0036): chave única por acontecimento (nunca repete, mesmo com duas instâncias), título, texto, link do painel e a permissão de quem vê. **Sem dado pessoal do cliente:** número do pedido, valor, forma de pagamento e produto. Pedidos e vendas: só o que aconteceu nas últimas 24 h, para subir a versão não alertar o passado.
+- **Sino do painel** deixa de ser exemplo: mostra os alertas dos últimos 7 dias que a permissão da pessoa libera, com o número de novos. Atualiza a cada minuto (com a aba aberta) e ao abrir. "Marcar todas como lidas" vale por pessoa (`usuario.alertas_lidos_em`). Cada alerta leva à tela certa (pedido, fila do antifraude, Integrações ou produto).
+- **E-mail para a equipe:** vai para os usuários ativos com a permissão do alerta. Cada tipo liga e desliga em **Configurações › Notificações › Alertas internos** (auditado, com o limite do estoque baixo). Cada pessoa pode desligar para si em **Minha conta › Meus alertas** (`usuario.alertas_email`, auditado).
+  - A decisão de mandar é tomada quando o alerta nasce: ligar depois não manda os antigos.
+  - Falha: guarda o erro sem o endereço e tenta de novo depois de 5 min, até 3 vezes, sem repetir para quem já recebeu (`email_feitos`, ids dos usuários).
+  - Sem SMTP, só o sino. A trava da homologação vale aqui também (`EMAIL_PERMITIDOS`).
+- **Saiu o card de exemplo** "Meus alertas" de Minha conta, com o "resumo do dia às 18h" que nunca existiu. Se quiserem o resumo diário, entra depois.
+- **TODO(confirmar) com a ShopBike:**
+  - quais alertas vão por e-mail no começo (hoje: em análise e integração parada ligados; novo pedido e estoque baixo só no sino);
+  - o limite do estoque baixo (2 unidades);
+  - se querem os alertas também no WhatsApp da NX (precisa do número e da API, como o monitor do Passo 7).
+- **Testes:**
+  - unidade: configuração, textos sem dado pessoal, link do e-mail, regra da integração parada e o "há 5 min";
+  - integração (5 testes): novo pedido uma vez e só no sino; em análise com e-mail para quem tem a fila (e não para quem não tem nem para quem desligou), sino e "marcar como lidas"; estoque baixo com limite e auditoria; Bruning parada uma vez por parada e nada sem token; e-mail que falha e a nova tentativa sem repetir.

@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { cn } from "@/lib/format";
 import { LogoSistema } from "@/ui/brand";
 import { Icon, type IconName } from "@/ui/icons";
-import { notificacoesInternas } from "@/mock/painel";
+import * as acoesAlertas from "@/modules/alertas/acoes";
+import type { AlertaSino } from "@/modules/alertas/repositorio";
+import { INFO_ALERTA } from "@/modules/alertas/regras";
 import { permissaoDaRota, pode } from "@/modules/auth/permissoes";
 import { areas, type Area } from "./navegacao";
 
@@ -41,8 +43,23 @@ const dock: { icon: IconName; rotulo: string; href?: string }[] = [
   { icon: "gear", rotulo: "Configurações", href: "/admin/configuracoes" },
 ];
 
-/** `contagens`: número no menu por área (href → quantidade), lido do banco no layout. */
-export function PainelShell({ children, usuario, contagens = {} }: { children: React.ReactNode; usuario: { nome: string; perfil: string; permissoes: string[] }; contagens?: Record<string, number> }) {
+export type Sino = { alertas: AlertaSino[]; novos: number };
+
+/**
+ * `contagens`: número no menu por área (href → quantidade), lido do banco no layout.
+ * `sino`: alertas internos (Passo 24); atualiza a cada minuto com a aba visível e ao abrir.
+ */
+export function PainelShell({
+  children,
+  usuario,
+  contagens = {},
+  sino: sinoInicial = { alertas: [], novos: 0 },
+}: {
+  children: React.ReactNode;
+  usuario: { nome: string; perfil: string; permissoes: string[] };
+  contagens?: Record<string, number>;
+  sino?: Sino;
+}) {
   const iniciais = usuario.nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";
   const path = usePathname();
   const [busca, setBusca] = useState(false);
@@ -50,7 +67,17 @@ export function PainelShell({ children, usuario, contagens = {} }: { children: R
   const minhasAreas = useMemo(() => areasDoPerfil(usuario.permissoes), [usuario.permissoes]);
   const meuDock = useMemo(() => dock.filter((d) => !d.href || liberado(usuario.permissoes, d.href)), [usuario.permissoes]);
   const area = areaDe(minhasAreas, path);
-  const novas = notificacoesInternas.filter((n) => n.nova).length;
+  const [sino, setSino] = useState<Sino>(sinoInicial);
+  const atualizarSino = useCallback(() => {
+    acoesAlertas.lerSino().then(setSino, () => {});
+  }, []);
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") atualizarSino();
+    }, 60_000);
+    return () => clearInterval(t);
+  }, [atualizarSino]);
+  const novas = sino.novos;
   const meusAtalhos = useMemo(() => atalhosBusca.filter((a) => liberado(usuario.permissoes, a.href)), [usuario.permissoes]);
 
   useEffect(() => {
@@ -103,9 +130,14 @@ export function PainelShell({ children, usuario, contagens = {} }: { children: R
             <button onClick={() => setBusca(true)} className="glass grid size-11 place-items-center rounded-full" aria-label="Buscar (Ctrl K)" title="Buscar (Ctrl K)">
               <Icon name="search" />
             </button>
-            <button onClick={() => setAvisos((v) => !v)} aria-expanded={avisos} className="glass relative grid size-11 place-items-center rounded-full" aria-label={novas ? `Notificações, ${novas} ${novas === 1 ? "nova" : "novas"}` : "Notificações"}>
+            <button
+              onClick={() => {
+                if (!avisos) atualizarSino();
+                setAvisos((v) => !v);
+              }}
+              aria-expanded={avisos} className="glass relative grid size-11 place-items-center rounded-full" aria-label={novas ? `Notificações, ${novas} ${novas === 1 ? "nova" : "novas"}` : "Notificações"}>
               <Icon name="bell" />
-              {novas > 0 && <span className="absolute top-3 right-3.5 size-2 rounded-full bg-red ring-2 ring-white" />}
+              {novas > 0 && <span className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-red px-1 text-[11px] font-bold text-white ring-2 ring-white">{novas > 9 ? "9+" : novas}</span>}
             </button>
             <Link href="/admin/conta" className="glass flex h-11 items-center gap-2 rounded-full pr-1.5 pl-1.5 2xl:pr-4" aria-label="Minha conta">
               <span className="grid size-9 place-items-center rounded-full bg-ink text-sm font-bold text-white">{iniciais}</span>
@@ -119,7 +151,17 @@ export function PainelShell({ children, usuario, contagens = {} }: { children: R
                 <Icon name="logout" />
               </button>
             </form>
-            {avisos && <CentralAvisos fechar={() => setAvisos(false)} />}
+            {avisos && (
+              <CentralAvisos
+                sino={sino}
+                configurar={pode(usuario.permissoes, "usuarios")}
+                fechar={() => setAvisos(false)}
+                marcarLidas={() => {
+                  setSino((s) => ({ novos: 0, alertas: s.alertas.map((a) => ({ ...a, novo: false })) }));
+                  acoesAlertas.marcarSinoLido().catch(() => {});
+                }}
+              />
+            )}
           </div>
         </div>
       </header>
@@ -177,7 +219,7 @@ export function PainelShell({ children, usuario, contagens = {} }: { children: R
   );
 }
 
-function CentralAvisos({ fechar }: { fechar: () => void }) {
+function CentralAvisos({ sino, configurar, fechar, marcarLidas }: { sino: Sino; configurar: boolean; fechar: () => void; marcarLidas: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const f = (e: MouseEvent) => {
@@ -190,26 +232,49 @@ function CentralAvisos({ fechar }: { fechar: () => void }) {
     <div ref={ref} className="glass-strong rise absolute top-[calc(100%+10px)] right-0 z-50 w-[min(380px,calc(100vw-24px))] rounded-[22px] p-2" role="dialog" aria-label="Notificações">
       <div className="flex items-center justify-between px-3 pt-2 pb-1">
         <p className="font-bold">Notificações</p>
-        {notificacoesInternas.some((n) => n.nova) && <button className="text-xs font-semibold text-muted hover:text-ink">Marcar todas como lidas</button>}
+        {sino.novos > 0 && (
+          <button onClick={marcarLidas} className="text-xs font-semibold text-muted hover:text-ink">
+            Marcar todas como lidas
+          </button>
+        )}
       </div>
-      {notificacoesInternas.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">Nenhuma notificação por enquanto.</p>}
-      <ul>
-        {notificacoesInternas.map((n) => (
-          <li key={n.texto} className="flex gap-3 rounded-2xl px-3 py-2.5 hover:bg-snow">
-            <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-snow">
-              <Icon name={n.icone} className="size-4" />
-              {n.nova && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-red ring-2 ring-white" />}
-            </span>
-            <span className="text-sm">
-              <span className={n.nova ? "font-semibold" : ""}>{n.texto}</span>
-              <span className="block text-xs text-muted">{n.quando}</span>
-            </span>
-          </li>
-        ))}
+      {sino.alertas.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">Nenhum alerta nos últimos 7 dias.</p>}
+      <ul className="max-h-[min(60vh,480px)] overflow-y-auto">
+        {sino.alertas.map((n) => {
+          const corpo = (
+            <>
+              <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-snow">
+                <Icon name={INFO_ALERTA[n.tipo].icone} className="size-4" />
+                {n.novo && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-red ring-2 ring-white" />}
+              </span>
+              <span className="min-w-0 text-sm">
+                <span className={cn("block", n.novo && "font-semibold")}>
+                  {n.titulo}
+                  {n.novo && <span className="sr-only"> (novo)</span>}
+                </span>
+                <span className="block text-xs text-ink-2">{n.texto}</span>
+                <span className="block text-xs text-muted">{n.quando}</span>
+              </span>
+            </>
+          );
+          return (
+            <li key={n.id}>
+              {n.link ? (
+                <Link href={n.link} onClick={fechar} className="flex gap-3 rounded-2xl px-3 py-2.5 hover:bg-snow">
+                  {corpo}
+                </Link>
+              ) : (
+                <div className="flex gap-3 rounded-2xl px-3 py-2.5">{corpo}</div>
+              )}
+            </li>
+          );
+        })}
       </ul>
-      <Link href="/admin/notificacoes" onClick={fechar} className="block rounded-2xl px-3 py-2.5 text-center text-sm font-semibold hover:bg-snow">
-        Configurar alertas
-      </Link>
+      {configurar && (
+        <Link href="/admin/notificacoes?aba=alertas" onClick={fechar} className="block rounded-2xl px-3 py-2.5 text-center text-sm font-semibold hover:bg-snow">
+          Configurar alertas
+        </Link>
+      )}
     </div>
   );
 }

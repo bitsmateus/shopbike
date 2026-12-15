@@ -36,6 +36,8 @@ export async function register() {
   const { rotinaRastreio } = await import("./modules/rastreio/repositorio");
   // avisos ao cliente por e-mail (Passo 24): pagamento, Pix, retirada, envio e carrinho; sem SMTP não faz nada
   const { rotinaNotificacoes } = await import("./modules/notificacoes/repositorio");
+  // alertas internos (Passo 24): sino do painel sempre; e-mail para a equipe só com SMTP
+  const { rotinaAlertas } = await import("./modules/alertas/repositorio");
   let voltas = 0;
   const rotina = async () => {
     try {
@@ -61,7 +63,7 @@ export async function register() {
     if (saidaRodando) return;
     saidaRodando = true;
     // cada uma no seu try: o CRM com erro não segura a compra da Meta/GA4 nem os e-mails, e vice-versa
-    for (const [evento, fn] of [["notificacao.rotina_falhou", () => rotinaNotificacoes()], ["nx_crm.rotina_falhou", rotinaCrm], ["rastreio.rotina_falhou", rotinaRastreio]] as const) {
+    for (const [evento, fn] of [["alerta.rotina_falhou", () => rotinaAlertas()], ["notificacao.rotina_falhou", () => rotinaNotificacoes()], ["nx_crm.rotina_falhou", rotinaCrm], ["rastreio.rotina_falhou", rotinaRastreio]] as const) {
       try {
         await fn();
       } catch (e) {
