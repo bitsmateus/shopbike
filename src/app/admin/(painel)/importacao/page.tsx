@@ -1,115 +1,106 @@
 import type { Metadata } from "next";
-import { importacoes } from "@/mock/painel";
-import { cn, numero } from "@/lib/format";
+import Link from "next/link";
+import { numero } from "@/lib/format";
+import { itensDoFeed, resumoCatalogo } from "@/modules/catalogo/exportar";
+import { itensValidos } from "@/modules/loja/feeds";
+import { urlDaLoja } from "@/modules/loja/repositorio";
+import { lojaIndexavel } from "@/modules/loja/seo";
 import { Icon, type IconName } from "@/ui/icons";
-import { Cabecalho, Card, Chip, Vazio } from "@/ui/painel/ui";
-import { AcaoEntrada, BaixarErros, ListaExportar } from "./acoes";
+import { Cabecalho, Card, Chip } from "@/ui/painel/ui";
+import { CopiarFeed } from "./acoes";
 
 export const metadata: Metadata = { title: "Importação e exportação" };
 
-const entradas: [IconName, string, string, string][] = [
-  ["doc", "Produtos e variações", "Planilha XLSX no modelo ShopBike", "Baixar modelo"],
-  ["imagem", "Fotos em lote", "ZIP com fotos nomeadas pelo código (CODIGO-1.jpg)", "Ver regra de nomes"],
-  ["tag", "Tags e etiquetas", "XLSX com código e tags", "Baixar modelo"],
-  ["users", "Clientes", "XLSX com nome, CPF, e-mail e telefone", "Baixar modelo"],
+type Saida = { tipo: string; titulo: string; desc: string; feed?: string };
+
+const LINK = "inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3.5 text-sm font-semibold ring-1 ring-black/10 hover:bg-snow";
+
+/* Como os dados entram hoje. A importação da planilha da Climba é o Passo 12 (espera a exportação da Climba). */
+const entradas: { icone: IconName; titulo: string; texto: string; href?: string; rotulo?: string }[] = [
+  { icone: "sync", titulo: "Produtos, preço e estoque", texto: "Chegam sozinhos do ERP Bruning, de hora em hora.", href: "/admin/integracoes", rotulo: "Ver integração" },
+  { icone: "imagem", titulo: "Fotos", texto: "Enviadas no cadastro de cada produto (arrastar e soltar, várias de uma vez).", href: "/admin/catalogo", rotulo: "Abrir catálogo" },
+  { icone: "doc", titulo: "Planilha da loja antiga", texto: "Descrições, fotos e endereços da Climba entram uma vez só, na migração. Aguardando a exportação da Climba." },
 ];
 
-// TODO(passo 12): histórico de importações e contagem de fotos lidos do banco.
-export default function ImportacaoPage() {
-  const ultima = importacoes.at(0);
-  const errosPeriodo = importacoes.reduce((s, i) => s + i.erros, 0);
+export default async function ImportacaoPage() {
+  const [resumo, itens] = await Promise.all([resumoCatalogo(), itensDoFeed()]);
+  const feed = itensValidos(itens);
+  const base = urlDaLoja();
+  const publico = lojaIndexavel();
+  const saidas: Saida[] = [
+    { tipo: "catalogo", titulo: "Catálogo completo", desc: "Planilha (CSV) com uma linha por variação: códigos, preços, estoque, categoria e endereço." },
+    { tipo: "fotos", titulo: "Links das fotos", desc: "Todas as fotos com o link público, na ordem de cada produto." },
+    { tipo: "duplicados", titulo: "EANs repetidos", desc: "Códigos de barras usados em mais de uma variação (o Google recusa esses itens)." },
+    { tipo: "google", titulo: "Feed Google Shopping", desc: `XML para o Merchant Center: ${numero(feed.ok.length)} itens com foto e preço.`, feed: `${base}/feeds/google.xml` },
+    { tipo: "meta", titulo: "Catálogo da Meta", desc: `CSV para Facebook e Instagram: ${numero(feed.ok.length)} itens.`, feed: `${base}/feeds/meta.csv` },
+  ];
   return (
     <>
       <Cabecalho
         titulo="Importação e exportação"
         kpis={[
-          { icon: "box", rotulo: "Última importação", valor: ultima ? `${numero(ultima.ok)} importados` : "—" },
-          { icon: "alert", rotulo: "Erros (últimos 7 dias)", valor: numero(errosPeriodo) },
-          { icon: "imagem", rotulo: "Fotos processadas", valor: numero(0) },
+          { icon: "box", rotulo: "Produtos ativos", valor: `${numero(resumo.ativos)} de ${numero(resumo.produtos)}` },
+          { icon: "imagem", rotulo: "Fotos", valor: numero(resumo.fotos) },
+          { icon: "alert", rotulo: "Ativos sem foto", valor: numero(resumo.ativosSemFoto) },
         ]}
       />
       <div className="grid gap-4 xl:grid-cols-[1.3fr_1fr]">
+        <Card titulo="Exportar">
+          <ul className="space-y-2">
+            {saidas.map((s) => (
+              <li key={s.tipo} className="tile flex flex-wrap items-center gap-3 p-3">
+                <span className="min-w-[200px] flex-1 text-sm">
+                  <span className="block font-semibold">{s.titulo}</span>
+                  <span className="text-muted">{s.desc}</span>
+                </span>
+                <span className="flex flex-wrap gap-1.5">
+                  {/* download de arquivo: <a> de propósito (o Link tentaria navegar) */}
+                  <a href={`/admin/importacao/exportar/${s.tipo}`} className={LINK}>
+                    <Icon name="download" className="size-4" /> Baixar
+                  </a>
+                  {s.feed && publico && <CopiarFeed url={s.feed} />}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+            {publico ? (
+              <>
+                <Chip tom="ok">Feeds no ar</Chip> O Google e a Meta leem os links sozinhos; o conteúdo se atualiza a cada hora.
+              </>
+            ) : (
+              <>
+                <Chip tom="neutro">Feeds desligados</Chip> Os links públicos dos feeds só funcionam quando a loja for liberada para o Google. Até lá, use o botão Baixar.
+              </>
+            )}
+          </p>
+          {feed.semFoto > 0 && (
+            <p className="mt-2 text-sm text-muted">
+              {numero(feed.semFoto)} {feed.semFoto === 1 ? "variação ativa ficou" : "variações ativas ficaram"} fora dos feeds por falta de foto.
+            </p>
+          )}
+        </Card>
         <Card titulo="Importar">
-          <label className="grid cursor-pointer place-items-center rounded-[var(--radius-card)] border-2 border-dashed border-line-2 bg-snow p-8 text-center hover:bg-white">
-            <span>
-              <span className="mx-auto grid size-14 place-items-center rounded-full bg-ink text-white">
-                <Icon name="arrowUp" />
-              </span>
-              <span className="mt-3 block font-semibold">Arraste a planilha ou o ZIP de fotos</span>
-              <span className="text-sm text-muted">XLSX até 50 MB · ZIP até 2 GB · processamento em segundo plano, sem travar o painel</span>
-            </span>
-            <input type="file" className="sr-only" />
-          </label>
-          <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-            {entradas.map(([i, t, d, a]) => (
-              <li key={t} className="tile flex gap-3 p-3">
+          <ul className="space-y-2">
+            {entradas.map((e) => (
+              <li key={e.titulo} className="tile flex gap-3 p-3">
                 <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white ring-1 ring-line">
-                  <Icon name={i} className="size-4" />
+                  <Icon name={e.icone} className="size-4" />
                 </span>
                 <span className="text-sm">
-                  <span className="block font-semibold">{t}</span>
-                  <span className="text-muted">{d}</span>
-                  <span className="block">
-                    <AcaoEntrada rotulo={a} />
-                  </span>
+                  <span className="block font-semibold">{e.titulo}</span>
+                  <span className="text-muted">{e.texto}</span>
+                  {e.href && (
+                    <Link href={e.href} className="-mx-2 mt-1 flex min-h-8 w-fit items-center gap-1 rounded-full px-2 text-[13px] font-semibold text-ink hover:bg-white">
+                      {e.rotulo} <Icon name="chevronRight" className="size-3.5" />
+                    </Link>
+                  )}
                 </span>
               </li>
             ))}
           </ul>
         </Card>
-        <Card titulo="Exportar">
-          <ListaExportar />
-        </Card>
       </div>
-
-      <Card titulo="Histórico" className="mt-4 overflow-hidden">
-        {importacoes.length === 0 ? (
-          <Vazio icone="doc" titulo="Nenhuma importação ainda" texto="Planilhas e ZIPs de fotos enviados aparecem aqui, com o andamento e os erros." />
-        ) : (
-        <div className="-mx-4 overflow-x-auto">
-          <table className="tabela min-w-[820px]">
-            <thead>
-              <tr>
-                <th>Arquivo</th>
-                <th>Tipo</th>
-                <th>Quando</th>
-                <th>Progresso</th>
-                <th className="text-right">Erros</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {importacoes.map((i) => {
-                const processando = i.status === "Processando";
-                const comErros = !processando && i.erros > 0;
-                const feitos = i.ok + i.erros;
-                return (
-                  <tr key={i.arquivo}>
-                    <td className="font-semibold">{i.arquivo}</td>
-                    <td>{i.tipo}</td>
-                    <td className="tabular">{i.quando}</td>
-                    <td className="w-56">
-                      {/* barra com trecho âmbar proporcional aos erros */}
-                      <div role="progressbar" aria-valuenow={feitos} aria-valuemin={0} aria-valuemax={i.linhas} aria-label={`${i.arquivo}: ${numero(feitos)} de ${numero(i.linhas)}`} className="flex h-2 overflow-hidden rounded-full bg-fundo-painel">
-                        <span className={cn("h-full", processando ? "bg-info" : "bg-ok")} style={{ width: `${i.linhas ? (i.ok / i.linhas) * 100 : 0}%` }} />
-                        <span className="h-full bg-warn-400" style={{ width: `${i.linhas ? (i.erros / i.linhas) * 100 : 0}%` }} />
-                      </div>
-                      <span className="text-xs text-muted tabular">
-                        {numero(feitos)} de {numero(i.linhas)}
-                      </span>
-                    </td>
-                    <td className="text-right">{i.erros > 0 ? <BaixarErros qtd={i.erros} arquivo={i.arquivo} /> : <span className="text-muted">0</span>}</td>
-                    <td>
-                      <Chip tom={processando ? "info" : comErros ? "warn" : "ok"}>{processando ? "Processando" : comErros ? "Concluída com erros" : "Concluída"}</Chip>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        )}
-      </Card>
     </>
   );
 }

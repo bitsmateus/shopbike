@@ -22,7 +22,7 @@ const COOKIE_SESSAO = "sb_sessao"; // mesmo nome de src/modules/auth/sessao.ts
 // telas de antes do login (a 2ª etapa confere o próprio cookie de desafio no servidor)
 const ABERTAS_NO_PAINEL = ["/admin/login", "/admin/verificacao", "/admin/configurar-autenticador", "/admin/esqueci-senha", "/admin/redefinir-senha"];
 // rotas que devolvem arquivo conferem a permissão sozinhas e respondem 403 (não uma tela)
-const ROTAS_DE_ARQUIVO = /\/(exportar|etiquetas)$/;
+const ROTAS_DE_ARQUIVO = /\/(exportar|etiquetas)(\/[a-z-]+)?$/;
 
 function iguais(a: string, b: string) {
   // comparação em tempo constante para não vazar o tamanho do acerto

@@ -1281,3 +1281,21 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - Reaproveita as buscas das telas de Pedidos e Catálogo; a de clientes é uma consulta curta própria (a da tela calcula os segmentos de todos os clientes, pesada para cada tecla).
 - Corrigida a lupa da busca, que aparecia gigante (o ícone perdia o tamanho padrão ao receber só a cor).
 - **Testes:** integração (número com #, CPF formatado, SKU; grupos por permissão; busca curta não procura) e prático no navegador (Ctrl K, sem resultado, Enter abre o produto).
+
+## 15/12/2026 · Exportação do catálogo e feeds do Google e da Meta
+
+- **Importação e exportação deixa de ser demonstração na parte de exportar.** Cinco arquivos, só para quem tem "Editar produtos e fotos", e cada download fica na auditoria:
+  - catálogo completo (CSV, uma linha por variação, todos os status: códigos da loja e da Bruning, EAN, preços, estoque, reservado, disponível, fotos, endereço);
+  - links das fotos (o maior tamanho gerado de cada foto);
+  - EANs repetidos (o SKU já é único no banco; EAN repetido faz o Google recusar o item).
+  - feed do Google Shopping (XML) e catálogo da Meta (CSV), para baixar.
+- **Feeds públicos** em `/feeds/google.xml` e `/feeds/meta.csv`, com cache de 1 hora. **Só respondem quando a loja estiver liberada para o Google (`LOJA_INDEXAVEL=sim`)**; antes disso dão 404, para não expor preços e estoque de uma loja que ainda não abriu.
+- **Regras do feed** (as mesmas para os dois):
+  - entra a variação ativa de produto ativo e à venda (sem "sob consulta"), **com foto e preço**; a tela mostra quantas ficaram de fora por falta de foto;
+  - id = SKU, agrupadas pelo produto (item_group_id = endereço do produto);
+  - "preço de" maior que o preço vira preço cheio + preço promocional;
+  - EAN só vai se tiver 8, 12, 13 ou 14 dígitos; sem EAN válido, o Google recebe `identifier_exists = no` (EAN errado é pior que nenhum);
+  - seminova vai como usada; categoria vai como a trilha ("Bicicletas > Mountain Bike").
+- **Planilhas em CSV** (abre no Excel em português: ";", BOM, vírgula decimal), não XLSX: sem biblioteca nova e igual às outras exportações do painel. Texto que viraria fórmula no Excel entra com apóstrofo; no feed da Meta, lido por máquina, não.
+- **Importar:** a tela agora diz como os dados entram de verdade (Bruning de hora em hora; fotos no cadastro do produto). A importação da planilha da Climba continua no Passo 12, à espera da exportação da Climba. Saíram o histórico e os números fictícios.
+- **Testes:** unidade (aspas, fórmula, BOM, GTIN, promoção, sem foto fora, escape do XML) e integração (feed com foto, EAN e link; planilhas; EAN repetido); prático no navegador (5 downloads, feeds 404 com a loja fechada, auditoria).

@@ -16,7 +16,7 @@ Tempo estimado: 2 a 3 dias, dividido entre as pessoas.
 
 - **não dá para pagar de verdade.** Os pedidos ficam "Aguardando pagamento" e são cancelados sozinhos em 30 minutos. Para seguir o teste, o painel tem o botão **Simular pagamento** dentro do pedido (só existe na homologação, e fica registrado);
 - **não há envio pelos Correios.** Use **Simular envio** e **Simular entrega** no pedido;
-- estas telas ainda são de demonstração e **não entram no teste**: Importação e exportação e Conteúdo. Também ficam de fora as do menu marcadas como fase 2 (Oficina e pós-venda, Seminovas, Afiliados, Vendedores e metas). Configurações entra inteira: a aba Loja grava os dados da loja e as outras mostram o estado do servidor.
+- a tela Conteúdo ainda é de demonstração e **não entra no teste**. Em Importação e exportação, só a parte de exportar entra (a importação da planilha da Climba espera o Passo 12). Também ficam de fora as do menu marcadas como fase 2 (Oficina e pós-venda, Seminovas, Afiliados, Vendedores e metas). Configurações entra inteira: a aba Loja grava os dados da loja e as outras mostram o estado do servidor.
 
 **Preparação (a NX faz com o administrador da ShopBike no 1º dia):**
 
