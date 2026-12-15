@@ -1189,3 +1189,48 @@ Revisão das pendências desde a parte 1. Cada item abaixo deixa de ser **[A CON
   - auditoria com cada ação; celular;
   - dados apagados, forma de frete de teste removida, produto de volta a rascunho e o app voltou sem compras. O estoque do item ficou no valor que a leitura da Bruning gravou (as vendas de teste nunca foram para lá).
 
+## 14/12/2026 · Passo 24 (parte 1): avisos ao cliente por e-mail e recuperação de vendas
+
+O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsApp da NX (depois dos templates aprovados na Meta, usando os mesmos eventos).
+
+- **Avisos por e-mail** (ESPECIFICACAO §5.14), mandados por uma rotina a cada minuto (sem SMTP não faz nada):
+  - **pagamento aprovado:** pago e aprovado no antifraude (pedido em análise só recebe quando for aprovado). Não vale para "pagar na retirada", que é pago no balcão;
+  - **lembrete do Pix:** 10 min depois de gerar o Pix, se ainda não foi pago e faltam 5 min ou mais para vencer (o pedido vence em 30 min). No Pix + cartão, avisa que o cartão só é cobrado quando o Pix for pago;
+  - **pedido cancelado sem pagamento:** quando a rotina cancela por prazo (cancelamento da equipe ou do antifraude não manda);
+  - **reserva para pagar na retirada:** logo depois do pedido, com o prazo da reserva;
+  - **pronto para retirada** e **pedido enviado** (com transportadora, código de rastreio, prazo e NF): saem das ações da Expedição (Passo 22);
+  - **carrinho abandonado:** ver abaixo.
+- **Cada aviso sai uma vez** (tabela `notificacao`, migração 0035, chave única por pedido e aviso) e **só para o que aconteceu nas últimas 24 h**. Ligar um aviso ou subir uma versão não manda e-mail de pedido antigo nem de pedido migrado.
+- **Falha no envio:** grava o erro sem o endereço, tenta de novo depois de 5 min, até 3 vezes. A rotina para no primeiro erro (SMTP com problema) e continua na volta seguinte.
+- **LGPD:** a tabela não guarda e-mail nem texto. O destino sai do pedido ou do cliente na hora do envio, e o log e o painel mostram só o número do pedido. A trava da homologação continua: fora da produção, só recebem os endereços de `EMAIL_PERMITIDOS`. Os outros ficam como "Retido (homologação)".
+- **Carrinho abandonado só para cliente logado que aceitou ofertas por e-mail** (o lembrete é marketing). O carrinho passa a guardar o cliente que mexeu nele logado (`carrinho.cliente_id`).
+  - Sai 1 h depois da última mudança (até 24 h), com os itens que ainda estão à venda e com estoque, sem preço (o preço é conferido no carrinho).
+  - Não sai se o cliente fez um pedido depois, e no máximo um lembrete a cada 7 dias por cliente.
+  - O link `/carrinho/voltar/<id>` abre o mesmo carrinho em outro aparelho. Só vale para carrinho de cliente: o id é aleatório e não serve para abrir carrinho de visitante.
+  - O rodapé diz como parar de receber (Minha conta › Meus dados).
+  - Visitante que só digitou o e-mail no checkout não recebe: guardar o e-mail antes de o pedido existir, sem aceite, seria contato sem base na LGPD.
+- **Painel:**
+  - **Configurações › Notificações** deixa o protótipo: liga e desliga cada aviso por e-mail (permissão da tela, auditado), mostra a prévia do e-mail com dados fictícios e o log de envios do banco. A aba "Alertas internos" saiu até os alertas existirem;
+  - **Marketing › Recuperação de vendas** deixa o protótipo: lembretes dos últimos 30 dias (Pix, pedido cancelado e carrinho, só o primeiro nome do cliente), recuperados e valor recuperado.
+- **Recuperado** = pedido pago em até 7 dias depois do lembrete: no Pix, o próprio pedido; no pedido cancelado e no carrinho, um pedido do cliente feito depois do aviso (um pedido que já existia não conta).
+- **Ficaram de fora desta parte:**
+  - e-mail de "nota fiscal emitida": a nota vai no e-mail de envio, e um e-mail a mais logo antes do envio seria ruído;
+  - "saiu para entrega": depende do rastreio dos Correios (Passo 22);
+  - "troca atualizada": já sai desde o Passo 23;
+  - textos editáveis no painel: entram junto com a escolha dos templates do WhatsApp;
+  - alertas internos (novo pedido, em análise, integração parada, estoque baixo);
+  - botão "refazer o pedido" no e-mail de cancelado.
+- **TODO(confirmar) com a ShopBike:**
+  - a espera do lembrete de carrinho (1 h) e o intervalo de 7 dias;
+  - se querem o e-mail de nota emitida separado.
+- **Testes:**
+  - unidade: configuração, textos de cada aviso, lista de itens, horário de São Paulo e erro sem e-mail;
+  - integração (8 testes): pagamento aprovado e enviado uma vez cada; Pix só depois de 10 min e não se estiver vencendo; cancelado por prazo sim e pela equipe não; pagar na retirada; falha com nova tentativa; aviso desligado e religado com auditoria; carrinho (aceite, espera, 7 dias, link); recuperação.
+- **Teste prático (imagem de produção, compras ligadas só no computador; trava de e-mail fechando tudo, nenhum e-mail saiu):**
+  - cliente logado pôs um item no carrinho (carrinho ficou ligado a ele) e, parado, gerou o lembrete;
+  - 2 pedidos com Pix e 1 com pagar na retirada. A rotina de verdade gerou os 7 avisos: carrinho, lembrete do Pix, cancelado por prazo, reserva, pagamento aprovado, enviado com rastreio e pronto para retirada. O pedido pago no balcão não recebeu "pagamento aprovado";
+  - painel: interruptores pelo mouse e pelo teclado, com auditoria; prévia de cada e-mail; log; celular;
+  - o link do carrinho abriu o carrinho num navegador sem login; um id inventado não abre nada;
+  - o teste mostrou que um pedido feito antes do aviso de cancelamento contava como recuperado. Corrigido e coberto por teste;
+  - dados apagados, forma de frete de teste removida, produto de volta a rascunho e o app voltou sem compras.
+

@@ -7,6 +7,7 @@
  */
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { clienteLogado } from "@/modules/clientes/sessao";
 import { comprasLigadas, MENSAGEM_COMPRAS_FECHADAS } from "@/modules/loja/compras";
 import { variacaoIdsPorSku } from "@/modules/loja/repositorio";
 import { aparelho, comDestinatario, Contato, contexto, Endereco, type EnderecoEntrada, https, rastreio, UFS } from "./borda";
@@ -29,6 +30,13 @@ async function idOuNovo() {
   (await cookies()).set(COOKIE, novo, { httpOnly: true, secure: await https(), sameSite: "lax", path: "/", maxAge: DIAS * 86_400 });
   await aparelho();
   return novo;
+}
+
+/** Cliente logado: o carrinho fica ligado a ele (lembrete de carrinho por e-mail, Passo 24). */
+async function vincularSeLogado(id: string | null) {
+  if (!id) return;
+  const c = await clienteLogado();
+  if (c) await repo.vincularCarrinho(id, c.id);
 }
 
 const Escolha = z
@@ -62,7 +70,10 @@ export async function adicionarAoCarrinho(sku: string, qtd: number): Promise<Res
   if (!s.success || !q.success) return responder({ ok: false, erro: "Quantidade inválida." });
   const variacaoId = (await variacaoIdsPorSku([s.data])).get(s.data);
   if (!variacaoId) return responder({ ok: false, erro: "Este produto não está mais à venda." });
-  return responder(await repo.adicionarItem(await idOuNovo(), variacaoId, q.data));
+  const id = await idOuNovo();
+  const r = await repo.adicionarItem(id, variacaoId, q.data);
+  if (r.ok) await vincularSeLogado(id);
+  return responder(r);
 }
 
 /** Carrinho que ficou no navegador (antes do Passo 16): entra no do servidor uma vez. */
@@ -79,6 +90,7 @@ export async function trazerCarrinhoDoNavegador(itens: { sku: string; qtd: numbe
     const v = ids.get(i.sku);
     if (v) await repo.adicionarItem(id, v, Math.min(i.qtd, MAX_QTD_ITEM));
   }
+  await vincularSeLogado(id);
   return responder({ ok: true, aviso: null });
 }
 
@@ -89,7 +101,9 @@ export async function mudarQuantidade(variacaoId: string, qtd: number, escolha?:
   const v = Id.safeParse(variacaoId);
   const q = z.number().int().min(0).max(MAX_QTD_ITEM).safeParse(qtd);
   if (!id || !v.success || !q.success) return responder({ ok: false, erro: "Não deu para mudar a quantidade." }, escolha);
-  return responder(await repo.alterarItem(id, v.data, q.data), escolha);
+  const r = await repo.alterarItem(id, v.data, q.data);
+  await vincularSeLogado(id);
+  return responder(r, escolha);
 }
 
 export async function tirarDoCarrinho(variacaoId: string, escolha?: EscolhaEntrada): Promise<RespostaCarrinho> {

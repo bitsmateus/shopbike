@@ -496,10 +496,12 @@ export const carrinho = pgTable(
     cupomCodigo: text("cupom_codigo"),
     /** só os 8 dígitos, para recalcular o frete */
     cep: text("cep"),
+    /** cliente logado que mexeu no carrinho (lembrete de carrinho, Passo 24); visitante = null */
+    clienteId: uuid("cliente_id").references((): AnyPgColumn => cliente.id, { onDelete: "set null" }),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("carrinho_atualizado").on(t.atualizadoEm)],
+  (t) => [index("carrinho_atualizado").on(t.atualizadoEm), index("carrinho_cliente").on(t.clienteId)],
 );
 
 export const carrinhoItem = pgTable(
@@ -1683,6 +1685,40 @@ export const conversaoEnvio = pgTable(
     index("conversao_envio_fila").on(t.situacao, t.proximaTentativa),
     check("conversao_envio_destino", sql`${t.destino} in ('meta', 'ga4')`),
     check("conversao_envio_situacao", sql`${t.situacao} in ('pendente', 'enviado', 'erro')`),
+  ],
+);
+
+/**
+ * Avisos ao cliente (Passo 24): uma linha por aviso, que também é o log de envio.
+ * `chave` impede o mesmo aviso duas vezes (ex.: pedido:<id>:enviado). Não guarda e-mail nem texto:
+ * o destino sai do pedido ou do cliente na hora do envio.
+ */
+export const notificacao = pgTable(
+  "notificacao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chave: text("chave").notNull().unique(),
+    evento: text("evento").notNull(),
+    /** email | whatsapp (WhatsApp da NX depois dos templates aprovados) */
+    canal: text("canal").notNull().default("email"),
+    pedidoId: uuid("pedido_id").references(() => pedido.id, { onDelete: "cascade" }),
+    carrinhoId: uuid("carrinho_id").references(() => carrinho.id, { onDelete: "set null" }),
+    clienteId: uuid("cliente_id").references(() => cliente.id, { onDelete: "set null" }),
+    /** enviando | enviado | bloqueado (fora de EMAIL_PERMITIDOS) | erro */
+    status: text("status").notNull().default("enviando"),
+    tentativas: integer("tentativas").notNull().default(1),
+    /** motivo da falha, sem endereço de e-mail */
+    erro: text("erro"),
+    enviadoEm: timestamp("enviado_em", { withTimezone: true }),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("notificacao_criado").on(t.criadoEm),
+    index("notificacao_pedido").on(t.pedidoId),
+    index("notificacao_cliente").on(t.clienteId, t.evento, t.criadoEm),
+    check("notificacao_canal", sql`${t.canal} in ('email', 'whatsapp')`),
+    check("notificacao_status", sql`${t.status} in ('enviando', 'enviado', 'bloqueado', 'erro')`),
   ],
 );
 

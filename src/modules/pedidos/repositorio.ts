@@ -30,6 +30,7 @@ import {
   cepNumero,
   cepValido,
   expiraEm,
+  MOTIVO_EXPIRADO,
   formaAceita,
   nadaAPagar,
   formatarCep,
@@ -89,6 +90,19 @@ export async function criarCarrinho() {
 export async function carrinhoExiste(id: string | null | undefined) {
   if (!ehUuid(id)) return false;
   const [c] = await db().select({ id: carrinho.id }).from(carrinho).where(eq(carrinho.id, id)).limit(1);
+  return !!c;
+}
+
+/** Cliente logado mexeu no carrinho: guarda o vínculo para o lembrete de carrinho (Passo 24). */
+export async function vincularCarrinho(carrinhoId: string, clienteId: string) {
+  if (!ehUuid(carrinhoId)) return;
+  await db().update(carrinho).set({ clienteId }).where(eq(carrinho.id, carrinhoId));
+}
+
+/** Link do e-mail de carrinho: só abre carrinho que existe e é de um cliente (não serve para adivinhar carrinho de visitante). */
+export async function carrinhoParaVoltar(id: string) {
+  if (!ehUuid(id)) return false;
+  const [c] = await db().select({ id: carrinho.id }).from(carrinho).where(and(eq(carrinho.id, id), isNotNull(carrinho.clienteId))).limit(1);
   return !!c;
 }
 
@@ -840,7 +854,7 @@ export async function expirarPedidos(agora = new Date()) {
     .orderBy(asc(pedido.expiraEm))
     .limit(200);
   let n = 0;
-  for (const v of vencidos) if ((await cancelarPedido(v.id, "Pagamento não recebido no prazo", { tipo: "sistema" })).ok) n++;
+  for (const v of vencidos) if ((await cancelarPedido(v.id, MOTIVO_EXPIRADO, { tipo: "sistema" })).ok) n++;
   if (n) console.log(JSON.stringify({ nivel: "info", evento: "pedido.expirados", quantidade: n }));
   return n;
 }

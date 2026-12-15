@@ -155,8 +155,8 @@ O cliente recebe um e-mail a cada etapa. Os motivos de troca se cadastram na mes
 Estas partes entram quando chegarem as credenciais e, até lá, aparecem no painel como demonstração:
 
 - **Pagamento** com cartão (Rede) e Pix com baixa automática;
-- **Expedição** (separação, etiqueta e rastreio dos Correios) e a nota fiscal pela Bruning;
-- **Avisos por WhatsApp** e recuperação de carrinho;
+- **Correios** (etiqueta oficial, PLP e rastreio automático) e a nota fiscal pela Bruning. A Expedição já funciona com a nota e o código de rastreio digitados;
+- **Avisos por WhatsApp.** Os avisos por e-mail e a recuperação de carrinho e de Pix por e-mail já funcionam (Configurações › Notificações e Marketing › Recuperação de vendas);
 - importação da planilha da Climba.
 
 Este guia é atualizado conforme cada uma entrar.

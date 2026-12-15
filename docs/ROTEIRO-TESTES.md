@@ -16,7 +16,7 @@ Tempo estimado: 2 a 3 dias, dividido entre as pessoas.
 
 - **não dá para pagar de verdade.** Os pedidos ficam "Aguardando pagamento" e são cancelados sozinhos em 30 minutos. Para seguir o teste, o painel tem o botão **Simular pagamento** dentro do pedido (só existe na homologação, e fica registrado);
 - **não há envio pelos Correios.** Use **Simular envio** e **Simular entrega** no pedido;
-- estas telas ainda são de demonstração e **não entram no teste**: Expedição, Importação e exportação, Conteúdo, Recuperação de vendas, Notificações, e as abas de Configurações, menos "Frete e entrega". Também ficam de fora as do menu marcadas como fase 2 (Oficina e pós-venda, Seminovas, Afiliados, Vendedores e metas).
+- estas telas ainda são de demonstração e **não entram no teste**: Importação e exportação, Conteúdo e as abas de Configurações, menos "Frete e entrega" e "Notificações". Também ficam de fora as do menu marcadas como fase 2 (Oficina e pós-venda, Seminovas, Afiliados, Vendedores e metas).
 
 **Preparação (a NX faz com o administrador da ShopBike no 1º dia):**
 

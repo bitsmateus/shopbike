@@ -12,6 +12,8 @@ export const EXPIRA_MINUTOS = 30;
  * TODO(confirmar): 48 h com a ShopBike (o cliente recebe o aviso de que a reserva acaba depois disso).
  */
 export const EXPIRA_RETIRADA_HORAS = 48;
+/** Motivo gravado no histórico quando a rotina cancela por falta de pagamento (o aviso ao cliente procura por ele). */
+export const MOTIVO_EXPIRADO = "Pagamento não recebido no prazo";
 /** Quando a reserva do pedido acaba, conforme a forma de pagamento. */
 export const expiraEm = (forma: FormaPagamento, agora = Date.now()) => new Date(agora + (forma === "retirada" ? EXPIRA_RETIRADA_HORAS * 3_600_000 : EXPIRA_MINUTOS * 60_000));
 /** Produto sem peso no cadastro conta como 1 kg no frete (e aparece na revisão do cadastro). */

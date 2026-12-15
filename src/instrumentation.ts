@@ -34,6 +34,8 @@ export async function register() {
   const { rotinaCrm } = await import("./modules/crm-nx/repositorio");
   // compra pela API de Conversões (Meta) e pelo Measurement Protocol (GA4); sem as chaves não faz nada
   const { rotinaRastreio } = await import("./modules/rastreio/repositorio");
+  // avisos ao cliente por e-mail (Passo 24): pagamento, Pix, retirada, envio e carrinho; sem SMTP não faz nada
+  const { rotinaNotificacoes } = await import("./modules/notificacoes/repositorio");
   let voltas = 0;
   const rotina = async () => {
     try {
@@ -53,13 +55,13 @@ export async function register() {
   };
   setInterval(rotina, 60_000).unref();
   void rotina();
-  // separada: CRM, Meta ou GA4 fora do ar (até 15 s por chamada) não atrasam a expiração dos pedidos
+  // separada: CRM, Meta, GA4 ou SMTP fora do ar (até 15–20 s por chamada) não atrasam a expiração dos pedidos
   let saidaRodando = false;
   const rotinaSaida = async () => {
     if (saidaRodando) return;
     saidaRodando = true;
-    // cada uma no seu try: o CRM com erro não segura a compra da Meta/GA4, e vice-versa
-    for (const [evento, fn] of [["nx_crm.rotina_falhou", rotinaCrm], ["rastreio.rotina_falhou", rotinaRastreio]] as const) {
+    // cada uma no seu try: o CRM com erro não segura a compra da Meta/GA4 nem os e-mails, e vice-versa
+    for (const [evento, fn] of [["notificacao.rotina_falhou", () => rotinaNotificacoes()], ["nx_crm.rotina_falhou", rotinaCrm], ["rastreio.rotina_falhou", rotinaRastreio]] as const) {
       try {
         await fn();
       } catch (e) {

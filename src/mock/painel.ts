@@ -55,36 +55,6 @@ export const motivosTroca: { motivo: string; qtd: number }[] = [
   { motivo: "Produto diferente do anunciado", qtd: 0 },
 ];
 
-// ---------- Marketing ----------
-export type Recuperacao = {
-  id: string;
-  tipo: "Carrinho" | "Pix";
-  cliente: string;
-  itens: string;
-  valor: number;
-  quando: string;
-  etapa: "Aguardando" | "Mensagem enviada" | "Lida" | "Respondeu · com vendedor" | "Recuperado" | "Perdido";
-};
-
-export const recuperacoes: Recuperacao[] = [];
-
-// ---------- Expedição ----------
-
-// ---------- Notificações ----------
-export const eventosNotificacao = [
-  { evento: "Pedido recebido", whatsapp: "pedido_recebido_v2", email: true, ativo: true },
-  { evento: "Pagamento aprovado", whatsapp: "pagamento_aprovado", email: true, ativo: true },
-  { evento: "Pix gerado (lembrete em 15 min)", whatsapp: "pix_lembrete", email: false, ativo: true },
-  { evento: "Nota fiscal emitida", whatsapp: "nf_emitida", email: true, ativo: true },
-  { evento: "Enviado com rastreio", whatsapp: "pedido_enviado_rastreio", email: true, ativo: true },
-  { evento: "Saiu para entrega", whatsapp: "saiu_entrega", email: false, ativo: true },
-  { evento: "Pronto para retirada", whatsapp: "pronto_retirada", email: true, ativo: true },
-  { evento: "Troca atualizada", whatsapp: "troca_status", email: true, ativo: true },
-  { evento: "Carrinho abandonado (30 min)", whatsapp: "carrinho_abandonado", email: true, ativo: true },
-];
-
-export const logEnvios: { quando: string; evento: string; canal: "WhatsApp" | "E-mail"; destino: string; status: string }[] = [];
-
 // ---------- Configurações ----------
 export const redirects: { de: string; para: string; acessos30d: number }[] = [];
 
