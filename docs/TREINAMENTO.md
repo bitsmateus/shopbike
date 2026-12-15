@@ -101,6 +101,7 @@ Cada link vale para um pedido só. Para vender de novo, gere outro.
 3. **Promoções:** em **Preços e parcelamento**, **Criar promoção** com data de início e fim, ou **Alterar em massa** para reajustar vários produtos de uma vez. Toda mudança de preço fica registrada.
 4. **Categorias e marcas:** crie, renomeie, ordene e ponha imagem. Ao renomear uma categoria, o endereço antigo continua funcionando (301).
 5. **Busca da loja:** veja os **Termos sem resultado** toda semana e crie sinônimos (ex.: "magrela" = "bicicleta") ou fixe produtos no topo de uma busca.
+6. **Importação e exportação:** baixe o catálogo completo, os links das fotos e os **EANs repetidos** (corrija na Bruning: o Google recusa EAN repetido). Os feeds do Google Shopping e da Meta ficam aqui também.
 
 ### Marketing
 
@@ -112,7 +113,7 @@ Cada link vale para um pedido só. Para vender de novo, gere outro.
    - errou? Em Vitrine da loja, **Voltar para esta versão** traz uma versão anterior (as últimas 50 ficam guardadas);
    - hotsites (Black Friday, Dia dos Pais…): **Nova página**, com datas de "Entra no ar em" e "Sai do ar em", e a opção de substituir a página inicial no período;
    - se outra pessoa estiver editando ao mesmo tempo, o editor avisa antes de sobrescrever.
-3. **Páginas institucionais** (políticas, termos, regulamentos, contato) ficam na aba **Páginas** do editor. Os links do rodapé se editam no próprio rodapé, um por linha: `Texto | /endereco`.
+3. **Páginas institucionais** (políticas, termos, regulamentos, contato) ficam na aba **Páginas** do editor. Os links do rodapé se editam no próprio rodapé, um por linha: `Texto | /endereco`. Em **Marketing › Conteúdo** você vê quais estão no ar, quais falta publicar e quais não existem.
 4. **Leads:** os contatos captados pelo pop-up. O dado aparece escondido; **Revelar** fica registrado com o seu nome (LGPD).
 5. **Avaliações e perguntas:** **Publicar**, **Não publicar** ou **Responder e publicar**. Responda as perguntas em até um dia útil; elas vendem.
 
@@ -122,6 +123,7 @@ Cada link vale para um pedido só. Para vender de novo, gere outro.
 - **Estorno:** depois de devolver o dinheiro na Rede ou no banco, abra o pedido e clique em **Marcar estorno como feito**.
 - **Clientes › Pedidos de exclusão (LGPD):** o cliente pede pela área dele; conclua em até 15 dias. Os pedidos e as notas ficam guardados pelo prazo da lei, sem uso para ofertas.
 - **Configurações › Frete e entrega:** formas de entrega (retirada na loja, tabela por CEP) e regras de frete grátis.
+- **Configurações › Notificações:** liga e desliga cada e-mail ao cliente e, ao clicar no aviso, **Personalizar o texto** (assunto, título, botão e uma mensagem da loja). Use {nome} e {numero}; itens, valores e rastreio continuam automáticos. **Voltar ao padrão** desfaz.
 - **Relatórios:** vendas por período, canal, forma de pagamento, frete, cupons, produtos (curva ABC) e tentativas sem estoque.
 - **Auditoria:** quem fez o quê e quando (preço, aprovação de pedido, regra de risco, usuário, estorno, vitrine).
 - **Sistema:** saúde da loja, backups e erros. Alerta vermelho aqui: avise a NX.

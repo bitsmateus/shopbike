@@ -8,7 +8,7 @@ import { adicionarItem, cancelarPedido, carrinhoParaVoltar, confirmarPagamento, 
 import { db } from "@/test/apoio";
 import { admin, cpf, ctx, entrada, formaTabela, ipUnico, novoProduto, unico } from "@/test/loja";
 import type { EmailAviso } from "./regras";
-import { ligarAvisoEmail, recuperacoes, rotinaNotificacoes, type EnviarAviso } from "./repositorio";
+import { ligarAvisoEmail, obterConfigNotificacoes, recuperacoes, rotinaNotificacoes, salvarTextosAviso, type EnviarAviso } from "./repositorio";
 
 type Enviado = { para: string; e: EmailAviso };
 const enviados: Enviado[] = [];
@@ -178,6 +178,35 @@ describe("avisos ao cliente por e-mail (Passo 24)", () => {
     } finally {
       await ligarAvisoEmail("pagamento_aprovado", true, u, ctx);
     }
+  });
+
+  it("texto personalizado vai no e-mail, não apaga o automático, fica na auditoria e não mexe no liga/desliga", async () => {
+    const u = await admin();
+    await salvarTextosAviso("pagamento_aprovado", { assunto: "Pedido #{numero} confirmado, {nome}! ", titulo: "", botao: "Ver meu pedido", extra: "Dúvidas? Chame no WhatsApp.\n\n\n\nBoa pedalada!" }, u, ctx);
+    try {
+      expect((await obterConfigNotificacoes()).email.pagamento_aprovado).toBe(true);
+      const { p } = await pedidoPago();
+      await rodar();
+      const [e] = doPedido(p.numero);
+      expect(e.e.assunto).toBe(`Pedido #${p.numero} confirmado, Ana!`);
+      expect(e.e.titulo).toBe("Pagamento aprovado");
+      expect(e.e.botao?.texto).toBe("Ver meu pedido");
+      expect(e.e.paragrafos.join("\n")).toMatch(/2 × .+ · R\$\s?600,00/);
+      expect(e.e.paragrafos.slice(-2)).toEqual(["Dúvidas? Chame no WhatsApp.", "Boa pedalada!"]);
+      const [aud] = await db()
+        .select()
+        .from(schema.auditoria)
+        .where(and(eq(schema.auditoria.acao, "notificacoes.texto"), eq(schema.auditoria.usuarioId, u.id)));
+      expect(aud.descricao).toBe('Mudou o texto do e-mail "Pagamento aprovado": assunto, texto do botão, mensagem da loja');
+      // desligar e religar não perde o texto
+      await ligarAvisoEmail("pagamento_aprovado", false, u, ctx);
+      await ligarAvisoEmail("pagamento_aprovado", true, u, ctx);
+      expect((await obterConfigNotificacoes()).textos.pagamento_aprovado?.botao).toBe("Ver meu pedido");
+    } finally {
+      await salvarTextosAviso("pagamento_aprovado", {}, u, ctx);
+      await ligarAvisoEmail("pagamento_aprovado", true, u, ctx);
+    }
+    expect((await obterConfigNotificacoes()).textos.pagamento_aprovado).toBeUndefined();
   });
 
   it("carrinho: só cliente que aceitou ofertas, depois de 1 h, uma vez a cada 7 dias; o link abre o carrinho", async () => {

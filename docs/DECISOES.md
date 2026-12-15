@@ -1312,3 +1312,13 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - **Blog:** saiu da tela. O blog WordPress não continua (10/12/2026). TODO(confirmar): a ShopBike quer um blog na loja nova? Hoje não está no roteiro.
 - **Formulários recebidos:** saiu da tela, porque o site não tem formulário de contato; o contato é pelo WhatsApp e pelo e-mail da página /contato. TODO(confirmar): a especificação cita "formulário de contato no painel"; se a ShopBike quiser o formulário (e o "trabalhe conosco"), ele entra com caixa de entrada aqui.
 - **Testes:** unidade (as quatro situações e a chave para abrir o editor) e prático no navegador (22 páginas, Editar pelo teclado abre o editor na página).
+
+## 15/12/2026 · Passo 24: textos dos e-mails editáveis
+
+- **Em Notificações, cada aviso ao cliente ganha "Personalizar o texto":** assunto, título, texto do botão e uma "mensagem da loja" (até 600 caracteres, em parágrafos). Vazio = texto padrão; "Voltar ao padrão" limpa tudo.
+- **Marcadores:** `{nome}` (primeiro nome) e `{numero}` (número do pedido; no carrinho fica vazio). Outro marcador fica como foi escrito.
+- **O que não é editável, de propósito:** itens, valores, total, forma de entrega, prazo, código de rastreio, nota fiscal, validade do Pix, links e o rodapé (inclusive o texto de descadastro do carrinho, exigido pela LGPD). Motivo: a equipe não apaga sem querer uma informação do pedido, e o link do botão não pode ser trocado por outro endereço.
+- **Segurança:** o texto passa pelo mesmo escape do molde do e-mail (não vira HTML); caracteres de controle saem; limites por campo (assunto 120, título 80, botão 40, mensagem 600), conferidos com Zod na ação e de novo ao ler.
+- Mesma permissão de ligar e desligar o aviso ("Usuários e permissões"). **Auditoria** "notificacoes.texto" com os campos que mudaram, antes e depois. Desligar e religar um aviso não perde o texto.
+- Os textos ficam na mesma configuração "notificacoes" (sem migração). O WhatsApp segue com os templates aprovados na Meta (texto fixo pela Meta, não editável aqui).
+- **Testes:** unidade (padrão, marcadores, mensagem depois do automático, limpeza e limite, configuração antiga) e integração (texto no e-mail enviado, automático preservado, auditoria, liga/desliga mantém o texto, volta ao padrão); prático no navegador (salvar pelo Enter, prévia, recarregar, trocar de aviso, voltar ao padrão).

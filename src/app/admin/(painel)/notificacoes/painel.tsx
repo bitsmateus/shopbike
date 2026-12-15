@@ -2,14 +2,15 @@
 
 import { useState, useTransition } from "react";
 import { cn } from "@/lib/format";
-import type { Evento } from "@/modules/notificacoes";
+import type { Evento, TextosAviso } from "@/modules/notificacoes";
 import { ligarAvisoEmail } from "@/modules/notificacoes/acoes";
 import type { LinhaEnvio } from "@/modules/notificacoes/repositorio";
 import { Icon } from "@/ui/icons";
 import { Abas, Interruptor, useAviso } from "@/ui/painel/controles";
 import { Card, Chip, Vazio, type Tom } from "@/ui/painel/ui";
+import { TextosDoAviso } from "./textos";
 
-type EventoTela = { evento: Evento; rotulo: string; quando: string; ligado: boolean; assunto: string; html: string };
+type EventoTela = { evento: Evento; rotulo: string; quando: string; ligado: boolean; assunto: string; html: string; textos: TextosAviso; padrao: { assunto: string; titulo: string; botao: string } };
 
 const abas = ["Para o cliente", "Log de envios", "Alertas internos"] as const;
 export type AbaNotificacoes = (typeof abas)[number];
@@ -118,7 +119,8 @@ export function PainelNotificacoes({
                 Assunto: <strong className="text-ink">{atual.assunto}</strong>
               </p>
               <iframe title={`Prévia: ${atual.rotulo}`} srcDoc={atual.html} sandbox="" className="h-[520px] w-full rounded-[18px] border border-black/5 bg-white" />
-              <p className="mt-3 text-xs text-muted">Exemplo com dados fictícios. O texto é fixo por enquanto; a edição entra junto com os templates do WhatsApp.</p>
+              <p className="mt-3 text-xs text-muted">Exemplo com dados fictícios.</p>
+              <TextosDoAviso key={atual.evento} evento={atual.evento} rotulo={atual.rotulo} textos={atual.textos} padrao={atual.padrao} />
             </Card>
           )}
         </div>

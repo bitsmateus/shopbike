@@ -11,6 +11,9 @@ import { PainelNotificacoes } from "./painel";
 
 export const metadata: Metadata = { title: "Notificações" };
 
+/** Exemplo do campo com os marcadores no lugar dos dados fictícios da prévia. */
+const marcadores = (t: string) => t.replace(/100123/g, "{numero}").replace(/\bAna\b/g, "{nome}");
+
 /*
  * Notificações (Passo 24): avisos ao cliente por e-mail, ligados e desligados aqui, com a prévia do e-mail
  * e o log de envios lidos do banco. O WhatsApp da NX entra quando os templates forem aprovados na Meta.
@@ -22,9 +25,18 @@ export default async function NotificacoesPage({ searchParams }: { searchParams:
   const [cfg, log, resumo, cfgAlertas, historico, { aba }] = await Promise.all([obterConfigNotificacoes(), logEnvios(100), resumoEnvios(), obterConfigAlertas(), historicoAlertas(100), searchParams]);
   const loja = (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "");
   const eventos = EVENTOS.map((e) => {
-    const ex = exemploDoEvento(e, loja);
+    const ex = exemploDoEvento(e, loja, cfg.textos[e]);
+    const padrao = exemploDoEvento(e, loja);
     const { html } = moldeEmail({ titulo: ex.titulo, paragrafos: ex.paragrafos, botao: ex.botao, rodape: ex.rodape, painel: false });
-    return { evento: e, ...INFO_EVENTO[e], ligado: cfg.email[e], assunto: ex.assunto, html };
+    return {
+      evento: e,
+      ...INFO_EVENTO[e],
+      ligado: cfg.email[e],
+      assunto: ex.assunto,
+      html,
+      textos: cfg.textos[e] ?? {},
+      padrao: { assunto: marcadores(padrao.assunto), titulo: marcadores(padrao.titulo), botao: padrao.botao?.texto ?? "" },
+    };
   });
   return (
     <>

@@ -34,13 +34,65 @@ export const RECUPERADO_DIAS = 7;
 
 /* ---------------------------------------------------------------- configuração (painel) */
 
-export type ConfigNotificacoes = { email: Record<Evento, boolean> };
+/**
+ * Textos que a equipe pode trocar em cada aviso (vazio = o texto padrão). As partes automáticas (itens, total,
+ * rastreio, prazo do Pix, link) não são editáveis: assim ninguém apaga sem querer uma informação do pedido.
+ * Marcadores: {nome} (primeiro nome do cliente) e {numero} (número do pedido).
+ */
+export const CAMPOS_TEXTO = ["assunto", "titulo", "botao", "extra"] as const;
+export type CampoTexto = (typeof CAMPOS_TEXTO)[number];
+export type TextosAviso = Partial<Record<CampoTexto, string>>;
+export const LIMITE_TEXTO: Record<CampoTexto, number> = { assunto: 120, titulo: 80, botao: 40, extra: 600 };
+export const ROTULO_CAMPO: Record<CampoTexto, string> = { assunto: "Assunto", titulo: "Título", botao: "Texto do botão", extra: "Mensagem da loja" };
 
-/** Lê a configuração gravada; o que faltar fica ligado. */
+export type ConfigNotificacoes = { email: Record<Evento, boolean>; textos: Partial<Record<Evento, TextosAviso>> };
+
+/** Texto limpo: sem caracteres de controle (a mensagem da loja aceita quebra de linha), sem espaço nas pontas, no limite. */
+export function limparTexto(campo: CampoTexto, v: unknown) {
+  if (typeof v !== "string") return "";
+  const semControle = campo === "extra" ? v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, "") : v.replace(/[\u0000-\u001F\u007F]+/g, " ");
+  return semControle.replace(/\n{3,}/g, "\n\n").trim().slice(0, LIMITE_TEXTO[campo]);
+}
+
+/** Só os campos preenchidos. */
+export function lerTextosAviso(v: unknown): TextosAviso {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return Object.fromEntries(CAMPOS_TEXTO.map((c) => [c, limparTexto(c, o[c])]).filter(([, t]) => t)) as TextosAviso;
+}
+
+/** Lê a configuração gravada; o que faltar fica ligado e com o texto padrão. */
 export function lerConfigNotificacoes(valor: unknown): ConfigNotificacoes {
-  const bruto = (valor && typeof valor === "object" && "email" in valor ? (valor as { email: unknown }).email : null) as Record<string, unknown> | null;
+  const v = (valor && typeof valor === "object" ? valor : {}) as { email?: unknown; textos?: unknown };
+  const bruto = (v.email && typeof v.email === "object" ? v.email : null) as Record<string, unknown> | null;
   const email = Object.fromEntries(EVENTOS.map((e) => [e, typeof bruto?.[e] === "boolean" ? (bruto[e] as boolean) : true])) as Record<Evento, boolean>;
-  return { email };
+  const brutoTextos = (v.textos && typeof v.textos === "object" ? v.textos : {}) as Record<string, unknown>;
+  const textos: ConfigNotificacoes["textos"] = {};
+  for (const e of EVENTOS) {
+    const t = lerTextosAviso(brutoTextos[e]);
+    if (Object.keys(t).length) textos[e] = t;
+  }
+  return { email, textos };
+}
+
+/** Troca {nome} e {numero}; outro marcador fica como está. */
+export const preencherMarcadores = (t: string, vars: { nome: string; numero?: number }) =>
+  t.replace(/\{nome\}/g, vars.nome).replace(/\{numero\}/g, vars.numero !== undefined ? String(vars.numero) : "");
+
+/** Aplica os textos da equipe sobre o e-mail padrão. A mensagem da loja entra depois do texto automático. */
+export function aplicarTextos(email: EmailAviso, textos: TextosAviso | undefined, vars: { nome: string; numero?: number }): EmailAviso {
+  if (!textos) return email;
+  const f = (t: string | undefined) => (t ? preencherMarcadores(t, vars).trim() : "");
+  const extra = f(textos.extra)
+    .split(/\n{2,}/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return {
+    ...email,
+    assunto: f(textos.assunto) || email.assunto,
+    titulo: f(textos.titulo) || email.titulo,
+    botao: email.botao ? { ...email.botao, texto: f(textos.botao) || email.botao.texto } : undefined,
+    paragrafos: [...email.paragrafos, ...extra],
+  };
 }
 
 export const ehEvento = (v: unknown): v is Evento => typeof v === "string" && (EVENTOS as readonly string[]).includes(v);
@@ -93,7 +145,11 @@ export function listaItens(itens: ItemAviso[], max = 5) {
   return linhas;
 }
 
-export function emailDoPedido(evento: Exclude<Evento, "carrinho_abandonado">, d: DadosPedidoAviso): EmailAviso {
+export function emailDoPedido(evento: Exclude<Evento, "carrinho_abandonado">, d: DadosPedidoAviso, textos?: TextosAviso): EmailAviso {
+  return aplicarTextos(emailPadraoDoPedido(evento, d), textos, { nome: primeiroNome(d.nome), numero: d.numero });
+}
+
+function emailPadraoDoPedido(evento: Exclude<Evento, "carrinho_abandonado">, d: DadosPedidoAviso): EmailAviso {
   const ola = `Olá, ${primeiroNome(d.nome)}.`;
   const ver = { texto: "Acompanhar o pedido", url: d.link };
   switch (evento) {
@@ -185,7 +241,11 @@ export function emailDoPedido(evento: Exclude<Evento, "carrinho_abandonado">, d:
   }
 }
 
-export function emailDoCarrinho(d: DadosCarrinhoAviso): EmailAviso {
+export function emailDoCarrinho(d: DadosCarrinhoAviso, textos?: TextosAviso): EmailAviso {
+  return aplicarTextos(emailPadraoDoCarrinho(d), textos, { nome: primeiroNome(d.nome) });
+}
+
+function emailPadraoDoCarrinho(d: DadosCarrinhoAviso): EmailAviso {
   return {
     assunto: "Seus itens ainda estão no carrinho · ShopBike",
     titulo: "Esqueceu alguma coisa?",
@@ -201,13 +261,13 @@ export function emailDoCarrinho(d: DadosCarrinhoAviso): EmailAviso {
 }
 
 /** Exemplo para a prévia no painel (dados fictícios). */
-export function exemploDoEvento(evento: Evento, lojaUrl = "https://www.shopbike.com.br"): EmailAviso {
+export function exemploDoEvento(evento: Evento, lojaUrl = "https://www.shopbike.com.br", textos?: TextosAviso): EmailAviso {
   const agora = new Date();
   const itens: ItemAviso[] = [
     { nome: "Pneu MTB 29 x 2.20", variacao: "Preto", qtd: 2, totalCentavos: 31_980 },
     { nome: "Câmara de ar 29", variacao: "", qtd: 2, totalCentavos: 5_980 },
   ];
-  if (evento === "carrinho_abandonado") return emailDoCarrinho({ nome: "Ana Souza", itens: itens.map((i) => ({ nome: i.nome, variacao: i.variacao, qtd: i.qtd })), link: `${lojaUrl}/carrinho` });
+  if (evento === "carrinho_abandonado") return emailDoCarrinho({ nome: "Ana Souza", itens: itens.map((i) => ({ nome: i.nome, variacao: i.variacao, qtd: i.qtd })), link: `${lojaUrl}/carrinho` }, textos);
   const retirada = ["reserva_retirada", "pronto_retirada"].includes(evento);
   return emailDoPedido(evento, {
     nome: "Ana Souza",
@@ -223,7 +283,7 @@ export function exemploDoEvento(evento: Evento, lojaUrl = "https://www.shopbike.
     pix: { valorCentavos: 40_960, venceEm: new Date(agora.getTime() + 20 * 60_000), comCartao: false },
     reservaAte: new Date(agora.getTime() + 48 * 3_600_000),
     envio: { transportadora: "Correios PAC", codigo: "AB123456789BR", nf: "12345" },
-  });
+  }, textos);
 }
 
 /** Mensagem de erro do SMTP sem endereço de e-mail (vai para o banco e para a tela). */

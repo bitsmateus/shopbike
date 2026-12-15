@@ -11,6 +11,7 @@ import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import { enviarEmail, moldeEmail, smtpConfigurado } from "@/modules/email";
 import { MOTIVO_EXPIRADO } from "@/modules/pedidos";
 import {
+  CAMPOS_TEXTO,
   CARRINHO_ESPERA_HORAS,
   CARRINHO_INTERVALO_DIAS,
   emailDoCarrinho,
@@ -19,15 +20,18 @@ import {
   INFO_EVENTO,
   JANELA_HORAS,
   lerConfigNotificacoes,
+  lerTextosAviso,
   limparErro,
   MAX_TENTATIVAS,
   PIX_LEMBRETE_MINUTOS,
   PIX_MINIMO_RESTANTE_MINUTOS,
   RECUPERADO_DIAS,
   RETENTAR_MINUTOS,
+  ROTULO_CAMPO,
   type ConfigNotificacoes,
   type EmailAviso,
   type Evento,
+  type TextosAviso,
   type ItemAviso,
 } from "./regras";
 
@@ -61,7 +65,7 @@ type Quem = Pick<UsuarioSessao, "id" | "nome">;
 export async function ligarAvisoEmail(evento: Evento, ligado: boolean, u: Quem, ctx: Contexto) {
   const atual = await obterConfigNotificacoes();
   if (atual.email[evento] === ligado) return { ok: true as const };
-  const novo: ConfigNotificacoes = { email: { ...atual.email, [evento]: ligado } };
+  const novo: ConfigNotificacoes = { ...atual, email: { ...atual.email, [evento]: ligado } };
   await db()
     .insert(configuracao)
     .values({ chave: CHAVE_CONFIG, valor: novo, atualizadoPor: u.nome })
@@ -73,6 +77,33 @@ export async function ligarAvisoEmail(evento: Evento, ligado: boolean, u: Quem, 
     usuario: u,
     alvo: INFO_EVENTO[evento].rotulo,
     detalhe: { evento, ligado },
+    ip: ctx.ip,
+  });
+  return { ok: true as const };
+}
+
+/** Grava os textos de um aviso (vazio volta ao padrão). Auditado com os campos que mudaram. */
+export async function salvarTextosAviso(evento: Evento, textos: TextosAviso, u: Quem, ctx: Contexto) {
+  const atual = await obterConfigNotificacoes();
+  const antes = atual.textos[evento] ?? {};
+  const depois = lerTextosAviso(textos);
+  const mudou = CAMPOS_TEXTO.filter((c) => (antes[c] ?? "") !== (depois[c] ?? ""));
+  if (!mudou.length) return { ok: true as const };
+  const novosTextos = { ...atual.textos };
+  if (Object.keys(depois).length) novosTextos[evento] = depois;
+  else delete novosTextos[evento];
+  const novo: ConfigNotificacoes = { ...atual, textos: novosTextos };
+  await db()
+    .insert(configuracao)
+    .values({ chave: CHAVE_CONFIG, valor: novo, atualizadoPor: u.nome })
+    .onConflictDoUpdate({ target: configuracao.chave, set: { valor: novo, atualizadoEm: new Date(), atualizadoPor: u.nome } });
+  await registrar({
+    categoria: "acao",
+    acao: "notificacoes.texto",
+    descricao: `Mudou o texto do e-mail "${INFO_EVENTO[evento].rotulo}": ${mudou.map((c) => ROTULO_CAMPO[c].toLowerCase()).join(", ")}`,
+    usuario: u,
+    alvo: INFO_EVENTO[evento].rotulo,
+    detalhe: { evento, campos: mudou, antes: Object.fromEntries(mudou.map((c) => [c, antes[c] ?? ""])), depois: Object.fromEntries(mudou.map((c) => [c, depois[c] ?? ""])) },
     ip: ctx.ip,
   });
   return { ok: true as const };
@@ -167,7 +198,7 @@ async function concluir(id: string, status: "enviado" | "bloqueado" | "erro", er
 
 /* ================================================================ dados do e-mail */
 
-async function emailDePedido(evento: Exclude<Evento, "carrinho_abandonado">, pedidoId: string): Promise<{ para: string; email: EmailAviso } | null> {
+async function emailDePedido(evento: Exclude<Evento, "carrinho_abandonado">, pedidoId: string, textos?: TextosAviso): Promise<{ para: string; email: EmailAviso } | null> {
   const [p] = await db().select().from(pedido).where(eq(pedido.id, pedidoId)).limit(1);
   if (!p?.contato?.email) return null;
   const itens = await db()
@@ -202,11 +233,11 @@ async function emailDePedido(evento: Exclude<Evento, "carrinho_abandonado">, ped
     pix,
     reservaAte: p.expiraEm,
     envio: e ? { transportadora: e.transportadora, codigo: e.codigo, nf: e.nf } : undefined,
-  });
+  }, textos);
   return { para: p.contato.email, email };
 }
 
-async function emailDeCarrinho(carrinhoId: string, clienteId: string): Promise<{ para: string; email: EmailAviso } | null> {
+async function emailDeCarrinho(carrinhoId: string, clienteId: string, textos?: TextosAviso): Promise<{ para: string; email: EmailAviso } | null> {
   const [c] = await db().select({ nome: cliente.nome, email: cliente.email, marketing: cliente.marketingEmail }).from(cliente).where(eq(cliente.id, clienteId)).limit(1);
   if (!c?.email || !c.marketing) return null;
   // só o que ainda está à venda e com estoque (o preço não vai no e-mail: é conferido no carrinho)
@@ -222,7 +253,7 @@ async function emailDeCarrinho(carrinhoId: string, clienteId: string): Promise<{
     nome: c.nome,
     itens: itens.map((i) => ({ nome: i.nome, variacao: [i.cor, i.tamanho].filter(Boolean).join(" · "), qtd: i.qtd })),
     link: `${urlDaLoja()}/carrinho/voltar/${carrinhoId}`,
-  });
+  }, textos);
   return { para: c.email, email };
 }
 
@@ -244,7 +275,7 @@ export async function rotinaNotificacoes(opcoes: { enviar?: EnviarAviso; agora?:
     if (!cfg.email[evento]) continue;
     const lista = evento === "carrinho_abandonado" ? await candidatosDeCarrinho(agora, limite) : await candidatosDePedido(evento, janela, limite);
     for (const c of lista) {
-      const montado = c.pedidoId ? await emailDePedido(evento as Exclude<Evento, "carrinho_abandonado">, c.pedidoId) : await emailDeCarrinho(c.carrinhoId!, c.clienteId!);
+      const montado = c.pedidoId ? await emailDePedido(evento as Exclude<Evento, "carrinho_abandonado">, c.pedidoId, cfg.textos[evento]) : await emailDeCarrinho(c.carrinhoId!, c.clienteId!, cfg.textos[evento]);
       if (!montado) continue; // sem e-mail ou sem item disponível: não reserva, confere de novo na próxima volta
       const id = await reservar(c);
       if (!id) continue;

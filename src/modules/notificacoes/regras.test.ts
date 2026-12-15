@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aplicarTextos,
   diaEHora,
   ehEvento,
   emailDoCarrinho,
@@ -9,6 +10,7 @@ import {
   hora,
   INFO_EVENTO,
   lerConfigNotificacoes,
+  lerTextosAviso,
   limparErro,
   listaItens,
   primeiroNome,
@@ -121,5 +123,28 @@ describe("erro do envio", () => {
     expect(limparErro("falhou para ana@x.com e bia@y.com")).toBe("falhou para [e-mail] e [e-mail]");
     expect(limparErro("x".repeat(500))).toHaveLength(200);
     expect(limparErro("   ")).toBe("Falha no envio");
+  });
+});
+
+describe("textos editáveis dos avisos", () => {
+  it("vazio usa o padrão; marcadores trocam nome e número; a mensagem da loja vem depois do automático", () => {
+    const padrao = emailDoPedido("pagamento_aprovado", base);
+    expect(emailDoPedido("pagamento_aprovado", base, {})).toEqual(padrao);
+    const e = emailDoPedido("pagamento_aprovado", base, { assunto: "{nome}, o pedido #{numero} foi aprovado", titulo: "Tudo certo", botao: "Ver pedido", extra: "Linha 1\n\nLinha 2" });
+    expect(e.assunto).toBe("Ana, o pedido #100123 foi aprovado");
+    expect(e.titulo).toBe("Tudo certo");
+    expect(e.botao).toEqual({ texto: "Ver pedido", url: padrao.botao!.url });
+    expect(e.paragrafos).toEqual([...padrao.paragrafos, "Linha 1", "Linha 2"]);
+    expect(e.rodape).toBe(padrao.rodape);
+    // carrinho não tem número: {numero} some
+    expect(emailDoCarrinho({ nome: "Bruno Lima", itens: [], link: "x" }, { titulo: "Oi {nome}{numero}" }).titulo).toBe("Oi Bruno");
+  });
+
+  it("limpa e corta o texto gravado; lê configuração antiga sem textos", () => {
+    expect(lerTextosAviso({ assunto: "  A\u0007ssunto\n", titulo: "", extra: "x".repeat(700), outro: "y" })).toEqual({ assunto: "A ssunto", extra: "x".repeat(600) });
+    expect(lerTextosAviso({ extra: "a\r\n\r\n\r\n\r\nb" })).toEqual({ extra: "a\n\nb" });
+    expect(lerConfigNotificacoes({ email: { pix_lembrete: false } })).toMatchObject({ textos: {}, email: { pix_lembrete: false, pagamento_aprovado: true } });
+    expect(lerConfigNotificacoes({ textos: { pix_lembrete: { titulo: "Oi" }, inventado: { titulo: "x" } } }).textos).toEqual({ pix_lembrete: { titulo: "Oi" } });
+    expect(aplicarTextos({ assunto: "a", titulo: "t", paragrafos: [], rodape: "r" }, { botao: "B" }, { nome: "x" }).botao).toBeUndefined();
   });
 });
