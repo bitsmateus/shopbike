@@ -1299,3 +1299,16 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - **Planilhas em CSV** (abre no Excel em português: ";", BOM, vírgula decimal), não XLSX: sem biblioteca nova e igual às outras exportações do painel. Texto que viraria fórmula no Excel entra com apóstrofo; no feed da Meta, lido por máquina, não.
 - **Importar:** a tela agora diz como os dados entram de verdade (Bruning de hora em hora; fotos no cadastro do produto). A importação da planilha da Climba continua no Passo 12, à espera da exportação da Climba. Saíram o histórico e os números fictícios.
 - **Testes:** unidade (aspas, fórmula, BOM, GTIN, promoção, sem foto fora, escape do XML) e integração (feed com foto, EAN e link; planilhas; EAN repetido); prático no navegador (5 downloads, feeds 404 com a loja fechada, auditoria).
+
+## 15/12/2026 · Conteúdo sem demonstração
+
+- **A tela Conteúdo vira a conferência das páginas institucionais**: as 22 páginas da loja antiga (Passo 28), cada uma com a situação real:
+  - no ar (a loja mostra agora);
+  - falta publicar (só no rascunho do editor);
+  - fora do ar (publicada como rascunho, agendada para depois ou vencida);
+  - não criada.
+  Cada linha abre o editor visual já na página, ou a página na loja. Motivo: as páginas já são feitas no editor visual (Vitrine); um segundo editor de páginas só confundiria.
+- **Loja e horários** mostra os dados de Configurações, aba Loja (endereço, horário, WhatsApp, e-mail), com o atalho para editar. Saiu o cadastro de lojas fictício.
+- **Blog:** saiu da tela. O blog WordPress não continua (10/12/2026). TODO(confirmar): a ShopBike quer um blog na loja nova? Hoje não está no roteiro.
+- **Formulários recebidos:** saiu da tela, porque o site não tem formulário de contato; o contato é pelo WhatsApp e pelo e-mail da página /contato. TODO(confirmar): a especificação cita "formulário de contato no painel"; se a ShopBike quiser o formulário (e o "trabalhe conosco"), ele entra com caixa de entrada aqui.
+- **Testes:** unidade (as quatro situações e a chave para abrir o editor) e prático no navegador (22 páginas, Editar pelo teclado abre o editor na página).

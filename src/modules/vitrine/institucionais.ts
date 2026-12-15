@@ -7,7 +7,7 @@
  * TODO(confirmar): textos jurídicos (privacidade, termos, trocas) e regulamentos (frete grátis, seguro
  * das MTB) revisados pela ShopBike antes da virada; ver docs/DECISOES.md, Passo 28 (parte 2).
  */
-import { lerLinkRodape } from "./operacoes";
+import { lerLinkRodape, paginaNoAr } from "./operacoes";
 import { novoBloco } from "./padrao";
 import { TEXTOS_INSTITUCIONAIS } from "./institucionais-textos";
 import type { Pagina, PropsPorTipo, QualquerBloco, Site } from "./tipos";
@@ -358,4 +358,22 @@ export function incluirInstitucionais(site: Site): {
       .join("\n"),
   }));
   return { site: novo, incluidas, linksLigados };
+}
+
+export type SituacaoInstitucional = "no_ar" | "fora_do_ar" | "so_rascunho" | "faltando";
+
+/**
+ * Situação de cada página institucional (tela Conteúdo):
+ * no_ar = a loja mostra agora; fora_do_ar = publicada como rascunho, agendada para depois ou vencida;
+ * so_rascunho = existe só no rascunho do editor (falta publicar); faltando = não existe.
+ * `chave` é a chave da página no rascunho (para abrir o editor nela).
+ */
+export function situacaoInstitucionais(rascunho: Site, publicado: Site, agora = new Date()): { nome: string; slug: string; situacao: SituacaoInstitucional; chave: string | null }[] {
+  const porSlug = (s: Site, slug: string) => Object.entries(s.paginas).find(([, p]) => p.slug === slug);
+  return PAGINAS_INSTITUCIONAIS.map((d) => {
+    const noRascunho = porSlug(rascunho, d.slug);
+    const pub = porSlug(publicado, d.slug)?.[1];
+    const situacao: SituacaoInstitucional = pub ? (paginaNoAr(pub, agora) ? "no_ar" : "fora_do_ar") : noRascunho ? "so_rascunho" : "faltando";
+    return { nome: pub?.nome ?? noRascunho?.[1].nome ?? d.nome, slug: d.slug, situacao, chave: noRascunho?.[0] ?? null };
+  });
 }

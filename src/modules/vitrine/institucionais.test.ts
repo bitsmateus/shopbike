@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lerPaginaClimba } from "@/modules/climba";
-import { incluirInstitucionais, institucionaisFaltando, lerSecoes, PAGINAS_INSTITUCIONAIS, partirTexto } from "./institucionais";
+import { incluirInstitucionais, institucionaisFaltando, lerSecoes, PAGINAS_INSTITUCIONAIS, partirTexto, situacaoInstitucionais } from "./institucionais";
 import { lerLinkRodape, paginaPorSlug } from "./operacoes";
 import { sitePadrao } from "./padrao";
 import { siteSchema } from "./validacao";
@@ -100,5 +100,34 @@ describe("texto em blocos", () => {
   it("link do rodapé", () => {
     expect(lerLinkRodape("Como comprar | /como-comprar")).toEqual({ texto: "Como comprar", link: "/como-comprar" });
     expect(lerLinkRodape("Só texto")).toEqual({ texto: "Só texto", link: "" });
+  });
+});
+
+describe("situação das páginas institucionais (tela Conteúdo)", () => {
+  it("separa no ar, fora do ar, só no rascunho e faltando", () => {
+    const publicado = sitePadrao();
+    const { site: rascunho } = incluirInstitucionais(sitePadrao());
+    // publicada e no ar
+    const comoComprar = Object.entries(rascunho.paginas).find(([, p]) => p.slug === "/como-comprar")!;
+    publicado.paginas[comoComprar[0]] = { ...comoComprar[1], status: "publicada" };
+    // publicada, mas como rascunho (fora do ar)
+    const contato = Object.entries(rascunho.paginas).find(([, p]) => p.slug === "/contato")!;
+    publicado.paginas[contato[0]] = { ...contato[1], status: "rascunho" };
+    // tirada do ar por data
+    const destaques = Object.entries(rascunho.paginas).find(([, p]) => p.slug === "/destaques")!;
+    publicado.paginas[destaques[0]] = { ...destaques[1], status: "publicada", tirarEm: "2026-01-01T00:00" };
+    // some do rascunho
+    const ultima = PAGINAS_INSTITUCIONAIS.at(-1)!.slug;
+    const chaveUltima = Object.entries(rascunho.paginas).find(([, p]) => p.slug === ultima)![0];
+    delete rascunho.paginas[chaveUltima];
+
+    const r = situacaoInstitucionais(rascunho, publicado, new Date("2026-12-15T12:00:00"));
+    const de = (slug: string) => r.find((x) => x.slug === slug)!;
+    expect(r).toHaveLength(PAGINAS_INSTITUCIONAIS.length);
+    expect(de("/como-comprar")).toMatchObject({ situacao: "no_ar", chave: comoComprar[0] });
+    expect(de("/contato").situacao).toBe("fora_do_ar");
+    expect(de("/destaques").situacao).toBe("fora_do_ar");
+    expect(de(ultima)).toMatchObject({ situacao: "faltando", chave: null });
+    expect(r.filter((x) => x.situacao === "so_rascunho").length).toBe(PAGINAS_INSTITUCIONAIS.length - 4);
   });
 });
