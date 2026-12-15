@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { cn } from "@/lib/format";
 import { LogoSistema } from "@/ui/brand";
 import { Icon, type IconName } from "@/ui/icons";
 import * as acoesAlertas from "@/modules/alertas/acoes";
+import { buscarGlobal } from "@/modules/painel/acoes";
+import type { ResultadoBusca } from "@/modules/painel/busca";
 import type { AlertaSino } from "@/modules/alertas/repositorio";
 import { INFO_ALERTA } from "@/modules/alertas/regras";
 import { permissaoDaRota, pode } from "@/modules/auth/permissoes";
@@ -26,7 +28,7 @@ function areasDoPerfil(permissoes: readonly string[]): Area[] {
 }
 
 /* Barra lateral = ações rápidas. Buscar e Relatórios já estão no menu de cima, então não se repetem aqui. */
-/** Atalhos da busca global: só telas do painel, sem registros. TODO(passo 26): resultados reais (pedido, cliente, produto) vindos do banco. */
+/** Atalhos da busca global (sem texto digitado). Com texto, a busca acha pedidos, clientes e produtos. */
 const atalhosBusca: { icon: IconName; rotulo: string; href: string }[] = [
   { icon: "doc", rotulo: "Pedidos", href: "/admin/pedidos" },
   { icon: "shield", rotulo: "Fila do antifraude", href: "/admin/antifraude" },
@@ -280,25 +282,77 @@ function CentralAvisos({ sino, configurar, fechar, marcarLidas }: { sino: Sino; 
 }
 
 function BuscaGlobal({ atalhos, fechar }: { atalhos: typeof atalhosBusca; fechar: () => void }) {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState<{ q: string; itens: ResultadoBusca[] } | null>(null);
+  const termo = q.trim();
+  useEffect(() => {
+    if (termo.length < 2) return;
+    const t = setTimeout(() => {
+      buscarGlobal(termo).then((itens) => setRes({ q: termo, itens }), () => setRes({ q: termo, itens: [] }));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [termo]);
+  const atual = termo.length >= 2 && res?.q === termo ? res.itens : null;
+  const buscando = termo.length >= 2 && res?.q !== termo;
+  const grupos = atual ? (["Pedidos", "Clientes", "Produtos"] as const).map((g) => ({ g, itens: atual.filter((r) => r.grupo === g) })).filter((x) => x.itens.length) : [];
+  const icone: Record<ResultadoBusca["grupo"], IconName> = { Pedidos: "doc", Clientes: "users", Produtos: "box" };
   return (
     <div className="fixed inset-0 z-50 grid place-items-start bg-ink/25 p-4 pt-[12vh] backdrop-blur-sm" role="dialog" aria-modal aria-label="Busca global">
       <button className="absolute inset-0" aria-label="Fechar busca" onClick={fechar} />
       <div className="glass-strong rise relative mx-auto w-full max-w-2xl rounded-[26px] p-2">
         <label className="flex h-14 items-center gap-3 px-4">
-          <Icon name="search" className="text-faint" />
-          <input autoFocus placeholder="Buscar pedido, cliente, CPF, produto ou SKU…" className="h-full flex-1 bg-transparent text-lg outline-none placeholder:text-faint" />
+          <Icon name="search" className="size-5 shrink-0 text-faint" />
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && atual?.[0]) {
+                e.preventDefault();
+                fechar();
+                router.push(atual[0].href);
+              }
+            }}
+            placeholder="Buscar pedido, cliente, CPF, produto ou SKU…"
+            aria-label="Buscar pedido, cliente, CPF, produto ou SKU"
+            className="h-full flex-1 bg-transparent text-lg outline-none placeholder:text-faint"
+          />
           <kbd className="rounded-md bg-snow px-2 py-1 text-xs text-muted">Esc</kbd>
         </label>
-        <div className="border-t border-line p-2">
-          <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-faint uppercase">Ir para</p>
-          {atalhos.map((a) => (
-            <Link key={a.href} href={a.href} onClick={fechar} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-snow">
-              <span className="grid size-9 place-items-center rounded-full bg-snow">
-                <Icon name={a.icon} className="size-4" />
-              </span>
-              <span className="flex-1 font-medium">{a.rotulo}</span>
-            </Link>
+        <div className="max-h-[60vh] overflow-y-auto border-t border-line p-2" aria-live="polite">
+          {termo.length < 2 && (
+            <>
+              <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-faint uppercase">Ir para</p>
+              {atalhos.map((a) => (
+                <Link key={a.href} href={a.href} onClick={fechar} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-snow">
+                  <span className="grid size-9 place-items-center rounded-full bg-snow">
+                    <Icon name={a.icon} className="size-4" />
+                  </span>
+                  <span className="flex-1 font-medium">{a.rotulo}</span>
+                </Link>
+              ))}
+            </>
+          )}
+          {buscando && <p className="px-3 py-6 text-center text-sm text-muted">Buscando…</p>}
+          {atual && atual.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">Nada encontrado para “{termo}”.</p>}
+          {grupos.map(({ g, itens }) => (
+            <div key={g}>
+              <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-faint uppercase">{g}</p>
+              {itens.map((r) => (
+                <Link key={r.href} href={r.href} onClick={fechar} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-snow">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-snow">
+                    <Icon name={icone[g]} className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{r.titulo}</span>
+                    {r.detalhe && <span className="block truncate text-xs text-muted">{r.detalhe}</span>}
+                  </span>
+                </Link>
+              ))}
+            </div>
           ))}
+          {atual && atual.length > 0 && <p className="px-3 pt-2 pb-1 text-xs text-muted">Enter abre o primeiro. Até 5 por grupo; a lista completa fica na tela de cada um.</p>}
         </div>
       </div>
     </div>

@@ -1270,3 +1270,14 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
   - LGPD: os prazos de guarda que o código aplica e quantos pedidos de titular estão em aberto (a fila continua em Clientes).
 - **Saíram:** "Loja em manutenção" (as compras fechadas por `LOJA_COMPRAS` já fazem esse papel na homologação; se quiserem manutenção na produção, entra depois), "Scripts personalizados" (script de terceiro no checkout pode ler o cartão: a loja não aceita), Mailbiz e MailChimp (não continuam, 10/12/2026), Search Console, Merchant, Bing e catálogo da Meta (fora desta versão), o "remetente" editável (vem do SMTP).
 - **Testes:** unidade (limpeza e validação dos campos, leitura tolerante, formatação, dados estruturados); integração (salva, audita só o que mudou, recusa CNPJ inválido sem mexer no salvo, retrato sem segredos). Teste prático: erro do CNPJ, salvar pelo teclado, campos formatados, aviso no checkout, dados na página inicial, todas as abas; dados apagados depois.
+
+## 15/12/2026 · Busca global do painel
+
+- **Ctrl K (ou a lupa) acha pedidos, clientes e produtos**, no lugar dos atalhos fixos:
+  - pedido pelo número (com ou sem #), nome ou e-mail do cliente, ou CPF/CNPJ;
+  - cliente pelo nome, e-mail, CPF/CNPJ ou WhatsApp (os números só quando a busca é um número; cliente anonimizado não aparece);
+  - produto pelo nome, código, código da Bruning, marca, SKU ou EAN.
+- **Cada grupo só aparece para quem tem a permissão da tela** (Ver pedidos, Clientes, Editar produtos). Até 5 por grupo; Enter abre o primeiro. Sem texto, continuam os atalhos.
+- Reaproveita as buscas das telas de Pedidos e Catálogo; a de clientes é uma consulta curta própria (a da tela calcula os segmentos de todos os clientes, pesada para cada tecla).
+- Corrigida a lupa da busca, que aparecia gigante (o ícone perdia o tamanho padrão ao receber só a cor).
+- **Testes:** integração (número com #, CPF formatado, SKU; grupos por permissão; busca curta não procura) e prático no navegador (Ctrl K, sem resultado, Enter abre o produto).

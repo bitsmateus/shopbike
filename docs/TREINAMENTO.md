@@ -11,6 +11,7 @@ Para quem vai usar o painel no dia a dia. Explica o que cada área faz, a rotina
 - **Perdeu o celular:** use um código de recuperação ou peça ao administrador para **Redefinir o Google Authenticator**.
 - Em **Minha conta** você troca a senha, vê onde está logado e encerra sessões de outros computadores. Em **Meus alertas** escolhe se recebe os alertas também por e-mail.
 - **O sino (no alto da tela)** mostra os alertas que o seu perfil recebe: novo pedido pago, pedido em análise no antifraude, integração com a Bruning parada e estoque baixo depois de uma venda. O número vermelho é quantos você ainda não viu; clique no alerta para ir direto à tela dele.
+- **Buscar qualquer coisa:** aperte **Ctrl K** (ou a lupa no alto) e digite o número do pedido, o nome ou o CPF do cliente, ou o nome ou SKU do produto. Enter abre o primeiro resultado.
 
 Nunca passe sua senha ou código para outra pessoa, nem para alguém que diga ser da NX. Cada pessoa tem o seu acesso, e tudo que é sensível fica registrado com o nome de quem fez.
 
