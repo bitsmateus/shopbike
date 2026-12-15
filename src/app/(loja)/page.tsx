@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { blocosNoAr, fontesDosBlocos, paginaInicialVigente } from "@/modules/vitrine";
-import { vitrinesDaLoja } from "@/modules/loja/repositorio";
+import { jsonParaScript } from "@/modules/loja";
+import { jsonLdLoja } from "@/modules/loja/dados";
+import { obterDadosLoja } from "@/modules/loja/dados-repositorio";
+import { urlDaLoja, vitrinesDaLoja } from "@/modules/loja/repositorio";
 import { sitePublicado } from "@/modules/vitrine/armazenamento";
 import { BlocoSite, varsDoSite } from "@/ui/loja/blocos/site";
 
@@ -17,9 +20,11 @@ export default async function Home() {
   const site = await sitePublicado();
   const pagina = paginaInicialVigente(site);
   const blocos = blocosNoAr(pagina);
-  const vitrines = await vitrinesDaLoja(fontesDosBlocos(blocos));
+  const [vitrines, dados] = await Promise.all([vitrinesDaLoja(fontesDosBlocos(blocos)), obterDadosLoja()]);
   return (
     <div className="sb-site" style={varsDoSite(site.estilos)}>
+      {/* dados da loja para o Google (Configurações › Loja) */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonParaScript(jsonLdLoja(dados, urlDaLoja())) }} />
       {blocos.map((b) => (
         <BlocoSite key={b.id} b={b} estilos={site.estilos} vitrines={vitrines} />
       ))}

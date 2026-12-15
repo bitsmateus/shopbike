@@ -56,7 +56,6 @@ export const motivosTroca: { motivo: string; qtd: number }[] = [
 ];
 
 // ---------- Configurações ----------
-export const redirects: { de: string; para: string; acessos30d: number }[] = [];
 
 export const importacoes: { arquivo: string; tipo: string; quando: string; linhas: number; ok: number; erros: number; status: "Concluída" | "Processando" | "Falhou" }[] = [];
 

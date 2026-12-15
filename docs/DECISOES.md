@@ -1256,3 +1256,17 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - **Testes:**
   - unidade: configuração, textos sem dado pessoal, link do e-mail, regra da integração parada e o "há 5 min";
   - integração (5 testes): novo pedido uma vez e só no sino; em análise com e-mail para quem tem a fila (e não para quem não tem nem para quem desligou), sino e "marcar como lidas"; estoque baixo com limite e auditoria; Bruning parada uma vez por parada e nada sem token; e-mail que falha e a nova tentativa sem repetir.
+
+## 15/12/2026 · Configurações sem demonstração
+
+- **Aba Loja:** os **dados da loja** (nome, razão social, CNPJ, e-mail de atendimento, WhatsApp, Instagram, horário e endereço) e o **aviso no topo do checkout** passam a ser gravados (`configuracao`, chave "loja"; permissão "Usuários e configurações"; auditado com o que mudou). Validação na borda: CNPJ com dígito, WhatsApp com DDD, Instagram só o @.
+  - Onde aparecem: o aviso, no checkout (vazio = nada); nome, CNPJ e contato, nos dados estruturados da página inicial (schema.org `BicycleStore`), para o Google.
+  - Um valor salvo inválido volta ao padrão e não derruba a loja.
+- **O resto mostra o estado real, sem botões de mentira.** O que liga compras, Google, e-mail, Rede, Pix, pagamento facilitado e rastreamento é variável de ambiente do servidor (decisão de segurança: segredo e chave de pagamento nunca no banco). A tela diz se está ligado, sem mostrar o valor, e manda falar com a NX para mudar:
+  - Loja: compras pelo site, aparece no Google, e-mail do servidor;
+  - Pagamentos: cartão (sandbox ou produção, 3DS, nome na fatura), parcelas e descontos lidos de Preços e parcelamento, Pix e pagamento facilitado;
+  - SEO: quantos endereços antigos respondem 301 (produtos, categorias e Climba), os últimos que mudaram, robots e sitemap;
+  - Rastreamento: GA4, GA4 pelo servidor, Meta Pixel e API de Conversões;
+  - LGPD: os prazos de guarda que o código aplica e quantos pedidos de titular estão em aberto (a fila continua em Clientes).
+- **Saíram:** "Loja em manutenção" (as compras fechadas por `LOJA_COMPRAS` já fazem esse papel na homologação; se quiserem manutenção na produção, entra depois), "Scripts personalizados" (script de terceiro no checkout pode ler o cartão: a loja não aceita), Mailbiz e MailChimp (não continuam, 10/12/2026), Search Console, Merchant, Bing e catálogo da Meta (fora desta versão), o "remetente" editável (vem do SMTP).
+- **Testes:** unidade (limpeza e validação dos campos, leitura tolerante, formatação, dados estruturados); integração (salva, audita só o que mudou, recusa CNPJ inválido sem mexer no salvo, retrato sem segredos). Teste prático: erro do CNPJ, salvar pelo teclado, campos formatados, aviso no checkout, dados na página inicial, todas as abas; dados apagados depois.
