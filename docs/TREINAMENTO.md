@@ -99,7 +99,7 @@ Cada link vale para um pedido só. Para vender de novo, gere outro.
    A nota de **Qualidade do cadastro** mostra o que falta. Depois, **Ativar na loja**.
 2. **Preço e estoque** de produto da Bruning vêm de lá. Mude na Bruning, não no painel.
 3. **Promoções:** em **Preços e parcelamento**, **Criar promoção** com data de início e fim, ou **Alterar em massa** para reajustar vários produtos de uma vez. Toda mudança de preço fica registrada.
-4. **Categorias e marcas:** crie, renomeie, ordene e ponha imagem. Ao renomear uma categoria, o endereço antigo continua funcionando (301).
+4. **Categorias e marcas:** crie, renomeie, ordene e ponha imagem. Ao renomear uma categoria, o endereço antigo continua funcionando (301). Na aba **Grupos da Bruning**, ligue cada grupo da Bruning a uma categoria: os produtos dele (e os que chegarem depois) entram nela sozinhos. Comece por **Criar e ligar as sugestões**.
 5. **Busca da loja:** veja os **Termos sem resultado** toda semana e crie sinônimos (ex.: "magrela" = "bicicleta") ou fixe produtos no topo de uma busca.
 6. **Importação e exportação:** baixe o catálogo completo, os links das fotos e os **EANs repetidos** (corrija na Bruning: o Google recusa EAN repetido). Os feeds do Google Shopping e da Meta ficam aqui também.
 

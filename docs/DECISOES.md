@@ -1322,3 +1322,14 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - Mesma permissão de ligar e desligar o aviso ("Usuários e permissões"). **Auditoria** "notificacoes.texto" com os campos que mudaram, antes e depois. Desligar e religar um aviso não perde o texto.
 - Os textos ficam na mesma configuração "notificacoes" (sem migração). O WhatsApp segue com os templates aprovados na Meta (texto fixo pela Meta, não editável aqui).
 - **Testes:** unidade (padrão, marcadores, mensagem depois do automático, limpeza e limite, configuração antiga) e integração (texto no e-mail enviado, automático preservado, auditoria, liga/desliga mantém o texto, volta ao padrão); prático no navegador (salvar pelo Enter, prévia, recarregar, trocar de aviso, voltar ao padrão).
+
+## 16/12/2026 · Categorias pelos grupos da Bruning
+
+- **Catálogo › Categorias e marcas › Grupos da Bruning:** cada grupo/subgrupo da Bruning (ex.: Peças › Câmara de ar) é ligado uma vez a uma categoria da loja. Os produtos daquele grupo que ainda não têm categoria recebem na hora, e os que a Bruning trouxer depois também (no fim de cada sincronização).
+- **Nunca troca a categoria de um produto que já tem uma.** Ligação do subgrupo vale mais; sem ela, vale a do grupo inteiro.
+- **Sugestão pela loja antiga:** a tela sugere, para cada subgrupo, a categoria da Climba com o mesmo nome (sitemap já importado). "Criar e ligar as sugestões" cria a categoria e a mãe **com o mesmo endereço da loja antiga** (ex.: `/c/camara-de-ar`, `/c/outros-3`), então o 301 da virada acha a categoria sozinho. Categoria que já existe com aquele endereço é reaproveitada.
+- **Medido na cópia local (dados reais, 16/12/2026):** 208 sugestões, 211 categorias criadas, 1.867 de 1.881 produtos com categoria em cerca de 2 s. Sobram 9 subgrupos sem par na loja antiga (14 produtos), ligados à mão pelo seletor da mesma tela.
+- Nomes vêm do texto da Bruning em frase ("CÂMARA DE AR" → "Câmara de ar"); onde a Bruning escreve sem acento ("Cambio", "Espatula"), a equipe corrige o nome na aba Categorias (o endereço não muda).
+- TODO(confirmar): grupos "Loja", "Oficina" e "Mão de obra" parecem itens de serviço ou de uso interno; a ShopBike diz se vendem no site (ficam em rascunho até alguém ativar).
+- Tabela `categoria_bruning` (migração 0037). Auditoria: "categoria.bruning" (ligar/desligar) e "categoria.bruning_sugestoes" (em lote).
+- **Testes:** unidade (nome, sugestão com sufixo e grupo certo, grupo inteiro, sem par) e integração (ligar aplica só a quem não tem, grupo inteiro, produto novo, sem duplicar, escolha manual mantida, sugestões criam mãe e filha, 301 da Climba acha a categoria); prático no navegador com os dados reais.

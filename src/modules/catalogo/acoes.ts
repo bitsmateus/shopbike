@@ -8,6 +8,7 @@ import { exigirUsuarioAcao } from "@/modules/auth";
 import { aoMudarCatalogo, aoMudarProdutos } from "@/modules/busca/repositorio";
 import { carregarCatalogoExemplo } from "./exemplo";
 import * as fotos from "./fotos";
+import * as gruposBruning from "./grupos-bruning-repositorio";
 import * as repo from "./repositorio";
 
 async function contexto() {
@@ -149,5 +150,28 @@ export async function removerImagemCategoria(categoriaId: string) {
   const u = await quem();
   const r = await fotos.definirImagemCategoria(Id.parse(categoriaId), null, u, await contexto());
   revalidatePath("/admin/categorias");
+  return r;
+}
+
+/* ---------------------------------------------------------------- categorias pelos grupos da Bruning */
+
+const Ligacao = z.object({ grupo: z.string().max(120), subgrupo: z.string().max(120), categoriaId: z.string().uuid().nullable() });
+
+export async function ligarGrupoBruning(entrada: { grupo: string; subgrupo: string; categoriaId: string | null }) {
+  const u = await quem();
+  const e = Ligacao.safeParse(entrada);
+  if (!e.success) return { ok: false as const, erro: "Dados inválidos." };
+  const r = await gruposBruning.ligarGrupo(e.data.grupo, e.data.subgrupo, e.data.categoriaId, u, await contexto());
+  revalidatePath("/admin/categorias");
+  revalidatePath("/admin/catalogo");
+  return r;
+}
+
+export async function criarELigarSugestoesBruning() {
+  const u = await quem();
+  const r = await gruposBruning.criarELigarSugeridas(u, await contexto());
+  await aoMudarCatalogo();
+  revalidatePath("/admin/categorias");
+  revalidatePath("/admin/catalogo");
   return r;
 }

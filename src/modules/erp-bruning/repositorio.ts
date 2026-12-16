@@ -13,6 +13,7 @@ import { banco, schema } from "@/db";
 import { registrar, registrarVarios, type Registro } from "@/modules/auditoria";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import { aoMudarProdutos } from "@/modules/busca/repositorio";
+import { aplicarCategoriasDosGrupos } from "@/modules/catalogo/grupos-bruning-repositorio";
 import { dadosDoCadastro, notaCadastro } from "@/modules/catalogo/qualidade";
 import { gerarSlug } from "@/modules/catalogo/regras";
 import { buscarProdutos, configBruning, consultarVendaDoSite, ErroBruning, postarVenda, semToken } from "./cliente";
@@ -87,6 +88,8 @@ export async function sincronizarProdutos(quem = "sistema"): Promise<({ ok: true
       { tabela: cfg.tabela, vendidoForaDoErp: vendidos },
     );
     const aplicado = await aplicarPlano(plano);
+    // produto novo já entra com a categoria do grupo da Bruning, se a equipe ligou o grupo
+    if (aplicado.criados.length) await aplicarCategoriasDosGrupos().catch((e) => aplicado.avisos.push(`Categorias pelos grupos não aplicadas: ${mensagemDe(e).slice(0, 120)}`));
     const resumo: ResumoSincronizacao = {
       lidos: itens.length,
       invalidos,

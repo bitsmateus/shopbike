@@ -297,6 +297,25 @@ export const produtoCategoria = pgTable(
   (t) => [primaryKey({ columns: [t.produtoId, t.categoriaId] }), index("produto_categoria_categoria").on(t.categoriaId)],
 );
 
+/**
+ * Grupo e subgrupo da Bruning → categoria da loja. Produto da Bruning sem categoria recebe a do seu
+ * subgrupo (ou, sem ligação do subgrupo, a do grupo inteiro: subgrupo ""). Nunca troca categoria escolhida à mão.
+ */
+export const categoriaBruning = pgTable(
+  "categoria_bruning",
+  {
+    grupo: text("grupo").notNull(),
+    /** "" = o grupo inteiro */
+    subgrupo: text("subgrupo").notNull().default(""),
+    categoriaId: uuid("categoria_id")
+      .notNull()
+      .references(() => categoria.id, { onDelete: "cascade" }),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoPor: text("atualizado_por"),
+  },
+  (t) => [primaryKey({ columns: [t.grupo, t.subgrupo] }), index("categoria_bruning_categoria").on(t.categoriaId)],
+);
+
 /** Variação vendável (tamanho × cor × aro). Estoque nunca negativo (CLAUDE.md). */
 export const variacao = pgTable(
   "variacao",
