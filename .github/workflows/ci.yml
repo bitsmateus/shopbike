@@ -17,8 +17,10 @@ jobs:
     timeout-minutes: 20
     services:
       # banco só para os testes de integração (apagado a cada execução)
+      # imagens pelo espelho (ECR público da AWS / mirror.gcr.io): o Docker Hub limita downloads anônimos
+      # do GitHub e derrubava o CI com "429 Too Many Requests" (16/12/2026). Mesmas imagens oficiais.
       banco:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: shopbike
           POSTGRES_PASSWORD: shopbike
@@ -32,7 +34,7 @@ jobs:
           --health-retries 30
       # busca para os testes de integração (Passo 15)
       busca:
-        image: getmeili/meilisearch:v1.60
+        image: mirror.gcr.io/getmeili/meilisearch:v1.60
         env:
           MEILI_ENV: development
           MEILI_NO_ANALYTICS: "true"
@@ -74,11 +76,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Montar a imagem (sem publicar)
-        run: docker build -t shopbike:ci .
+        run: docker build --build-arg NODE_IMAGE=public.ecr.aws/docker/library/node:22-bookworm-slim -t shopbike:ci .
       - name: Subir a imagem com um banco e conferir /api/saude
         run: |
           docker network create sbci
-          docker run -d --name banco --network sbci -e POSTGRES_USER=shopbike -e POSTGRES_PASSWORD=shopbike -e POSTGRES_DB=shopbike postgres:16-alpine
+          docker run -d --name banco --network sbci -e POSTGRES_USER=shopbike -e POSTGRES_PASSWORD=shopbike -e POSTGRES_DB=shopbike public.ecr.aws/docker/library/postgres:16-alpine
           docker run -d --name app --network sbci -p 3000:3000 \
             -e DATABASE_URL=postgres://shopbike:shopbike@banco:5432/shopbike \
             -e TOTP_CHAVE="$(openssl rand -base64 32)" \

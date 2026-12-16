@@ -1,14 +1,17 @@
 # ShopBike · imagem de produção para o Easypanel (build pelo Git, Dockerfile na raiz).
 # Node 22 (Debian slim): sem módulo nativo compilado no projeto.
 
+# Imagem base. O CI passa a mesma imagem oficial por um espelho (o Docker Hub limita downloads do GitHub).
+ARG NODE_IMAGE=node:22-bookworm-slim
+
 # ---- dependências ----
-FROM node:22-bookworm-slim AS deps
+FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 # ---- build ----
-FROM node:22-bookworm-slim AS build
+FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
@@ -16,7 +19,7 @@ COPY . .
 RUN npm run build
 
 # ---- execução ----
-FROM node:22-bookworm-slim AS run
+FROM ${NODE_IMAGE} AS run
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

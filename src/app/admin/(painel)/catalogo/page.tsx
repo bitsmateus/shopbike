@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { numero } from "@/lib/format";
 import { exemploPermitido } from "@/modules/catalogo/exemplo";
-import { listarCategorias, listarProdutos, resumoCatalogo } from "@/modules/catalogo/repositorio";
+import { listarCategorias, listarMarcas, listarProdutos, resumoCatalogo } from "@/modules/catalogo/repositorio";
 import { Cabecalho } from "@/ui/painel/ui";
 import { Catalogo } from "./catalogo";
 
@@ -20,14 +20,18 @@ function caminhos(cats: Awaited<ReturnType<typeof listarCategorias>>) {
 
 export default async function CatalogoPage({ searchParams }: Props) {
   const sp = await searchParams;
-  const aba = sp.aba === "revisao" ? "revisao" : "todos";
+  const aba = sp.aba === "revisao" || sp.aba === "prontos" ? sp.aba : "todos";
   const pagina = Math.max(1, Number(sp.pagina) || 1);
-  const [lista, resumo, cats] = await Promise.all([
-    listarProdutos({ busca: sp.q, categoriaId: sp.cat || undefined, status: sp.status || undefined, revisao: aba === "revisao", pagina }),
+  const [lista, resumo, cats, marcas] = await Promise.all([
+    listarProdutos({ busca: sp.q, categoriaId: sp.cat || undefined, status: sp.status || undefined, revisao: aba === "revisao", prontos: aba === "prontos", pagina }),
     resumoCatalogo(),
     listarCategorias(),
+    listarMarcas(),
   ]);
-  const fracos = aba === "revisao" ? lista.total : (await listarProdutos({ revisao: true, porPagina: 10 })).total;
+  const [fracos, prontos] = await Promise.all([
+    aba === "revisao" ? lista.total : listarProdutos({ revisao: true, porPagina: 10 }).then((l) => l.total),
+    aba === "prontos" ? lista.total : listarProdutos({ prontos: true, porPagina: 10 }).then((l) => l.total),
+  ]);
 
   return (
     <>
@@ -46,8 +50,10 @@ export default async function CatalogoPage({ searchParams }: Props) {
         porPagina={lista.porPagina}
         filtros={{ q: sp.q ?? "", cat: sp.cat ?? "", aba, status: sp.status ?? "" }}
         categorias={caminhos(cats)}
+        marcas={marcas.map((m) => ({ id: m.id, nome: m.nome }))}
         totalCatalogo={resumo.total}
         fracos={fracos}
+        prontos={prontos}
         podeCarregarExemplo={resumo.total === 0 && exemploPermitido()}
       />
     </>

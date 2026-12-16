@@ -10,6 +10,7 @@ import { urlMidia } from "@/modules/midia";
 import { Icon } from "@/ui/icons";
 import { useAviso } from "@/ui/painel/controles";
 import { BarraLote, Botao, Card, Chip, plural } from "@/ui/painel/ui";
+import { EdicaoLote, type TipoLote } from "./edicao-lote";
 
 export type ItemLista = {
   id: string;
@@ -54,15 +55,20 @@ type Props = {
   total: number;
   pagina: number;
   porPagina: number;
-  filtros: { q: string; cat: string; aba: "todos" | "revisao"; status: string };
+  filtros: { q: string; cat: string; aba: "todos" | "revisao" | "prontos"; status: string };
   categorias: { id: string; nome: string }[];
+  marcas: { id: string; nome: string }[];
   totalCatalogo: number;
   fracos: number;
+  prontos: number;
   podeCarregarExemplo: boolean;
 };
 
-export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias, totalCatalogo, fracos, podeCarregarExemplo }: Props) {
+export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias, marcas, totalCatalogo, fracos, prontos, podeCarregarExemplo }: Props) {
   const [sel, setSel] = useState<string[]>([]);
+  /** seleção de todos os produtos do filtro, não só os da página */
+  const [doFiltro, setDoFiltro] = useState(false);
+  const [editando, setEditando] = useState<TipoLote | null>(null);
   const [busca, setBusca] = useState(filtros.q);
   const [pendente, iniciar] = useTransition();
   const router = useRouter();
@@ -76,20 +82,32 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
     if (p.q) qs.set("q", p.q);
     if (p.cat) qs.set("cat", p.cat);
     if (p.status) qs.set("status", p.status);
-    if (p.aba === "revisao") qs.set("aba", "revisao");
+    if (p.aba !== "todos") qs.set("aba", p.aba);
     if (p.pagina > 1) qs.set("pagina", String(p.pagina));
-    setSel([]);
+    limpar();
     router.push(`${caminho}${qs.size ? `?${qs}` : ""}`);
   };
 
   const todosMarcados = itens.length > 0 && itens.every((p) => sel.includes(p.id));
+  const limpar = () => {
+    setSel([]);
+    setDoFiltro(false);
+  };
+  const alvo: acoes.AlvoLote = doFiltro ? { filtro: { q: filtros.q, cat: filtros.cat, status: filtros.status as "" | "ativo" | "rascunho" | "inativo", aba: filtros.aba } } : { ids: sel };
+  const quantos = doFiltro ? `${numero(total)} ${total === 1 ? "produto do filtro" : "produtos do filtro"}` : plural(sel.length, "produto selecionado", "produtos selecionados");
   const emLote = (status: "ativo" | "inativo") =>
     iniciar(async () => {
-      const r = await acoes.mudarStatusEmLote(sel, status);
+      const r = await acoes.mudarStatusEmLote(alvo, status);
+      if (!r.ok) return avisar(r.erro);
       avisar(
-        [r.alterados && `${plural(r.alterados, "produto", "produtos")} ${status === "ativo" ? "ativado" : "pausado"}${r.alterados > 1 ? "s" : ""}`, r.recusados.length && `${r.recusados.length} sem preço, categoria ou variação: não ativados`].filter(Boolean).join(" · ") || "Nada mudou",
+        [
+          r.alterados && `${plural(r.alterados, "produto", "produtos")} ${status === "ativo" ? "ativado" : "pausado"}${r.alterados > 1 ? "s" : ""}`,
+          r.totalRecusados && `${numero(r.totalRecusados)} sem preço, categoria, variação ativa ou descrição: não ativados`,
+        ]
+          .filter(Boolean)
+          .join(" · ") || "Nada mudou",
       );
-      setSel([]);
+      limpar();
       router.refresh();
     });
 
@@ -103,6 +121,7 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
           {(
             [
               ["todos", `Produtos (${numero(totalCatalogo)})`],
+              ["prontos", `Prontos para ativar (${numero(prontos)})`],
               ["revisao", `Revisão do cadastro (${numero(fracos)})`],
             ] as const
           ).map(([k, r]) => (
@@ -125,6 +144,16 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
           <Icon name="plus" className="size-4" /> Novo produto
         </Link>
       </div>
+
+      {filtros.aba === "prontos" && (
+        <p className="mb-4 flex items-start gap-2 rounded-[var(--radius-tile)] bg-info-50 px-3.5 py-2.5 text-sm text-ink">
+          <Icon name="info" className="mt-0.5 size-4 shrink-0 text-info" />
+          <span>
+            <strong className="font-semibold">Rascunhos que já podem ir para a loja:</strong> têm preço (ou sob consulta), categoria, variação ativa, descrição e estoque. Confira e ative em lote. Os
+            que faltam alguma coisa ficam fora desta lista.
+          </span>
+        </p>
+      )}
 
       {filtros.aba === "revisao" && (
         <p className="mb-4 flex items-start gap-2 rounded-[var(--radius-tile)] bg-warn-50 px-3.5 py-2.5 text-sm text-ink">
@@ -207,13 +236,41 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
               ))}
             </select>
           </div>
+          {todosMarcados && total > itens.length && (
+            <p className="border-b border-line bg-snow px-4 py-2 text-center text-sm">
+              {doFiltro ? (
+                <>
+                  Todos os <strong>{numero(total)}</strong> produtos do filtro estão selecionados.{" "}
+                  <button type="button" className="font-semibold underline underline-offset-2" onClick={limpar}>
+                    Limpar seleção
+                  </button>
+                </>
+              ) : (
+                <>
+                  Os {numero(itens.length)} desta página estão selecionados.{" "}
+                  <button type="button" className="font-semibold underline underline-offset-2" onClick={() => setDoFiltro(true)}>
+                    Selecionar os {numero(total)} do filtro
+                  </button>
+                </>
+              )}
+            </p>
+          )}
           <div className="overflow-x-auto">
             <table className="tabela min-w-[1000px]">
               <thead>
                 <tr>
                   <th className="w-12 p-0">
                     <label className="flex h-11 w-12 cursor-pointer items-center justify-center">
-                      <input type="checkbox" aria-label="Selecionar todos" checked={todosMarcados} onChange={(e) => setSel(e.target.checked ? itens.map((p) => p.id) : [])} className="size-[18px] cursor-pointer" />
+                      <input
+                        type="checkbox"
+                        aria-label="Selecionar todos desta página"
+                        checked={todosMarcados}
+                        onChange={(e) => {
+                          setDoFiltro(false);
+                          setSel(e.target.checked ? itens.map((p) => p.id) : []);
+                        }}
+                        className="size-[18px] cursor-pointer"
+                      />
                     </label>
                   </th>
                   <th>Produto</th>
@@ -236,7 +293,10 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
                             type="checkbox"
                             aria-label={`Selecionar ${p.nome}`}
                             checked={marcado}
-                            onChange={(e) => setSel((s) => (e.target.checked ? [...s, p.id] : s.filter((x) => x !== p.id)))}
+                            onChange={(e) => {
+                              setDoFiltro(false);
+                              setSel((s) => (e.target.checked ? [...s, p.id] : s.filter((x) => x !== p.id)));
+                            }}
                             className="size-[18px] cursor-pointer"
                           />
                         </label>
@@ -315,12 +375,31 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
 
       {sel.length > 0 && (
         <BarraLote
-          texto={plural(sel.length, "produto selecionado", "produtos selecionados")}
+          texto={pendente ? "Aplicando…" : quantos}
           acoes={[
-            { rotulo: "Ativar na loja", onClick: () => emLote("ativo") },
-            { rotulo: "Pausar na loja", onClick: () => emLote("inativo") },
+            { rotulo: "Ativar na loja", onClick: () => !pendente && emLote("ativo") },
+            { rotulo: "Pausar", onClick: () => !pendente && emLote("inativo") },
+            { rotulo: "Categoria", onClick: () => setEditando("categoria") },
+            { rotulo: "Marca", onClick: () => setEditando("marca") },
+            { rotulo: "Peso", onClick: () => setEditando("peso") },
           ]}
-          limpar={() => setSel([])}
+          limpar={limpar}
+        />
+      )}
+      {editando && sel.length > 0 && (
+        <EdicaoLote
+          tipo={editando}
+          alvo={alvo}
+          quantos={quantos}
+          categorias={categorias}
+          marcas={marcas}
+          fechar={() => setEditando(null)}
+          aoTerminar={(a) => {
+            avisar(a);
+            setEditando(null);
+            limpar();
+            router.refresh();
+          }}
         />
       )}
       {aviso}

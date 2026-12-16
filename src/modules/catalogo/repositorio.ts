@@ -6,10 +6,11 @@
 import "server-only";
 import { and, asc, count, desc, eq, ilike, inArray, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { banco, schema } from "@/db";
-import { registrar } from "@/modules/auditoria";
+import { registrar, registrarVarios } from "@/modules/auditoria";
 import { apagarSoltas } from "@/modules/midia/servidor";
 import { precoVigente } from "@/modules/precos/promocao";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
+import { descreverMudanca, type MudancaLote } from "./lote";
 import { dadosDoCadastro, notaCadastro, LIMITE_CADASTRO_FRACO } from "./qualidade";
 import { errosPorCampo, gerarSlug, normalizarEntrada, ProdutoEntrada, problemasParaPublicar, ROTULO_STATUS } from "./regras";
 
@@ -37,11 +38,22 @@ const reaisTexto = (c: number | null) => (c === null ? "—" : (c / 100).toLocal
 
 /* ---------------------------------------------------------------- lista */
 
-export type FiltroProdutos = { busca?: string; categoriaId?: string; status?: string; revisao?: boolean; pagina?: number; porPagina?: number };
+export type FiltroProdutos = { busca?: string; categoriaId?: string; status?: string; revisao?: boolean; prontos?: boolean; pagina?: number; porPagina?: number };
 
-export async function listarProdutos(f: FiltroProdutos = {}) {
-  const porPagina = Math.min(Math.max(f.porPagina ?? 50, 10), 200);
-  const pagina = Math.max(f.pagina ?? 1, 1);
+/**
+ * Pronto para ativar: rascunho que passa nas regras de publicação (`problemasParaPublicar`: preço ou
+ * sob consulta, categoria, variação ativa, descrição) e tem estoque disponível. Mesma conta em SQL.
+ */
+const PODE_PUBLICAR = sql`(
+  (${produto.precoCentavos} > 0 or ${produto.sobConsulta})
+  and exists (select 1 from ${produtoCategoria} pc where pc.produto_id = ${ID_PRODUTO})
+  and exists (select 1 from ${variacao} v where v.produto_id = ${ID_PRODUTO} and v.ativo)
+  and (${produto.descricaoCurta} ~ '\\S' or ${produto.descricao} ~ '\\S')
+)`;
+const PRONTO_PARA_ATIVAR = sql`(${produto.status} = 'rascunho' and ${PODE_PUBLICAR}
+  and exists (select 1 from ${variacao} v where v.produto_id = ${ID_PRODUTO} and v.ativo and v.estoque - v.reservado > 0))`;
+
+function condicoesDaLista(f: FiltroProdutos): SQL | undefined {
   const conds: SQL[] = [];
   if (f.busca?.trim()) {
     const t = `%${f.busca.trim().replace(/[%_\\]/g, (c) => "\\" + c)}%`;
@@ -58,7 +70,26 @@ export async function listarProdutos(f: FiltroProdutos = {}) {
   if (f.categoriaId) conds.push(sql`exists (select 1 from ${produtoCategoria} pc where pc.produto_id = ${ID_PRODUTO} and pc.categoria_id = ${f.categoriaId})`);
   if (f.status) conds.push(eq(produto.status, f.status));
   if (f.revisao) conds.push(lt(produto.notaCadastro, LIMITE_CADASTRO_FRACO));
-  const onde = conds.length ? and(...conds) : undefined;
+  if (f.prontos) conds.push(PRONTO_PARA_ATIVAR);
+  return conds.length ? and(...conds) : undefined;
+}
+
+/** Ids de todos os produtos do filtro (seleção "todos do filtro" da ação em lote), até `limite`. */
+export async function idsDoFiltro(f: FiltroProdutos, limite: number) {
+  const rs = await db()
+    .select({ id: produto.id })
+    .from(produto)
+    .leftJoin(marca, eq(marca.id, produto.marcaId))
+    .where(condicoesDaLista(f))
+    .orderBy(desc(produto.atualizadoEm))
+    .limit(limite + 1);
+  return rs.map((r) => r.id);
+}
+
+export async function listarProdutos(f: FiltroProdutos = {}) {
+  const porPagina = Math.min(Math.max(f.porPagina ?? 50, 10), 200);
+  const pagina = Math.max(f.pagina ?? 1, 1);
+  const onde = condicoesDaLista(f);
 
   const linhas = await db()
     .select({
@@ -401,22 +432,96 @@ export function entradaDoProduto(p: ProdutoCompleto): ProdutoEntrada {
   };
 }
 
-/** Pausar ou ativar vários de uma vez (barra de ações em lote). Ativar só os que estão prontos. */
+/**
+ * Pausar ou ativar vários de uma vez (barra de ações em lote). Ativar só os que passam nas regras de
+ * publicação; os outros voltam em `recusados`. Um registro de auditoria por produto (histórico de cada um).
+ */
 export async function mudarStatusEmLote(ids: string[], status: "ativo" | "inativo", u: Quem, ctx: Contexto) {
-  let alterados = 0;
-  const recusados: string[] = [];
-  for (const id of ids) {
-    const p = await obterProduto(id);
-    if (!p || p.status === status) continue;
-    if (status === "ativo" && problemasParaPublicar(entradaDoProduto(p)).length) {
-      recusados.push(p.nome);
-      continue;
-    }
-    await db().update(produto).set({ status, atualizadoEm: new Date(), ...(status === "ativo" ? { ativadoEm: new Date() } : {}) }).where(eq(produto.id, id));
-    await auditar(u, ctx, "produto.alterado", `Alterou o produto ${p.nome}: status ${ROTULO_STATUS[p.status as keyof typeof ROTULO_STATUS]} → ${ROTULO_STATUS[status]} (em lote)`, p.nome, { produtoId: id });
-    alterados++;
+  if (!ids.length) return { alterados: 0, recusados: [] as string[], totalRecusados: 0 };
+  const alvo = and(inArray(produto.id, ids), sql`${produto.status} <> ${status}`);
+  const antes = await db()
+    .select({ id: produto.id, nome: produto.nome, status: produto.status, pode: sql<boolean>`${PODE_PUBLICAR}` })
+    .from(produto)
+    .where(alvo);
+  const mudam = antes.filter((p) => status === "inativo" || p.pode);
+  const recusados = antes.filter((p) => status === "ativo" && !p.pode).map((p) => p.nome);
+  if (mudam.length) {
+    const agora = new Date();
+    await db()
+      .update(produto)
+      .set({ status, atualizadoEm: agora, ...(status === "ativo" ? { ativadoEm: agora } : {}) })
+      .where(inArray(produto.id, mudam.map((p) => p.id)));
+    await registrarVarios(
+      mudam.map((p) => ({
+        categoria: "acao",
+        acao: "produto.alterado",
+        descricao: `Alterou o produto ${p.nome}: status ${ROTULO_STATUS[p.status as keyof typeof ROTULO_STATUS] ?? p.status} → ${ROTULO_STATUS[status]} (em lote)`,
+        usuario: u,
+        alvo: p.nome,
+        detalhe: { produtoId: p.id },
+        ip: ctx.ip,
+      })),
+    );
   }
-  return { alterados, recusados };
+  return { alterados: mudam.length, recusados: recusados.slice(0, 20), totalRecusados: recusados.length };
+}
+
+/**
+ * Categoria, marca ou peso de vários produtos numa transação. Devolve quantos mudaram e o nome usado
+ * no aviso. Um registro de auditoria por produto, com "(em lote)".
+ */
+export async function editarEmLote(ids: string[], m: MudancaLote, u: Quem, ctx: Contexto): Promise<{ ok: true; alterados: number; nome: string | null } | { ok: false; erro: string }> {
+  if (!ids.length) return { ok: true, alterados: 0, nome: null };
+  let nome: string | null = null;
+  if (m.tipo === "categoria") {
+    const [c] = await db().select({ nome: categoria.nome }).from(categoria).where(eq(categoria.id, m.categoriaId));
+    if (!c) return { ok: false, erro: "Categoria não encontrada." };
+    nome = c.nome;
+  }
+  if (m.tipo === "marca" && m.marcaId) {
+    const [c] = await db().select({ nome: marca.nome }).from(marca).where(eq(marca.id, m.marcaId));
+    if (!c) return { ok: false, erro: "Marca não encontrada." };
+    nome = c.nome;
+  }
+  const produtos = await db().select({ id: produto.id, nome: produto.nome }).from(produto).where(inArray(produto.id, ids));
+  const lista = produtos.map((p) => p.id);
+  if (!lista.length) return { ok: true, alterados: 0, nome };
+  const agora = new Date();
+  await db().transaction(async (tx) => {
+    if (m.tipo === "categoria") {
+      if (m.modo === "trocar") {
+        await tx.delete(produtoCategoria).where(inArray(produtoCategoria.produtoId, lista));
+        await tx.insert(produtoCategoria).values(lista.map((produtoId) => ({ produtoId, categoriaId: m.categoriaId, principal: true })));
+      } else {
+        await tx.execute(sql`
+          insert into "produto_categoria" ("produto_id", "categoria_id", "principal")
+          select p."id", ${m.categoriaId}, not exists (select 1 from "produto_categoria" x where x."produto_id" = p."id" and x."principal")
+          from "produto" p where p."id" in (${sql.join(lista.map((id) => sql`${id}`), sql`, `)})
+          on conflict do nothing`);
+      }
+      await tx.update(produto).set({ atualizadoEm: agora }).where(inArray(produto.id, lista));
+    } else if (m.tipo === "marca") {
+      await tx.update(produto).set({ marcaId: m.marcaId, atualizadoEm: agora }).where(inArray(produto.id, lista));
+    } else {
+      const { pesoGramas, alturaCm, larguraCm, comprimentoCm } = m.peso;
+      await tx
+        .update(produto)
+        .set({
+          pesoGramas,
+          pesoEstimado: false,
+          atualizadoEm: agora,
+          ...(alturaCm ? { alturaCm } : {}),
+          ...(larguraCm ? { larguraCm } : {}),
+          ...(comprimentoCm ? { comprimentoCm } : {}),
+        })
+        .where(inArray(produto.id, lista));
+    }
+  });
+  const texto = descreverMudanca(m, nome);
+  await registrarVarios(
+    produtos.map((p) => ({ categoria: "acao", acao: "produto.alterado", descricao: `Alterou o produto ${p.nome}: ${texto} (em lote)`, usuario: u, alvo: p.nome, detalhe: { produtoId: p.id, lote: m }, ip: ctx.ip })),
+  );
+  return { ok: true, alterados: lista.length, nome };
 }
 
 /* ---------------------------------------------------------------- categorias */

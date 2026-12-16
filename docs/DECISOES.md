@@ -1345,3 +1345,22 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - **Medido na cópia local (dados reais, 16/12/2026):** com as categorias pelos grupos, as sugestões deram peso estimado a 1.417 de 1.881 produtos (75%) em menos de 1 s; um padrão em "Peças" cobriu mais 246 (88%). Depois disso entraram mais sugestões para as categorias pequenas que sobraram (paralama, descanso, macaquinho…).
 - Colunas novas em `categoria` (peso e caixa padrão) e `produto.peso_estimado` (migração 0038). Auditoria: "categoria.peso_padrao" (antes e depois) e "categoria.peso_sugerido" (em lote).
 - **Testes:** unidade (sugestão por começo de palavra, "farol" não é "aro", padrão da mãe, validação do formulário) e integração (padrão da mãe, padrão da filha vence, só medida vazia é preenchida, salvar sem mexer mantém estimado, digitar torna real, padrão novo não troca peso real, auditoria); prático no navegador com os dados reais.
+
+## 16/12/2026 · Edição em lote e fila "Prontos para ativar"
+
+- **Catálogo › Produtos:** a barra de seleção ganhou **Categoria**, **Marca** e **Peso**, além de Ativar e Pausar. Cada um abre uma gaveta com um campo só.
+  - **Categoria:** "Trocar" (vira a única, principal) ou "Adicionar" (entra junto; vira principal só se o produto não tinha nenhuma). Depois, o peso estimado é recalculado pela categoria nova.
+  - **Marca:** escolhe uma ou "sem marca". A sincronização da Bruning não troca a marca de produto que já existe.
+  - **Peso:** peso real (tira a marca de estimado); medida vazia não muda a do produto.
+- **Selecionar todos do filtro:** marcando a página inteira aparece "Selecionar os N do filtro", e a ação vale para todos os produtos da busca, categoria, situação e aba, até 5.000 por vez (acima disso pede para filtrar mais). O servidor refaz a lista pelo filtro, não confia em ids da tela.
+- **Aba "Prontos para ativar":** rascunhos que passam nas regras de publicação (preço ou sob consulta, categoria, variação ativa, descrição) **e têm estoque**. A regra em SQL é conferida no teste contra `problemasParaPublicar`, para não divergirem.
+- **Ativar e pausar em lote agora rodam no banco de uma vez** (antes era produto por produto): 1.881 produtos em cerca de 0,3 s na cópia local.
+- **Auditoria:** um registro por produto ("… (em lote)"), para aparecer no histórico de cada um (`registrarVarios`).
+- **Medido na cópia local (dados reais, 16/12/2026):** só 1 rascunho estava pronto para ativar (os da Bruning chegam sem descrição); a fila cresce conforme a equipe completa o cadastro.
+- **Testes:** unidade (texto do histórico e do aviso) e integração (fila igual à regra de publicação mais estoque, ativação em lote com recusados, trocar e adicionar categoria sem duplicar, marca, peso real com medida parcial, histórico, categoria inexistente); prático no navegador (filtro Pneu com 43 produtos, todos do filtro com 1.881, teclado na gaveta, erro de peso 0).
+
+## 16/12/2026 · CI busca as imagens por espelho
+
+- **Motivo:** desde 16/12/2026 o Docker Hub respondia "429 Too Many Requests" aos downloads anônimos do GitHub, e o CI falhava antes de rodar qualquer teste (3 vezes seguidas, sem relação com o código).
+- O CI passa a baixar as **mesmas imagens oficiais** por espelho: Postgres e Node pelo ECR público da AWS (`public.ecr.aws/docker/library/...`), Meilisearch pelo `mirror.gcr.io`.
+- O `Dockerfile` ganhou `ARG NODE_IMAGE=node:22-bookworm-slim`: o Easypanel continua usando o padrão (Docker Hub); só o CI passa o espelho. Nada muda na imagem de produção.

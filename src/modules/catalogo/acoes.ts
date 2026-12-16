@@ -9,6 +9,7 @@ import { aoMudarCatalogo, aoMudarProdutos } from "@/modules/busca/repositorio";
 import { carregarCatalogoExemplo } from "./exemplo";
 import * as fotos from "./fotos";
 import * as gruposBruning from "./grupos-bruning-repositorio";
+import { LIMITE_LOTE, resumoDoLote, type MudancaLote } from "./lote";
 import { lerPesoPadrao } from "./peso-categoria";
 import * as pesos from "./peso-categoria-repositorio";
 import * as repo from "./repositorio";
@@ -39,13 +40,64 @@ export async function duplicarProduto(id: string) {
   return r;
 }
 
-export async function mudarStatusEmLote(ids: string[], status: "ativo" | "inativo") {
+/* ---------------------------------------------------------------- em lote */
+
+/** Produtos marcados na página, ou todos os do filtro da lista (até LIMITE_LOTE). */
+const AlvoLote = z.union([
+  z.object({ ids: z.array(Id).min(1).max(LIMITE_LOTE) }),
+  z.object({
+    filtro: z.object({ q: z.string().max(200), cat: z.union([Id, z.literal("")]), status: z.enum(["", "ativo", "rascunho", "inativo"]), aba: z.enum(["todos", "revisao", "prontos"]) }),
+  }),
+]);
+export type AlvoLote = z.infer<typeof AlvoLote>;
+
+async function idsDoAlvo(bruto: unknown): Promise<{ ok: true; ids: string[] } | { ok: false; erro: string }> {
+  const a = AlvoLote.safeParse(bruto);
+  if (!a.success) return { ok: false, erro: "Seleção inválida." };
+  if ("ids" in a.data) return { ok: true, ids: a.data.ids };
+  const f = a.data.filtro;
+  const ids = await repo.idsDoFiltro({ busca: f.q, categoriaId: f.cat || undefined, status: f.status || undefined, revisao: f.aba === "revisao", prontos: f.aba === "prontos" }, LIMITE_LOTE);
+  if (ids.length > LIMITE_LOTE) return { ok: false, erro: `São mais de ${LIMITE_LOTE.toLocaleString("pt-BR")} produtos. Filtre mais (categoria, situação ou busca).` };
+  return { ok: true, ids };
+}
+
+export async function mudarStatusEmLote(alvo: AlvoLote, status: "ativo" | "inativo") {
   const u = await quem();
-  const lista = z.array(Id).max(500).parse(ids);
-  const r = await repo.mudarStatusEmLote(lista, z.enum(["ativo", "inativo"]).parse(status), u, await contexto());
-  await aoMudarProdutos(lista);
+  const st = z.enum(["ativo", "inativo"]).parse(status);
+  const a = await idsDoAlvo(alvo);
+  if (!a.ok) return { ok: false as const, erro: a.erro };
+  const r = await repo.mudarStatusEmLote(a.ids, st, u, await contexto());
+  await aoMudarProdutos(a.ids);
   revalidatePath("/admin/catalogo");
-  return r;
+  return { ok: true as const, ...r };
+}
+
+const MudancaEntrada = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("categoria"), categoriaId: Id, modo: z.enum(["trocar", "adicionar"]) }),
+  z.object({ tipo: z.literal("marca"), marcaId: Id.nullable() }),
+  z.object({ tipo: z.literal("peso"), peso: z.string().max(10), altura: z.string().max(10), largura: z.string().max(10), comprimento: z.string().max(10) }),
+]);
+
+/** Categoria, marca ou peso de vários produtos. Peso aqui é o real (tira a marca de estimado). */
+export async function editarEmLote(alvo: AlvoLote, mudanca: z.input<typeof MudancaEntrada>) {
+  const u = await quem();
+  const e = MudancaEntrada.safeParse(mudanca);
+  if (!e.success) return { ok: false as const, erro: "Dados inválidos." };
+  let m: MudancaLote;
+  if (e.data.tipo === "peso") {
+    const lido = lerPesoPadrao(e.data);
+    if (!lido.ok) return lido;
+    if (!lido.padrao) return { ok: false as const, erro: "Digite o peso em gramas." };
+    m = { tipo: "peso", peso: lido.padrao };
+  } else m = e.data;
+  const a = await idsDoAlvo(alvo);
+  if (!a.ok) return { ok: false as const, erro: a.erro };
+  const r = await repo.editarEmLote(a.ids, m, u, await contexto());
+  if (!r.ok) return r;
+  if (m.tipo === "categoria") await pesos.aplicarPesosPadrao(); // categoria nova: peso estimado de novo
+  await aoMudarProdutos(a.ids);
+  revalidatePath("/admin/catalogo");
+  return { ok: true as const, alterados: r.alterados, aviso: resumoDoLote(m, r.alterados, r.nome) };
 }
 
 export async function salvarCategoria(c: repo.CategoriaEntrada) {
