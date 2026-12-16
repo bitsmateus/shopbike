@@ -2,15 +2,25 @@ import type { Metadata } from "next";
 import { numero } from "@/lib/format";
 import { TABELAS_TAMANHO } from "@/modules/catalogo/regras";
 import { categoriasParaLigar, gruposDaBruning } from "@/modules/catalogo/grupos-bruning-repositorio";
+import { categoriasComPeso } from "@/modules/catalogo/peso-categoria-repositorio";
 import { contagemSelosETags, listarCategorias, listarMarcas } from "@/modules/catalogo/repositorio";
 import { Cabecalho } from "@/ui/painel/ui";
 import { Categorias } from "./categorias";
 import { GruposBruning } from "./grupos-bruning";
+import { PesoMedidas } from "./peso-medidas";
 
 export const metadata: Metadata = { title: "Categorias e marcas" };
 
 export default async function CategoriasPage({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
-  const [cats, marcas, contagem, grupos, opcoes, { aba }] = await Promise.all([listarCategorias(), listarMarcas(), contagemSelosETags(), gruposDaBruning(), categoriasParaLigar(), searchParams]);
+  const [cats, marcas, contagem, grupos, opcoes, pesos, { aba }] = await Promise.all([
+    listarCategorias(),
+    listarMarcas(),
+    contagemSelosETags(),
+    gruposDaBruning(),
+    categoriasParaLigar(),
+    categoriasComPeso(),
+    searchParams,
+  ]);
   return (
     <>
       <Cabecalho
@@ -27,7 +37,8 @@ export default async function CategoriasPage({ searchParams }: { searchParams: P
         selos={contagem.selos}
         tags={contagem.tags}
         grupos={<GruposBruning grupos={grupos} categorias={opcoes} />}
-        abaInicial={aba === "bruning" ? "Grupos da Bruning" : "Categorias"}
+        pesos={<PesoMedidas linhas={pesos.linhas} resumo={pesos.resumo} />}
+        abaInicial={aba === "bruning" ? "Grupos da Bruning" : aba === "peso" ? "Peso e medidas" : "Categorias"}
       />
     </>
   );

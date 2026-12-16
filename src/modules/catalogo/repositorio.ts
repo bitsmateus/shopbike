@@ -223,6 +223,8 @@ export async function salvarProduto(bruto: unknown, u: Quem, ctx: Contexto): Pro
     sobConsulta: e.sobConsulta,
     limiteParcelas: e.limiteParcelas,
     pesoGramas: e.pesoGramas,
+    // peso estimado pela categoria continua estimado até alguém digitar outro valor
+    pesoEstimado: Boolean(antes?.pesoEstimado && e.pesoGramas === antes.pesoGramas),
     alturaCm: e.alturaCm,
     larguraCm: e.larguraCm,
     comprimentoCm: e.comprimentoCm,

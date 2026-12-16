@@ -267,6 +267,13 @@
       "when": 1797454026722,
       "tag": "0037_categoria_bruning",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797454680712,
+      "tag": "0038_peso_padrao_categoria",
+      "breakpoints": true
     }
   ]
 }

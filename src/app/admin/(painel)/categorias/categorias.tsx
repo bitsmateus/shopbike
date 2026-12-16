@@ -14,7 +14,7 @@ type Cat = { id: string; nome: string; slug: string; paiId: string | null; ordem
 type Marca = { id: string; nome: string; slug: string; ativo: boolean; produtos: number };
 type Contagem = { nome: string; produtos: number }[];
 
-const abas = ["Categorias", "Grupos da Bruning", "Marcas", "Tabelas de tamanho", "Etiquetas e tags"] as const;
+const abas = ["Categorias", "Grupos da Bruning", "Peso e medidas", "Marcas", "Tabelas de tamanho", "Etiquetas e tags"] as const;
 
 export function Categorias({
   categorias,
@@ -22,6 +22,7 @@ export function Categorias({
   selos,
   tags,
   grupos,
+  pesos,
   abaInicial = "Categorias",
 }: {
   categorias: Cat[];
@@ -29,6 +30,7 @@ export function Categorias({
   selos: Contagem;
   tags: Contagem;
   grupos: React.ReactNode;
+  pesos: React.ReactNode;
   abaInicial?: (typeof abas)[number];
 }) {
   const [aba, setAba] = useState<(typeof abas)[number]>(abaInicial);
@@ -39,6 +41,7 @@ export function Categorias({
       </div>
       {aba === "Categorias" && <Arvore categorias={categorias} />}
       {aba === "Grupos da Bruning" && grupos}
+      {aba === "Peso e medidas" && pesos}
       {aba === "Marcas" && <Marcas marcas={marcas} />}
       {aba === "Tabelas de tamanho" && <Tabelas />}
       {aba === "Etiquetas e tags" && <Etiquetas selos={selos} tags={tags} />}

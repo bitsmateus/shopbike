@@ -12,6 +12,7 @@ import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import { aoMudarProdutos } from "@/modules/busca/repositorio";
 import { lerCaminhoClimba } from "@/modules/climba/regras";
 import { nomeDeCategoria, rotuloGrupo, sugerirCategoria, type CategoriaSugerida } from "./grupos-bruning";
+import { aplicarPesosPadrao } from "./peso-categoria-repositorio";
 import { gerarSlug } from "./regras";
 import { salvarCategoria } from "./repositorio";
 
@@ -95,7 +96,10 @@ export async function aplicarCategoriasDosGrupos(): Promise<number> {
     on conflict do nothing
     returning "produto_id"`)) as unknown as { produto_id: string }[];
   const ids = rs.map((r) => r.produto_id);
-  if (ids.length) await aoMudarProdutos(ids);
+  if (ids.length) {
+    await aplicarPesosPadrao(); // ganhou categoria: recebe o peso padrão dela, se o produto não tem peso
+    await aoMudarProdutos(ids);
+  }
   return ids.length;
 }
 

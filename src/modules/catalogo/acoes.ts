@@ -9,6 +9,8 @@ import { aoMudarCatalogo, aoMudarProdutos } from "@/modules/busca/repositorio";
 import { carregarCatalogoExemplo } from "./exemplo";
 import * as fotos from "./fotos";
 import * as gruposBruning from "./grupos-bruning-repositorio";
+import { lerPesoPadrao } from "./peso-categoria";
+import * as pesos from "./peso-categoria-repositorio";
 import * as repo from "./repositorio";
 
 async function contexto() {
@@ -22,6 +24,7 @@ export async function salvarProduto(entrada: unknown) {
   const u = await quem();
   const r = await repo.salvarProduto(entrada, u, await contexto());
   if (r.ok) {
+    await pesos.aplicarPesosPadrao(); // sem peso e com categoria: recebe o padrão dela
     await aoMudarProdutos([r.id]); // busca da loja (Passo 15)
     revalidatePath("/admin/catalogo");
     revalidatePath(`/admin/catalogo/${r.id}`);
@@ -171,6 +174,30 @@ export async function criarELigarSugestoesBruning() {
   const u = await quem();
   const r = await gruposBruning.criarELigarSugeridas(u, await contexto());
   await aoMudarCatalogo();
+  revalidatePath("/admin/categorias");
+  revalidatePath("/admin/catalogo");
+  return r;
+}
+
+/* ---------------------------------------------------------------- peso padrão por categoria */
+
+const PesoEntrada = z.object({ categoriaId: z.string().uuid(), peso: z.string().max(10), altura: z.string().max(10), largura: z.string().max(10), comprimento: z.string().max(10) });
+
+export async function salvarPesoPadrao(entrada: { categoriaId: string; peso: string; altura: string; largura: string; comprimento: string }) {
+  const u = await quem();
+  const e = PesoEntrada.safeParse(entrada);
+  if (!e.success) return { ok: false as const, erro: "Dados inválidos." };
+  const lido = lerPesoPadrao(e.data);
+  if (!lido.ok) return lido;
+  const r = await pesos.salvarPesoPadrao(e.data.categoriaId, lido.padrao, u, await contexto());
+  revalidatePath("/admin/categorias");
+  revalidatePath("/admin/catalogo");
+  return r;
+}
+
+export async function preencherPesosSugeridos() {
+  const u = await quem();
+  const r = await pesos.preencherPesosSugeridos(u, await contexto());
   revalidatePath("/admin/categorias");
   revalidatePath("/admin/catalogo");
   return r;

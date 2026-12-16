@@ -216,6 +216,11 @@ export const categoria = pgTable(
     seoDescricao: text("seo_descricao"),
     /** imagem da categoria (vitrine "categorias com imagem") */
     imagemId: uuid("imagem_id").references((): AnyPgColumn => midia.id, { onDelete: "set null" }),
+    /** peso e caixa padrão para o frete: produto sem peso da categoria (ou de uma mãe) recebe estes, marcados como estimados */
+    pesoPadraoGramas: integer("peso_padrao_gramas"),
+    alturaPadraoCm: integer("altura_padrao_cm"),
+    larguraPadraoCm: integer("largura_padrao_cm"),
+    comprimentoPadraoCm: integer("comprimento_padrao_cm"),
     criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("categoria_pai").on(t.paiId)],
@@ -257,6 +262,8 @@ export const produto = pgTable(
     alturaCm: integer("altura_cm"),
     larguraCm: integer("largura_cm"),
     comprimentoCm: integer("comprimento_cm"),
+    /** peso veio do padrão da categoria (não foi pesado). Digitar o peso no cadastro desmarca. */
+    pesoEstimado: boolean("peso_estimado").notNull().default(false),
     manuseioDias: integer("manuseio_dias").notNull().default(1),
     seoTitulo: text("seo_titulo").notNull().default(""),
     seoDescricao: text("seo_descricao").notNull().default(""),

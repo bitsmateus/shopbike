@@ -27,7 +27,7 @@ import { Botao, CampoPainel, Card, Chip, SelectPainel } from "@/ui/painel/ui";
 import type { FotoProduto } from "@/modules/catalogo/repositorio";
 import { FotosProduto } from "./fotos";
 
-type Meta = { id: string; codigoErp: string | null; erpDados: { grupo: string; subgrupo: string; referencia: string } | null; reservado: Record<string, number>; statusSalvo: string; slugSalvo: string; fotos: FotoProduto[] } | null;
+type Meta = { id: string; codigoErp: string | null; erpDados: { grupo: string; subgrupo: string; referencia: string } | null; reservado: Record<string, number>; statusSalvo: string; slugSalvo: string; fotos: FotoProduto[]; /** peso que veio do padrão da categoria (não digitado) */ pesoEstimado?: number | null } | null;
 type Props = {
   inicial: ProdutoEntrada;
   meta: Meta;
@@ -520,7 +520,9 @@ export function EditorProduto({ inicial, meta, categorias, marcas, historico, pr
 
           <Card titulo="Frete">
             <div id="frete" className="grid scroll-mt-28 gap-3 sm:grid-cols-5">
-              <CampoPainel label="Peso (gramas)" value={t.peso} onChange={(e) => mudaT("peso", e.target.value)} inputMode="numeric" placeholder="16000" erro={erro("pesoGramas")} />
+              <CampoPainel label="Peso (gramas)" value={t.peso} onChange={(e) => mudaT("peso", e.target.value)} inputMode="numeric" placeholder="16000" erro={erro("pesoGramas")}
+                dica={meta?.pesoEstimado && t.peso === String(meta.pesoEstimado) ? "Estimado pela categoria. Digite o peso real." : undefined}
+              />
               <CampoPainel label="Altura (cm)" value={t.altura} onChange={(e) => mudaT("altura", e.target.value)} inputMode="numeric" erro={erro("alturaCm")} />
               <CampoPainel label="Largura (cm)" value={t.largura} onChange={(e) => mudaT("largura", e.target.value)} inputMode="numeric" erro={erro("larguraCm")} />
               <CampoPainel label="Comprimento (cm)" value={t.comprimento} onChange={(e) => mudaT("comprimento", e.target.value)} inputMode="numeric" erro={erro("comprimentoCm")} />

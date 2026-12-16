@@ -1333,3 +1333,15 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - TODO(confirmar): grupos "Loja", "Oficina" e "Mão de obra" parecem itens de serviço ou de uso interno; a ShopBike diz se vendem no site (ficam em rascunho até alguém ativar).
 - Tabela `categoria_bruning` (migração 0037). Auditoria: "categoria.bruning" (ligar/desligar) e "categoria.bruning_sugestoes" (em lote).
 - **Testes:** unidade (nome, sugestão com sufixo e grupo certo, grupo inteiro, sem par) e integração (ligar aplica só a quem não tem, grupo inteiro, produto novo, sem duplicar, escolha manual mantida, sugestões criam mãe e filha, 301 da Climba acha a categoria); prático no navegador com os dados reais.
+
+## 16/12/2026 · Peso e medidas padrão por categoria
+
+- **Motivo:** a Bruning não manda o peso de nenhum produto (lido na API em 16/12/2026: peso vazio em todos; medidas em cerca de 80%). Sem peso, o frete usa 1 kg para tudo, o que erra muito em bicicleta e e-bike.
+- **Catálogo › Categorias e marcas › Peso e medidas:** cada categoria pode ter peso (g) e caixa (altura × largura × comprimento, cm) padrão. O produto sem peso recebe o da sua categoria principal ou da mãe mais próxima que tiver um, e fica marcado como **estimado** (`produto.peso_estimado`).
+- **Peso digitado manda:** quem digita o peso no cadastro tira a marca de estimado, e o padrão nunca mais troca esse peso. Mudar o padrão de uma categoria atualiza só os estimados. Medidas: o padrão preenche só as que estão vazias (as da Bruning ficam).
+- **Quando aplica:** ao salvar um padrão, ao preencher as sugestões, ao ligar grupos da Bruning (produto que ganhou categoria) e ao salvar um produto.
+- **Sugestões pelo nome da categoria** (pneu 800 g, capacete 500 g, mountain bike 16 kg, e-bike 25 kg…), em `catalogo/peso-categoria.ts`, aplicadas só com o botão "Preencher as sugestões" e só em categoria sem padrão. TODO(confirmar): são médias para começar; a ShopBike confere principalmente as de bicicleta e e-bike, que pesam mais no frete.
+- **No cadastro do produto** o campo Peso mostra "Estimado pela categoria. Digite o peso real." enquanto o peso for o estimado.
+- **Medido na cópia local (dados reais, 16/12/2026):** com as categorias pelos grupos, as sugestões deram peso estimado a 1.417 de 1.881 produtos (75%) em menos de 1 s; um padrão em "Peças" cobriu mais 246 (88%). Depois disso entraram mais sugestões para as categorias pequenas que sobraram (paralama, descanso, macaquinho…).
+- Colunas novas em `categoria` (peso e caixa padrão) e `produto.peso_estimado` (migração 0038). Auditoria: "categoria.peso_padrao" (antes e depois) e "categoria.peso_sugerido" (em lote).
+- **Testes:** unidade (sugestão por começo de palavra, "farol" não é "aro", padrão da mãe, validação do formulário) e integração (padrão da mãe, padrão da filha vence, só medida vazia é preenchida, salvar sem mexer mantém estimado, digitar torna real, padrão novo não troca peso real, auditoria); prático no navegador com os dados reais.

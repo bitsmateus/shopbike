@@ -84,6 +84,7 @@ export default async function ProdutoPage({ params }: Props) {
               reservado: Object.fromEntries(p.variacoes.map((v) => [v.id, v.reservado])),
               statusSalvo: p.status,
               slugSalvo: p.slug,
+              pesoEstimado: p.pesoEstimado ? p.pesoGramas : null,
             }
           : null
       }
