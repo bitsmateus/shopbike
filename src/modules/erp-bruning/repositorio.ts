@@ -19,7 +19,7 @@ import { gerarSlug } from "@/modules/catalogo/regras";
 import { STATUS_VENDIDOS } from "@/modules/pedidos";
 import { buscarProdutos, configBruning, consultarVendaDoSite, ErroBruning, postarVenda, semToken } from "./cliente";
 import { CODIGO_PRODUTO_ERP, lerItem, nomeDaGrade, planejar, SKU_ERP, type ItemErp, type PlanoSincronizacao } from "./produtos";
-import { lerRespostaEnvio, lerVendas, montarVenda, proximaTentativa, type SituacaoErp } from "./venda";
+import { lerRespostaEnvio, lerVendas, montarVenda, montarVendaTeste, proximaTentativa, type DadosVendaTeste, type SituacaoErp, type VendaBruning, type VendaConsultada } from "./venda";
 
 const { produto, variacao, marca, slugAntigoProduto, pedido, pedidoItem, pedidoHistorico, erpVenda, integracaoLog } = schema;
 
@@ -549,3 +549,62 @@ export async function rotinaBruning(agora = Date.now()) {
 }
 
 export { ErroBruning };
+
+/* ---------------------------------------------------------------- venda de teste */
+
+/** Item da venda de teste pelo código da Bruning da cor/tamanho, com o preço da loja. */
+async function itemDeTeste(codigoErp: string) {
+  const [v] = await db()
+    .select({ nome: produto.nome, preco: produto.precoCentavos, cor: variacao.cor, tamanho: variacao.tamanho, estoque: variacao.estoque, unidade: sql<string>`coalesce(${produto.erpDados}->>'unidade', 'UN')` })
+    .from(variacao)
+    .innerJoin(produto, eq(produto.id, variacao.produtoId))
+    .where(eq(variacao.codigoErp, codigoErp))
+    .limit(1);
+  if (!v) return null;
+  return { nome: v.nome, variacaoTexto: [v.cor, v.tamanho].filter(Boolean).join(" · "), precoUnitarioCentavos: v.preco, unidade: v.unidade || "UN", estoque: v.estoque };
+}
+
+/** "Conferir": monta a venda de teste sem enviar nada, para a equipe ver o que vai. */
+export async function prepararVendaTeste(d: DadosVendaTeste): Promise<{ ok: true; venda: VendaBruning; estoque: number } | { ok: false; erro: string }> {
+  const item = await itemDeTeste(d.codigoErp);
+  if (!item) return { ok: false, erro: `Nenhuma cor/tamanho da loja tem o código ${d.codigoErp} da Bruning.` };
+  const cfg = configBruning();
+  const m = montarVendaTeste(d, item, { idRepresentante: cfg.idRepresentante, formas: cfg.formas, agora: new Date() });
+  return m.ok ? { ok: true, venda: m.venda, estoque: item.estoque } : m;
+}
+
+/**
+ * Envia a venda de teste (botão na tela Integrações; independe de BRUNING_ENVIAR_PEDIDOS, porque é
+ * feito no dia combinado com a Bruning). Antes, consulta o número: se já existir lá, não envia de novo.
+ * Auditado; o log da integração não leva dados do cliente.
+ */
+export async function enviarVendaTeste(d: DadosVendaTeste, u: Quem, ctx: Contexto): Promise<{ ok: true; mensagem: string } | { ok: false; erro: string }> {
+  if (!configBruning().configurado) return { ok: false, erro: "A integração com a Bruning não está configurada (BRUNING_TOKEN)." };
+  const m = await prepararVendaTeste(d);
+  if (!m.ok) return m;
+  const inicio = Date.now();
+  const alvo = `Venda de teste ${d.numero}`;
+  try {
+    const ja = lerVendas((await consultarVendaDoSite(d.numero)).json)[0];
+    if (ja) return { ok: false, erro: `${alvo} já está na Bruning (venda ${ja.idVenda}, ${ja.situacao || "sem situação"}). Não se reenvia o mesmo número: use outro.` };
+    await registrar({ categoria: "acao", acao: "integracao.venda_teste", descricao: `Enviou a ${alvo.toLowerCase()} para a Bruning (item ${d.codigoErp}, ${d.qtd} un.)`, usuario: u, ip: ctx.ip, detalhe: { numero: d.numero, codigoErp: d.codigoErp } });
+    const r = await postarVenda(m.venda);
+    const lido = lerRespostaEnvio(r.status, r.texto);
+    await registrarLog({ operacao: "venda", resultado: lido.ok ? "ok" : "erro", mensagem: `${alvo}: ${lido.ok ? "enviada" : "recusada"} (${lido.mensagem})`, ms: Date.now() - inicio, quem: u.nome });
+    return lido.ok ? { ok: true, mensagem: lido.mensagem } : { ok: false, erro: `A Bruning recusou: ${lido.mensagem}` };
+  } catch (e) {
+    const erro = mensagemDe(e);
+    await registrarLog({ operacao: "venda", resultado: "erro", mensagem: `${alvo}: ${erro}`, ms: Date.now() - inicio, quem: u.nome });
+    return { ok: false, erro };
+  }
+}
+
+/** "Consultar": como a venda de teste está na Bruning (ABERTA, EMITIDA, CANCELADA) ou se não existe. */
+export async function consultarVendaTeste(numero: number): Promise<{ ok: true; venda: VendaConsultada | null } | { ok: false; erro: string }> {
+  if (!configBruning().configurado) return { ok: false, erro: "A integração com a Bruning não está configurada (BRUNING_TOKEN)." };
+  try {
+    return { ok: true, venda: lerVendas((await consultarVendaDoSite(numero)).json)[0] ?? null };
+  } catch (e) {
+    return { ok: false, erro: mensagemDe(e) };
+  }
+}

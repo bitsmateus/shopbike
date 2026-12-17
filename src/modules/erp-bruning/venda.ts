@@ -256,3 +256,56 @@ export const ROTULO_SITUACAO_ERP = {
   erro: "Erro no envio",
 } as const;
 export type SituacaoErp = keyof typeof ROTULO_SITUACAO_ERP;
+
+/* ---------------------------------------------------------------- venda de teste */
+
+/**
+ * Venda de teste combinada com a Bruning (17/12/2026): um item de verdade, cliente de teste e a
+ * observação abaixo; depois a loja cancela no JOB. Número na faixa 999.000.000+, longe dos pedidos reais.
+ */
+export const OBS_VENDA_TESTE = "TESTE DE INTEGRAÇÃO - NÃO FINALIZAR";
+export const NUMERO_VENDA_TESTE = 999000001;
+export const FAIXA_VENDA_TESTE = { min: 999000000, max: 999999999 } as const;
+
+export type DadosVendaTeste = {
+  numero: number;
+  codigoErp: string;
+  qtd: number;
+  cliente: { nome: string; documento: string; fone: string };
+  endereco: { cep: string; logradouro: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string };
+  formaPagamento: "pix" | "cartao";
+};
+
+/** Monta a venda de teste igual a uma venda real (mesmo montarVenda), com a observação de teste na frente. */
+export function montarVendaTeste(
+  d: DadosVendaTeste,
+  item: { nome: string; variacaoTexto: string; precoUnitarioCentavos: number; unidade: string },
+  o: { idRepresentante: string; formas?: { pix: string; cartao: string }; agora: Date },
+): { ok: true; venda: VendaBruning } | { ok: false; erro: string } {
+  if (d.numero < FAIXA_VENDA_TESTE.min || d.numero > FAIXA_VENDA_TESTE.max) return { ok: false, erro: `O número da venda de teste vai de ${FAIXA_VENDA_TESTE.min} a ${FAIXA_VENDA_TESTE.max}.` };
+  if (item.precoUnitarioCentavos <= 0) return { ok: false, erro: "O produto está sem preço na loja." };
+  const end: EnderecoPedido = { destinatario: d.cliente.nome, ...d.endereco };
+  const total = item.precoUnitarioCentavos * d.qtd;
+  const m = montarVenda(
+    {
+      numero: d.numero,
+      pagoEm: o.agora,
+      contato: { nome: d.cliente.nome, documento: d.cliente.documento, email: "", whatsapp: d.cliente.fone },
+      entrega: end,
+      cobranca: null,
+      freteNome: "Retirada na loja",
+      freteCentavos: 0,
+      subtotalCentavos: total,
+      descontoCupomCentavos: 0,
+      descontoPagamentoCentavos: 0,
+      totalCentavos: total,
+      cupomCodigo: null,
+      formaPagamento: d.formaPagamento,
+      parcelas: 1,
+      itens: [{ codigoErp: d.codigoErp, ...item, qtd: d.qtd }],
+    },
+    o,
+  );
+  if (!m.ok) return m;
+  return { ok: true, venda: { ...m.venda, obs: `${OBS_VENDA_TESTE} · ${m.venda.obs.replace(`Pedido #${d.numero} do site`, `Venda de teste ${d.numero}`)}`.slice(0, 500) } };
+}

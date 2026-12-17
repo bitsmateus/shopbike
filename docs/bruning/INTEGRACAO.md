@@ -65,6 +65,16 @@ O token vai na URL (`?token=`), como a Bruning exige. Por isso a URL completa nu
 
    A API **não cancela** venda (é feito no JOB) e não devolve número, chave nem XML da NF-e. O mesmo número de pedido nunca é reenviado.
 
+## Venda de teste
+
+Em **Configurações › Integrações e API › Venda de teste da Bruning › Preparar venda de teste** (perfil com "usuarios"). Só no dia combinado com a Bruning; não depende de `BRUNING_ENVIAR_PEDIDOS`.
+
+1. Informe o número (padrão 999000001; só de 999000000 a 999999999, longe dos pedidos reais), o código da Bruning de um item barato e os dados do cliente de teste (sugestão: o CNPJ da própria loja).
+2. **Conferir** monta a venda exatamente como uma venda real (mesma função), com "TESTE DE INTEGRAÇÃO - NÃO FINALIZAR" no começo da `obs`, e mostra o que vai (e o JSON). Nada é enviado.
+3. Marque "Combinei este envio com a Bruning" e clique **Enviar para a Bruning**. Antes de enviar, a loja consulta o número: se já existir lá, não envia de novo. O envio vai para a auditoria (`integracao.venda_teste`) e para o log da integração (sem dados do cliente).
+4. **Consultar situação** mostra a venda na Bruning (ABERTA, EMITIDA, CANCELADA) ou que ela não existe.
+5. Depois de conferir, a loja **cancela a venda no JOB**. Para outro teste, use outro número.
+
 ## Onde ver
 
 - **Configurações › Integrações e API:**

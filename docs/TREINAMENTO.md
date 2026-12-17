@@ -127,7 +127,7 @@ Cada link vale para um pedido só. Para vender de novo, gere outro.
 - **Relatórios:** vendas por período, canal, forma de pagamento, frete, cupons, produtos (curva ABC) e tentativas sem estoque.
 - **Auditoria:** quem fez o quê e quando (preço, aprovação de pedido, regra de risco, usuário, estorno, vitrine).
 - **Sistema:** saúde da loja, backups e erros. Alerta vermelho aqui: avise a NX.
-- **Integrações:** situação da Bruning (com **Sincronizar produtos agora** e as vendas que não entraram lá), do CRM NX e dos tokens da IA.
+- **Integrações:** situação da Bruning (com **Sincronizar produtos agora** e as vendas que não entraram lá), do CRM NX e dos tokens da IA. A **Venda de teste da Bruning** só é usada no dia combinado com a Bruning: preencha, clique **Conferir**, marque a confirmação e **Enviar**; depois **Consultar situação** e cancele a venda no JOB.
 
 ## 5. Atendimento ao cliente: casos comuns
 

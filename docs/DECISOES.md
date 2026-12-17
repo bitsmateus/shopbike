@@ -1398,3 +1398,12 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - **Tabela de preço:** nova opção `BRUNING_TABELA_PRECO=2ou1` (o preço 2 quando tiver valor, senão o 1), que é o que a Climba pratica segundo a Bruning. O padrão continua `1` até a ShopBike decidir. TODO(confirmar).
   - **Medido em 17/12/2026 (dados reais, só leitura):** dos 2.033 itens com estoque, 860 têm preço 2 diferente do 1 (857 menores; mediana 37,6% abaixo). Em 18 produtos conferidos na loja atual, o preço mostrado bateu em todos com a regra "2ou1" (nos 5 em que os preços diferem, a loja mostra o 2). Com o padrão `1`, esses itens subiriam de preço na virada.
 - **Falta a ShopBike decidir:** tabela de preço, qual Pix, se o "vendedor padrão" do JOB vira 80 (também afeta os pedidos do Mercado Livre) e o dia do primeiro envio de teste (`id_venda_site` "999000001", obs "TESTE DE INTEGRAÇÃO - NÃO FINALIZAR", cancelado no JOB depois).
+
+## 17/12/2026 · Botão de venda de teste da Bruning
+
+- **Motivo:** a Bruning não tem ambiente de teste e combinou um primeiro envio controlado (número "999000001", produto barato de verdade, cliente de teste, obs "TESTE DE INTEGRAÇÃO - NÃO FINALIZAR", depois cancelado no JOB). A ShopBike pediu um botão para fazer isso pelo painel.
+- **Tela Integrações › Venda de teste da Bruning** (perfil "usuarios"): Conferir (monta sem enviar, com a mesma função das vendas reais), Enviar (só com a caixa "Combinei este envio com a Bruning" marcada) e Consultar situação.
+- Número só na faixa 999.000.000 a 999.999.999, para nunca colidir com pedido real. Antes de enviar, consulta o número na Bruning e recusa se já existir (nunca reenviar o mesmo número).
+- Não depende de `BRUNING_ENVIAR_PEDIDOS` (que continua desligado): o envio de pedidos reais segue parado até a ShopBike decidir.
+- Auditoria `integracao.venda_teste` (número e código do item); o log da integração não leva dados do cliente.
+- **Testes:** unidade (formato da venda de teste, faixa, sem preço) e integração com a Bruning falsa (conferir não envia, envia uma vez, recusa o mesmo número, consulta, auditoria, nada do cliente no log); prático no navegador da cópia local **sem clicar em Enviar** (a cópia local usa o token real): validações, prévia, botão travado até a confirmação, consulta (a 999000001 não existe na Bruning).

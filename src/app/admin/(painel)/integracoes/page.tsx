@@ -6,6 +6,7 @@ import { painelBruning } from "@/modules/erp-bruning/repositorio";
 import { numero } from "@/lib/format";
 import { listarTokens, resumoApi } from "@/modules/api/repositorio";
 import { painelCrm } from "@/modules/crm-nx/repositorio";
+import { obterDadosLoja } from "@/modules/loja/dados-repositorio";
 import { painelRastreio, type PainelRastreio } from "@/modules/rastreio/repositorio";
 import { cn } from "@/lib/format";
 import { Icon, type IconName } from "@/ui/icons";
@@ -13,6 +14,7 @@ import { Cabecalho, Card } from "@/ui/painel/ui";
 import { LogBruning, SaudeBruning, VendasComErro } from "./bruning";
 import { CrmNx } from "./crm";
 import { TokensApi } from "./tokens";
+import { VendaTeste } from "./venda-teste";
 
 export const metadata: Metadata = { title: "Integrações" };
 
@@ -72,6 +74,7 @@ export default async function IntegracoesPage() {
         ]}
       />
       {b && <SaudeBruning p={b} />}
+      {b && <VendaTeste configurado={b.config.configurado} cnpjLoja={(await obterDadosLoja()).cnpj} />}
       <div className="mt-4" />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {[...servicos, ia, ...(rastreio ? cardsRastreio(rastreio) : [])].map((s) => (

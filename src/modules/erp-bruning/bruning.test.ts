@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { centavos, lerItem, lerTabela, nomeDaGrade, planejar, precoDaTabela, quantidade, type ItemErp } from "./produtos";
-import { dataHoraLoja, distribuirDesconto, lerRespostaEnvio, lerVendas, montarVenda, proximaTentativa, type PedidoParaErp } from "./venda";
+import { dataHoraLoja, distribuirDesconto, montarVendaTeste, OBS_VENDA_TESTE, type DadosVendaTeste, lerRespostaEnvio, lerVendas, montarVenda, proximaTentativa, type PedidoParaErp } from "./venda";
 
 // os dois produtos do exemplo da documentação da Bruning
 const EXEMPLO = [
@@ -331,5 +331,31 @@ describe("plano: grade existente com cor nova", () => {
     const p = planejar(itens, atual, { tabela: 1 });
     expect(p.precos).toEqual([{ produtoId: "p1", precoCentavos: 13000, antes: 12480 }]);
     expect(p.novasVariacoes.map((x) => x.item.id)).toEqual(["20"]);
+  });
+});
+
+describe("venda de teste", () => {
+  const dados: DadosVendaTeste = {
+    numero: 999000001,
+    codigoErp: "55",
+    qtd: 2,
+    cliente: { nome: "CLIENTE TESTE INTEGRACAO", documento: "13140533000110", fone: "48 3622-0000" },
+    endereco: { cep: "88701000", logradouro: "Rua Teste", numero: "10", complemento: "", bairro: "Centro", cidade: "Tubarão", uf: "SC" },
+    formaPagamento: "pix",
+  };
+  const item = { nome: "Câmara de ar 29", variacaoTexto: "", precoUnitarioCentavos: 2990, unidade: "UN" };
+
+  it("sai igual a uma venda real, com a observação de teste na frente e sem frete", () => {
+    const r = montarVendaTeste(dados, item, { idRepresentante: "80", agora: new Date("2026-12-18T13:00:00Z") });
+    if (!r.ok) throw new Error(r.erro);
+    expect(r.venda).toMatchObject({ id_venda_site: "999000001", id_representante: "80", sub_total: "59.80", total_liquido: "59.80", outros_valores: 0, forma_pagto_site: "PIX E DEPÓSITO BANCÁRIO", qtdade_parcelas_site: "1" });
+    expect(r.venda.itens).toEqual([{ id_produto: "55", descricao_produto: "Câmara de ar 29", unidade_produto: "UN", qtdade: "2", vlr_unitario: "29.90", vlr_total_item: "59.80" }]);
+    expect(r.venda.obs).toBe(`${OBS_VENDA_TESTE} · Venda de teste 999000001 · ENTREGA: Rua Teste, 10, Centro, Tubarão/SC, CEP 88701000`);
+    expect(r.venda.cliente[0]).toMatchObject({ tipo: "J", cpf_cnpj: "13140533000110" });
+  });
+
+  it("número fora da faixa de teste ou produto sem preço não vão", () => {
+    expect(montarVendaTeste({ ...dados, numero: 100123 }, item, { idRepresentante: "80", agora: new Date() }).ok).toBe(false);
+    expect(montarVendaTeste(dados, { ...item, precoUnitarioCentavos: 0 }, { idRepresentante: "80", agora: new Date() }).ok).toBe(false);
   });
 });

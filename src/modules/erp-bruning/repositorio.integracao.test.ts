@@ -5,7 +5,8 @@ import { adicionarItem, confirmarPagamento, criarCarrinho, criarPedido } from "@
 import { auditoriaDe, db } from "@/test/apoio";
 import { bruningFalsa } from "@/test/bruning-falsa";
 import { admin, ctx, entrada, estoqueDe, formaTabela, ipUnico, novoProduto } from "@/test/loja";
-import { consultarSituacoes, enfileirarVendas, enviarVenda, enviarVendasPendentes, painelBruning, reprocessarVenda, sincronizarAgora, sincronizarProdutos, vendaErpDoPedido } from "./repositorio";
+import { consultarSituacoes, consultarVendaTeste, enfileirarVendas, enviarVenda, enviarVendaTeste, enviarVendasPendentes, painelBruning, prepararVendaTeste, reprocessarVenda, sincronizarAgora, sincronizarProdutos, vendaErpDoPedido } from "./repositorio";
+import { OBS_VENDA_TESTE, type DadosVendaTeste } from "./venda";
 
 const TOKEN = `tok${Date.now()}segredo`;
 const falsa = bruningFalsa(TOKEN);
@@ -286,5 +287,46 @@ describe("vendas para a Bruning", () => {
     const [p] = await db().select().from(schema.pedido).where(eq(schema.pedido.numero, r.numero));
     await enfileirarVendas();
     expect(await vendaErpDoPedido(p.id)).toBeNull();
+  });
+});
+
+describe("venda de teste da Bruning", () => {
+  const numero = 999000000 + (base % 999999);
+  const dados = (o: Partial<DadosVendaTeste> = {}): DadosVendaTeste => ({
+    numero,
+    codigoErp: String(base + 1),
+    qtd: 1,
+    cliente: { nome: "CLIENTE TESTE INTEGRACAO", documento: "13140533000110", fone: "" },
+    endereco: { cep: "88701000", logradouro: "Rua Teste", numero: "1", complemento: "", bairro: "Centro", cidade: "Tubarão", uf: "SC" },
+    formaPagamento: "pix",
+    ...o,
+  });
+
+  it("confere sem enviar, envia uma vez só, consulta e audita, sem dado do cliente no log", async () => {
+    const u = await admin();
+    expect(await prepararVendaTeste(dados({ codigoErp: "nao-existe" }))).toMatchObject({ ok: false, erro: expect.stringContaining("nao-existe") });
+    expect(await consultarVendaTeste(numero)).toEqual({ ok: true, venda: null });
+
+    const posts = falsa.estado.posts;
+    const previa = await prepararVendaTeste(dados());
+    if (!previa.ok) throw new Error(previa.erro);
+    expect(previa.venda.obs.startsWith(OBS_VENDA_TESTE)).toBe(true);
+    expect(falsa.estado.posts).toBe(posts);
+
+    expect(await enviarVendaTeste(dados(), u, ctx)).toMatchObject({ ok: true });
+    expect(falsa.estado.posts).toBe(posts + 1);
+    const corpo = falsa.estado.vendas.get(String(numero))!.corpo;
+    expect(corpo).toMatchObject({ id_venda_site: String(numero), id_representante: "12", forma_pagto_site: "PIX E DEPÓSITO BANCÁRIO", qtdade_itens: "1" });
+    expect(String(corpo.obs)).toContain(`${OBS_VENDA_TESTE} · Venda de teste ${numero}`);
+
+    // o mesmo número não vai de novo
+    expect(await enviarVendaTeste(dados(), u, ctx)).toMatchObject({ ok: false, erro: expect.stringContaining("já está na Bruning") });
+    expect(falsa.estado.posts).toBe(posts + 1);
+
+    expect(await consultarVendaTeste(numero)).toMatchObject({ ok: true, venda: { situacao: expect.any(String) } });
+    expect(await auditoriaDe(u.id)).toContain("integracao.venda_teste");
+    const log = await ultimoLog("venda");
+    expect(log.mensagem).toContain(`Venda de teste ${numero}`);
+    expect(JSON.stringify(log)).not.toContain("13140533000110");
   });
 });
