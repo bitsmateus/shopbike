@@ -75,7 +75,8 @@ export function lerItem(cru: unknown): { ok: true; item: ItemErp } | { ok: false
   const id = texto(r.id);
   if (!/^\d+$/.test(id)) return { ok: false, erro: `item sem id numérico (${id || "vazio"})` };
   const grade = texto(r.grade_agrupa);
-  // TODO(confirmar): grade_agrupa é o código da grade (itens com o mesmo valor = um produto). Se for só um "sim/não", trocar a chave.
+  // grade_agrupa = código da grade (itens com o mesmo valor = um produto); o id de cada item é o da cor/tamanho
+  // (confirmado nos dados reais e pela Bruning em 17/12/2026)
   const chave = grade && grade !== "0" ? `G${grade}` : id;
   const nome = texto(r.nome) || `Produto ${id}`;
   const descricao = texto(r.descricao_completa);

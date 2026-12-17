@@ -11,6 +11,22 @@ Roteiro do Passo 28. A Climba fica no ar como plano de volta até tudo estar est
 | Servidor e DNS | ⏳ Passo 27 |
 | Rede, Pix, Correios | ⏳ Passos 17, 18 e 22 |
 
+## Atualização (17/12/2026)
+
+| Item | Situação |
+|---|---|
+| Produtos da Bruning | ✅ 1.885 em rascunho, com categorias pelos grupos e peso estimado por categoria |
+| Descrição e endereço exato (301) dos produtos | ✅ pronto: **Endereços da Climba › Ligar produtos da loja antiga** (no teste local, 1.051 endereços ligados e 1.006 descrições). Falta rodar no servidor |
+| Nomes em maiúsculas | ✅ pronto: o nome vem da loja antiga ao ligar; o resto, **Catálogo › Nomes** |
+| Ativar os produtos | ⏳ decisão de 16/12/2026: fica para o fim (fila **Prontos para ativar**) |
+| Preço da Bruning | ⏳ a ShopBike decide: tabela 1 ou "2ou1" (o que a loja atual cobra; ver DECISOES, 17/12/2026) |
+| Envio de vendas à Bruning | ⏳ formato ajustado às respostas da Bruning; falta o **envio de teste** (Integrações › Venda de teste) e as decisões do Pix e do vendedor |
+| Fotos da loja antiga | ⏳ endereços guardados; a importação entra com o R2 (Cloudflare) |
+| Exportação da Climba | ⏳ ficou para depois (clientes, pedidos antigos, avaliações, cupons) |
+| Rede, Correios, DNS | ⏳ terceiros |
+
+O "De" riscado da loja atual (ex.: "De R$ 169 por R$ 139") é digitado à mão na Climba: não é nenhum dos preços da Bruning. Na loja nova ele é o campo "preço de" do produto, preenchido pela equipe onde quiser.
+
 ## Endereços antigos (SEO)
 
 A loja antiga tem 3.009 endereços públicos no sitemap. Todos são tratados pela loja nova:
@@ -81,8 +97,9 @@ Antes da virada, a ShopBike revisa os textos jurídicos e os regulamentos (ver D
    - pedidos e clientes desde a exportação;
    - estoque e preços pela Bruning, com a leitura em dia na tela Integrações.
 4. **Bruning:**
-   - ligar `BRUNING_ENVIAR_PEDIDOS=1` (com as respostas da Bruning);
-   - trocar a URL e o token do lado dela, se a integração for pela API compatível.
+   - ligar `BRUNING_ENVIAR_PEDIDOS=1` (só depois do envio de teste aprovado);
+   - **não desligar a integração da Climba no JOB sem falar com a Bruning:** segundo ela (17/12/2026), o JOB só preenche a forma de pagamento das vendas do site enquanto houver uma integração de e-commerce configurada, e enquanto a da Climba estiver ligada o JOB troca o vendedor pelo "vendedor padrão" da configuração (o 80 só vale se estiver lá; isso também muda o vendedor do Mercado Livre). Combinar com a Bruning o que fica configurado no JOB a partir da virada;
+   - pedidos que a Climba ainda mandar até o desligamento usam outros números: a numeração da loja nova continua a da Climba, então conferir que nenhum número se repete no JOB.
 5. **DNS (Cloudflare, pela NX):** apontar `shopbike.com.br` e `www` para o servidor novo e esperar o certificado HTTPS sair.
 6. Ligar `LOJA_INDEXAVEL=sim` e reiniciar o app.
 7. **Conferir:**

@@ -3,8 +3,8 @@
  * pago → em separação → faturado (NF) → etiqueta/pronto → enviado (rastreio) → entregue.
  * Retirada na loja: faturado → pronto para retirada → entregue ao titular (sem etiqueta nem rastreio).
  * Sem a API dos Correios, o código de rastreio é digitado ao despachar e a entrega é marcada à mão.
- * TODO(confirmar): com o envio de vendas à Bruning desligado, a equipe emite a NF na Bruning e digita
- * o número aqui. Confirmar com a ShopBike se é assim que querem operar até a integração ligar.
+ * Nota fiscal: a equipe emite na Bruning e digita o número aqui. Vale também com o envio de vendas ligado:
+ * a API da Bruning não devolve número, chave nem XML da NF-e (confirmado pela Bruning em 17/12/2026).
  */
 import type { StatusPedido } from "@/modules/pedidos";
 
