@@ -7,13 +7,14 @@ import { useState, useTransition } from "react";
 import { cn, numero } from "@/lib/format";
 import * as acoes from "@/modules/erp-bruning/acoes";
 import type { PainelBruning } from "@/modules/erp-bruning/repositorio";
+import { rotuloTabela } from "@/modules/erp-bruning/produtos";
 import { ROTULO_SITUACAO_ERP, type SituacaoErp } from "@/modules/erp-bruning/venda";
 import { Icon } from "@/ui/icons";
 import { useAviso } from "@/ui/painel/controles";
 import { Botao, Card, Chip, Vazio, type Tom } from "@/ui/painel/ui";
 
 const dataHora = (d: Date | string) => new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const OPERACAO = { produtos: "Produtos e estoque", venda: "Envio de venda", consulta: "Situação da nota" } as Record<string, string>;
+const OPERACAO = { produtos: "Produtos e estoque", venda: "Envio de venda", consulta: "Situação da venda" } as Record<string, string>;
 const RESULTADO: Record<string, { tom: Tom; rotulo: string }> = { ok: { tom: "ok", rotulo: "Ok" }, aviso: { tom: "warn", rotulo: "Aviso" }, erro: { tom: "red", rotulo: "Erro" } };
 const TOM_FILA: Record<SituacaoErp, Tom> = { pendente: "info", enviado: "neutro", emitida: "ok", cancelada: "warn", erro: "red" };
 
@@ -47,7 +48,7 @@ export function SaudeBruning({ p }: { p: PainelBruning }) {
       <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
         <div className="tile p-3">
           <dt className="text-xs text-muted">Leitura de produtos</dt>
-          <dd className="font-semibold">a cada {p.config.intervaloMin} min · preço {p.config.tabela}</dd>
+          <dd className="font-semibold">a cada {p.config.intervaloMin} min · preço {rotuloTabela(p.config.tabela)}</dd>
         </div>
         <div className="tile p-3">
           <dt className="text-xs text-muted">Envio das vendas</dt>
@@ -98,7 +99,7 @@ export function SaudeBruning({ p }: { p: PainelBruning }) {
         </p>
       )}
       <p className="mt-3 text-xs text-muted">
-        A loja lê da Bruning preço, estoque, ativo e custo; produto novo entra em rascunho para a equipe completar fotos, descrição e categoria. Pedido pago e aprovado no antifraude vai como venda; quando a nota é emitida, o pedido passa a
+        A loja lê da Bruning preço, estoque, ativo e custo; produto novo entra em rascunho para a equipe completar fotos, descrição e categoria. Pedido pago e aprovado no antifraude vai como venda; quando a venda é finalizada na Bruning, o pedido passa a
         Faturado.
       </p>
     </Card>

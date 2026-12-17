@@ -1385,3 +1385,16 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - Também é provável o **nome com exatamente as mesmas palavras** quando nenhum outro produto tem o nome igual: a outra cor do mesmo modelo fica perto na nota, mas não é igual.
 - **O 301 só vale para produto ativo** (regra que já existia): produto em rascunho continua com o 302 para a busca. Quando a equipe ativar os produtos no fim, os endereços ligados passam a 301 sozinhos.
 - Os dados da cópia local foram restaurados depois do teste: no servidor, a leitura é feita pelo botão, quando a equipe quiser.
+
+## 17/12/2026 · Integração Bruning ajustada às respostas da Bruning
+
+- **Motivo:** a Bruning respondeu o questionário (resumo em `docs/bruning/INTEGRACAO.md`, "Respostas da Bruning"). Várias suposições do código estavam erradas. O envio continua **desligado** (`BRUNING_ENVIAR_PEDIDOS` vazio) até o primeiro envio de teste combinado.
+- **Desconto dentro dos itens:** o POST não aceita valor de desconto (`vlr_desc_acresc_geral` saiu). Cada preço unitário cai na mesma proporção; a soma dos itens fecha no centavo com o valor pago sem o frete (centavo do arredondamento num item de quantidade 1; se não houver, a linha é dividida em duas). `sub_total` = soma dos itens, `total_liquido` = `sub_total` + frete. Teste com 500 pedidos aleatórios: sempre fecha, nenhum preço acima do original.
+- **Vendedor 80** ("SITE") por padrão; **`id_origem` não vai mais** (`BRUNING_ID_ORIGEM` removida).
+- **Forma de pagamento pelo nome do JOB:** cartão "CARTÃO DE CREDITO SITE"; Pix "PIX E DEPÓSITO BANCÁRIO" por padrão, trocável em `BRUNING_FORMA_PIX` (a outra opção é "PIX (MERCADO PAGO) SITE"). TODO(confirmar) com a ShopBike. Pix vai sempre com 1 parcela.
+- **Entrega sempre na `obs`** ("ENTREGA: rua, número, bairro, cidade/UF, CEP"; quem recebe, se for outra pessoa). Frete em `outros_valores` como número, como no exemplo da Bruning.
+- **Estoque:** a Bruning só baixa ao **finalizar** a venda (EMITIDA). Antes, a loja parava de descontar assim que a venda era enviada; agora desconta também as enviadas e ainda não finalizadas (senão, entre o envio e a finalização, a loja mostraria a peça vendida como disponível).
+- **EMITIDA = venda finalizada no JOB**, não NF-e autorizada: os textos do painel passam a "Finalizada na Bruning" / "aguardando finalizar". O pedido continua indo para "Faturado".
+- **Tabela de preço:** nova opção `BRUNING_TABELA_PRECO=2ou1` (o preço 2 quando tiver valor, senão o 1), que é o que a Climba pratica segundo a Bruning. O padrão continua `1` até a ShopBike decidir. TODO(confirmar).
+  - **Medido em 17/12/2026 (dados reais, só leitura):** dos 2.033 itens com estoque, 860 têm preço 2 diferente do 1 (857 menores; mediana 37,6% abaixo). Em 18 produtos conferidos na loja atual, o preço mostrado bateu em todos com a regra "2ou1" (nos 5 em que os preços diferem, a loja mostra o 2). Com o padrão `1`, esses itens subiriam de preço na virada.
+- **Falta a ShopBike decidir:** tabela de preço, qual Pix, se o "vendedor padrão" do JOB vira 80 (também afeta os pedidos do Mercado Livre) e o dia do primeiro envio de teste (`id_venda_site` "999000001", obs "TESTE DE INTEGRAÇÃO - NÃO FINALIZAR", cancelado no JOB depois).

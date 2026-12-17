@@ -192,7 +192,7 @@ describe("produtos da Bruning", () => {
 });
 
 describe("vendas para a Bruning", () => {
-  it("pedido pago vai para a Bruning uma vez só e vira Faturado quando a nota é emitida", async () => {
+  it("pedido pago vai para a Bruning uma vez só e vira Faturado quando a venda é finalizada lá", async () => {
     const v = (await variacoesDaGrade()).find((x) => x.codigoErp === String(base + 3))!;
     const p = await pedidoPago(v.id);
     await enfileirarVendas();
@@ -205,14 +205,13 @@ describe("vendas para a Bruning", () => {
     expect(await enviarVenda(p.id)).toEqual({ ok: true, situacao: "enviado" });
     expect(falsa.estado.posts).toBe(postsAntes + 1);
     const recebida = falsa.estado.vendas.get(String(p.numero))!.corpo;
-    expect(recebida).toMatchObject({ id_venda_site: String(p.numero), id_representante: "12", qtdade_itens: "1", qtdade_unidades: "1", forma_pagto_site: "Pix", total_liquido: (p.totalCentavos / 100).toFixed(2) });
+    expect(recebida).toMatchObject({ id_venda_site: String(p.numero), id_representante: "12", qtdade_itens: "1", qtdade_unidades: "1", forma_pagto_site: "PIX E DEPÓSITO BANCÁRIO", total_liquido: (p.totalCentavos / 100).toFixed(2) });
     expect((recebida.itens as { id_produto: string }[])[0].id_produto).toBe(String(base + 3));
     expect((recebida.cliente as { cpf_cnpj: string }[])[0].cpf_cnpj).toBe(p.contato.documento.replace(/\D/g, ""));
     expect(await enviarVenda(p.id)).toEqual({ ok: true, situacao: "enviado" });
     expect(falsa.estado.posts).toBe(postsAntes + 1);
 
-    // a Bruning recebeu: o estoque dela já conta a venda e a loja não desconta mais
-    falsa.estado.produtos = falsa.estado.produtos.map((x) => (x.id === base + 3 ? { ...x, quantidade: 1 } : x));
+    // enviada e ainda aberta: a Bruning só baixa ao finalizar, então ainda diz 2 e a loja continua descontando
     await sincronizarProdutos();
     expect(await estoqueDe(v.id)).toEqual({ estoque: 1, reservado: 0 });
 
@@ -222,6 +221,10 @@ describe("vendas para a Bruning", () => {
     falsa.estado.vendas.get(String(p.numero))!.situacao = "EMITIDA";
     expect(await consultarSituacoes({ pedidoId: p.id })).toEqual({ consultados: 1, emitidas: 1 });
     expect(await vendaErpDoPedido(p.id)).toMatchObject({ situacao: "emitida" });
+    // finalizada: o estoque da Bruning já conta a venda e a loja não desconta mais
+    falsa.estado.produtos = falsa.estado.produtos.map((x) => (x.id === base + 3 ? { ...x, quantidade: 1 } : x));
+    await sincronizarProdutos();
+    expect(await estoqueDe(v.id)).toEqual({ estoque: 1, reservado: 0 });
     const [depois] = await db().select().from(schema.pedido).where(eq(schema.pedido.id, p.id));
     expect(depois.status).toBe("faturado");
     const hist = await db().select().from(schema.pedidoHistorico).where(eq(schema.pedidoHistorico.pedidoId, p.id));

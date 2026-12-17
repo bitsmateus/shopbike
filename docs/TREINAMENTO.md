@@ -39,7 +39,7 @@ O administrador ajusta as permissões de cada perfil e o desconto máximo do ven
 | Em análise | Pagou, mas o antifraude segurou. Nada sai antes de alguém decidir na fila. |
 | Bloqueado | O antifraude barrou antes do pagamento (nota muito alta). Não reserva estoque. |
 | Pago | Pagamento confirmado e aprovado. O estoque já saiu. |
-| Faturado | A nota fiscal foi emitida na Bruning. |
+| Faturado | A venda foi finalizada na Bruning (no JOB). |
 | Enviado / Entregue | Saiu para entrega / chegou ao cliente. |
 | Cancelado | Cancelado por alguém, pelo prazo ou pelo antifraude. O estoque reservado voltou. |
 

@@ -16,6 +16,7 @@ import { aoMudarProdutos } from "@/modules/busca/repositorio";
 import { aplicarCategoriasDosGrupos } from "@/modules/catalogo/grupos-bruning-repositorio";
 import { dadosDoCadastro, notaCadastro } from "@/modules/catalogo/qualidade";
 import { gerarSlug } from "@/modules/catalogo/regras";
+import { STATUS_VENDIDOS } from "@/modules/pedidos";
 import { buscarProdutos, configBruning, consultarVendaDoSite, ErroBruning, postarVenda, semToken } from "./cliente";
 import { CODIGO_PRODUTO_ERP, lerItem, nomeDaGrade, planejar, SKU_ERP, type ItemErp, type PlanoSincronizacao } from "./produtos";
 import { lerRespostaEnvio, lerVendas, montarVenda, proximaTentativa, type SituacaoErp } from "./venda";
@@ -123,16 +124,29 @@ export async function sincronizarProdutos(quem = "sistema"): Promise<({ ok: true
   }
 }
 
-/** Unidades já vendidas na loja (estoque baixado aqui) que a Bruning ainda não recebeu, por variação. */
+/**
+ * Unidades já vendidas na loja (estoque baixado aqui) que a Bruning ainda conta no estoque, por variação.
+ * A Bruning só baixa o estoque quando a venda é finalizada no JOB (EMITIDA; resposta de 17/12/2026):
+ * até lá, a quantidade do GET /produtos ainda inclui a peça. Então descontamos:
+ * - pedido pago/em separação que ainda não foi para a Bruning (fora da fila, pendente ou com erro);
+ * - pedido que já foi e ainda não foi finalizado lá (enviado), em qualquer status de venda da loja.
+ * Venda cancelada na Bruning não baixou nada lá e não entra (o pedido fica para decisão humana).
+ */
 async function vendidoForaDoErp(): Promise<Map<string, number>> {
-  // TODO(confirmar): a Bruning baixa o estoque quando recebe a venda (ABERTA) ou só ao emitir a nota?
-  // Suposto: ao receber. Enquanto a venda não chega lá, a quantidade dela ainda conta a peça vendida.
   const linhas = await db()
     .select({ variacaoId: pedidoItem.variacaoId, qtd: sql<number>`sum(${pedidoItem.qtd})::int` })
     .from(pedidoItem)
     .innerJoin(pedido, eq(pedido.id, pedidoItem.pedidoId))
     .leftJoin(erpVenda, eq(erpVenda.pedidoId, pedido.id))
-    .where(and(inArray(pedido.status, [...STATUS_PARA_ERP]), isNotNull(pedidoItem.variacaoId), or(isNull(erpVenda.pedidoId), inArray(erpVenda.situacao, ["pendente", "erro"]))))
+    .where(
+      and(
+        isNotNull(pedidoItem.variacaoId),
+        or(
+          and(inArray(pedido.status, [...STATUS_PARA_ERP]), or(isNull(erpVenda.pedidoId), inArray(erpVenda.situacao, ["pendente", "erro"]))),
+          and(inArray(pedido.status, [...STATUS_VENDIDOS]), eq(erpVenda.situacao, "enviado")),
+        ),
+      ),
+    )
     .groupBy(pedidoItem.variacaoId);
   return new Map(linhas.map((l) => [l.variacaoId!, l.qtd]));
 }
@@ -322,7 +336,7 @@ export async function enviarVenda(pedidoId: string, quem = "sistema"): Promise<{
       parcelas: p.parcelas,
       itens,
     },
-    { idRepresentante: cfg.idRepresentante, idOrigem: cfg.idOrigem },
+    { idRepresentante: cfg.idRepresentante, formas: cfg.formas },
   );
   // sem código da Bruning não adianta tentar sozinho: precisa de alguém ligar o produto
   if (!m.ok) return falhou(m.erro, false);
@@ -372,9 +386,9 @@ export async function enviarVendasPendentes(agora = new Date()) {
 }
 
 /**
- * Consulta a situação das vendas já enviadas. EMITIDA: nota emitida, o pedido vira "Faturado".
+ * Consulta a situação das vendas já enviadas. EMITIDA (venda finalizada no JOB): o pedido vira "Faturado".
  * CANCELADA: registra e avisa no histórico do pedido (cancelar na loja é decisão humana).
- * TODO(confirmar): a API não devolve número, chave nem XML da NF-e; quando a Bruning disser como, guardar.
+ * A API não devolve número, chave nem XML da NF-e (confirmado pela Bruning em 17/12/2026).
  */
 export async function consultarSituacoes(o: { agora?: Date; intervaloMin?: number; pedidoId?: string; quem?: string } = {}) {
   const agora = o.agora ?? new Date();
@@ -402,13 +416,13 @@ export async function consultarSituacoes(o: { agora?: Date; intervaloMin?: numbe
           const [p] = await tx.select({ status: pedido.status }).from(pedido).where(eq(pedido.id, v.pedidoId)).for("update");
           if (p && (STATUS_PARA_ERP as readonly string[]).includes(p.status)) {
             await tx.update(pedido).set({ status: "faturado", atualizadoEm: agora }).where(eq(pedido.id, v.pedidoId));
-            await tx.insert(pedidoHistorico).values({ pedidoId: v.pedidoId, de: p.status, para: "faturado", motivo: `Nota fiscal emitida na Bruning (venda ${venda.idVenda})`, quem: "Bruning" });
+            await tx.insert(pedidoHistorico).values({ pedidoId: v.pedidoId, de: p.status, para: "faturado", motivo: `Venda ${venda.idVenda} finalizada na Bruning`, quem: "Bruning" });
           }
         });
-        await registrarLog({ operacao: "consulta", resultado: "ok", mensagem: `Pedido #${v.numero}: nota emitida na Bruning (venda ${venda.idVenda})`, pedidoId: v.pedidoId, ms: Date.now() - inicio, quem: o.quem });
+        await registrarLog({ operacao: "consulta", resultado: "ok", mensagem: `Pedido #${v.numero}: venda ${venda.idVenda} finalizada na Bruning`, pedidoId: v.pedidoId, ms: Date.now() - inicio, quem: o.quem });
       } else if (venda.situacao === "CANCELADA") {
         await marcar(v.pedidoId, { situacao: "cancelada", idVenda: venda.idVenda, consultadoEm: agora });
-        await db().insert(pedidoHistorico).values({ pedidoId: v.pedidoId, de: v.status, para: v.status, motivo: `Venda ${venda.idVenda} cancelada na Bruning: confira o pedido`, quem: "Bruning" });
+        await db().insert(pedidoHistorico).values({ pedidoId: v.pedidoId, de: v.status, para: v.status, motivo: `Venda ${venda.idVenda} cancelada na Bruning: confira o pedido. Não reenviar com o mesmo número.`, quem: "Bruning" });
         await registrarLog({ operacao: "consulta", resultado: "aviso", mensagem: `Pedido #${v.numero}: a venda ${venda.idVenda} foi cancelada na Bruning`, pedidoId: v.pedidoId, ms: Date.now() - inicio, quem: o.quem });
       } else {
         await marcar(v.pedidoId, { idVenda: venda.idVenda, consultadoEm: agora });

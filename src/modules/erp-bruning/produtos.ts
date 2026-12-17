@@ -108,7 +108,26 @@ export function lerItem(cru: unknown): { ok: true; item: ItemErp } | { ok: false
   };
 }
 
-export type TabelaPreco = 1 | 2 | 3 | 4;
+/**
+ * Qual preço da Bruning a loja usa: uma das quatro tabelas, ou "2ou1" = o preço 2 quando tiver
+ * valor, senão o 1 (o que a Climba pratica hoje, segundo a Bruning em 17/12/2026).
+ * TODO(confirmar): a ShopBike decide; até lá o padrão continua 1.
+ */
+export type TabelaPreco = 1 | 2 | 3 | 4 | "2ou1";
+
+export function lerTabela(v: string | undefined): TabelaPreco {
+  const s = (v ?? "").trim().toLowerCase();
+  if (s === "2ou1") return "2ou1";
+  const n = Number(s || 1);
+  return [1, 2, 3, 4].includes(n) ? (n as 1 | 2 | 3 | 4) : 1;
+}
+
+export function precoDaTabela(precos: ItemErp["precos"], tabela: TabelaPreco): number | null {
+  if (tabela === "2ou1") return precos[1] ?? precos[0];
+  return precos[tabela - 1];
+}
+
+export const rotuloTabela = (t: TabelaPreco) => (t === "2ou1" ? "2 (ou 1, sem o 2)" : String(t));
 
 /** O que já está na loja e interessa para comparar. */
 export type VariacaoAtual = { id: string; codigoErp: string; produtoId: string; estoque: number; reservado: number; ativo: boolean; custoCentavos: number | null };
@@ -162,7 +181,7 @@ export function planejar(
   }
 
   for (const [chave, lista] of grupos) {
-    const precos = lista.map((i) => i.precos[o.tabela - 1]).filter((p): p is number => p !== null);
+    const precos = lista.map((i) => precoDaTabela(i.precos, o.tabela)).filter((p): p is number => p !== null);
     const preco = precos.length ? Math.max(...precos) : null;
     const produto = chave.startsWith("#") ? produtoPorId.get(chave.slice(1)) : undefined;
     if (!produto && !o.criarSemEstoque && !lista.some((i) => i.quantidade > 0)) {
@@ -171,7 +190,7 @@ export function planejar(
     }
     const rotulo = produto ? `"${produto.nome}"` : `grade ${chave} ("${lista[0].nome}")`;
     if (precos.length && new Set(precos).size > 1) plano.avisos.push(`${rotulo}: as cores/tamanhos têm preços diferentes na Bruning; a loja usa o maior.`);
-    if (!precos.length) plano.avisos.push(`${rotulo}: sem preço na tabela ${o.tabela} da Bruning.`);
+    if (!precos.length) plano.avisos.push(`${rotulo}: sem preço na tabela ${rotuloTabela(o.tabela)} da Bruning.`);
 
     if (!produto) {
       plano.novosProdutos.push({ chave, itens: lista, precoCentavos: preco ?? 0 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { centavos, lerItem, nomeDaGrade, planejar, quantidade, type ItemErp } from "./produtos";
-import { dataHoraLoja, lerRespostaEnvio, lerVendas, montarVenda, proximaTentativa, type PedidoParaErp } from "./venda";
+import { centavos, lerItem, lerTabela, nomeDaGrade, planejar, precoDaTabela, quantidade, type ItemErp } from "./produtos";
+import { dataHoraLoja, distribuirDesconto, lerRespostaEnvio, lerVendas, montarVenda, proximaTentativa, type PedidoParaErp } from "./venda";
 
 // os dois produtos do exemplo da documentação da Bruning
 const EXEMPLO = [
@@ -137,41 +137,58 @@ const PEDIDO: PedidoParaErp = {
 };
 
 describe("venda para a Bruning", () => {
-  it("monta no formato da documentação, com valores em texto e data no fuso da loja", () => {
-    const r = montarVenda(PEDIDO, { idRepresentante: "7" });
+  it("monta no formato combinado: desconto dentro dos itens, frete em outros_valores, entrega na obs", () => {
+    const r = montarVenda(PEDIDO, { idRepresentante: "80" });
     if (!r.ok) throw new Error(r.erro);
     expect(r.venda).toMatchObject({
       dt_venda: "2026-12-08",
       hr_venda: "14:05:09",
-      id_representante: "7",
+      id_representante: "80",
       qtdade_itens: "2",
       qtdade_unidades: "3",
-      sub_total: "2500.00",
+      sub_total: "2280.00",
       total_liquido: "2300.00",
       tipo_desc_acresc_geral: "D",
-      vlr_desc_acresc_geral: "220.00",
       id_venda_site: "100123",
       tipo_frete: "Correios PAC",
-      forma_pagto_site: "Pix",
+      forma_pagto_site: "PIX E DEPÓSITO BANCÁRIO",
       qtdade_parcelas_site: "1",
-      outros_valores: "20.00",
+      outros_valores: 20,
     });
-    expect(r.venda.itens[0]).toEqual({ id_produto: "10", descricao_produto: "Bike X · Tamanho 17 · Preto", unidade_produto: "UN", qtdade: "1", vlr_unitario: "2000.00", vlr_total_item: "2000.00" });
-    expect(r.venda.itens[1]).toMatchObject({ qtdade: "2", vlr_total_item: "500.00" });
-    expect(r.venda.cliente[0]).toEqual({ descricao: "Ana Souza", fantasia: "Ana Souza", tipo: "F", cpf_cnpj: "52998224725", rg_num: "", endereco: "Rua Lauro Müller", cep: "88701000", bairro: "Centro", uf: "SC", cidade: "Tubarão", fone: "48999991234", complemento: "Ap 2", numero: "100" });
-    expect(r.venda.obs).toBe("Pedido #100123 do site · cupom BEMVINDO · desconto à vista R$ 120.00");
+    expect(r.venda).not.toHaveProperty("vlr_desc_acresc_geral");
     expect(r.venda).not.toHaveProperty("id_origem");
-    // a conta fecha: subtotal − desconto + frete = total
-    expect(Number(r.venda.sub_total) - Number(r.venda.vlr_desc_acresc_geral) + Number(r.venda.outros_valores)).toBeCloseTo(Number(r.venda.total_liquido));
+    // 2.500,00 em itens, 2.280,00 pagos sem o frete: cada preço cai 8,8%
+    expect(r.venda.itens[0]).toEqual({ id_produto: "10", descricao_produto: "Bike X · Tamanho 17 · Preto", unidade_produto: "UN", qtdade: "1", vlr_unitario: "1824.00", vlr_total_item: "1824.00" });
+    expect(r.venda.itens[1]).toMatchObject({ qtdade: "2", vlr_unitario: "228.00", vlr_total_item: "456.00" });
+    expect(r.venda.cliente[0]).toEqual({ descricao: "Ana Souza", fantasia: "Ana Souza", tipo: "F", cpf_cnpj: "52998224725", rg_num: "", endereco: "Rua Lauro Müller", cep: "88701000", bairro: "Centro", uf: "SC", cidade: "Tubarão", fone: "48999991234", complemento: "Ap 2", numero: "100" });
+    expect(r.venda.obs).toBe(
+      "Pedido #100123 do site · cupom BEMVINDO · desconto à vista R$ 120.00 · preços dos itens já com o desconto de R$ 220.00 · ENTREGA: Rua Lauro Müller, 100 Ap 2, Centro, Tubarão/SC, CEP 88701000",
+    );
+    // a conta fecha: soma dos itens = sub_total; sub_total + frete = total pago
+    const soma = r.venda.itens.reduce((s, i) => s + Math.round(Number(i.vlr_total_item) * 100), 0);
+    expect(soma).toBe(228000);
+    expect(Math.round(Number(r.venda.total_liquido) * 100)).toBe(PEDIDO.totalCentavos);
   });
 
-  it("CNPJ é pessoa jurídica; entrega em outro endereço vai na observação; cartão leva as parcelas", () => {
+  it("CNPJ é pessoa jurídica; cartão leva o nome do JOB e as parcelas; quem recebe vai na entrega", () => {
     const cobranca = { ...PEDIDO.entrega!, logradouro: "Av. Getúlio Vargas", numero: "1965", complemento: "" };
-    const r = montarVenda({ ...PEDIDO, contato: { ...PEDIDO.contato, documento: "13.140.533/0001-10" }, cobranca, formaPagamento: "cartao", parcelas: 10, cupomCodigo: null, descontoPagamentoCentavos: 0, descontoCupomCentavos: 0, totalCentavos: 252000 }, { idRepresentante: "1", idOrigem: "3" });
+    const entrega = { ...PEDIDO.entrega!, destinatario: "João Souza" };
+    const r = montarVenda({ ...PEDIDO, contato: { ...PEDIDO.contato, documento: "13.140.533/0001-10" }, entrega, cobranca, formaPagamento: "cartao", parcelas: 10, cupomCodigo: null, descontoPagamentoCentavos: 0, descontoCupomCentavos: 0, totalCentavos: 252000 }, { idRepresentante: "80" });
     if (!r.ok) throw new Error(r.erro);
     expect(r.venda.cliente[0]).toMatchObject({ tipo: "J", cpf_cnpj: "13140533000110", endereco: "Av. Getúlio Vargas", numero: "1965" });
-    expect(r.venda.obs).toContain("Entregar a Ana Souza: Rua Lauro Müller, 100 Ap 2, Centro, Tubarão/SC");
-    expect(r.venda).toMatchObject({ forma_pagto_site: "Cartão de crédito", qtdade_parcelas_site: "10", vlr_desc_acresc_geral: "0.00", id_origem: "3" });
+    expect(r.venda.obs).toBe("Pedido #100123 do site · ENTREGA: Rua Lauro Müller, 100 Ap 2, Centro, Tubarão/SC, CEP 88701000 (receber: João Souza)");
+    expect(r.venda).toMatchObject({ forma_pagto_site: "CARTÃO DE CREDITO SITE", qtdade_parcelas_site: "10", sub_total: "2500.00", total_liquido: "2520.00" });
+    expect(r.venda.itens[0]).toMatchObject({ vlr_unitario: "2000.00" });
+  });
+
+  it("forma do Pix vem da configuração", () => {
+    const r = montarVenda(PEDIDO, { idRepresentante: "80", formas: { pix: "PIX (MERCADO PAGO) SITE", cartao: "X" } });
+    expect(r.ok && r.venda.forma_pagto_site).toBe("PIX (MERCADO PAGO) SITE");
+  });
+
+  it("valores que não fecham não vão", () => {
+    const r = montarVenda({ ...PEDIDO, totalCentavos: 900000 }, { idRepresentante: "80" });
+    expect(r.ok).toBe(false);
   });
 
   it("item sem código da Bruning não vai", () => {
@@ -181,6 +198,70 @@ describe("venda para a Bruning", () => {
 
   it("data e hora seguem o horário de Brasília", () => {
     expect(dataHoraLoja(new Date("2026-12-09T02:30:00Z"))).toEqual({ data: "2026-12-08", hora: "23:30:00" });
+  });
+});
+
+describe("desconto dentro dos itens", () => {
+  const total = (ls: { qtd: number; precoUnitarioCentavos: number }[]) => ls.reduce((s, l) => s + l.qtd * l.precoUnitarioCentavos, 0);
+
+  it("sem desconto, nada muda", () => {
+    expect(distribuirDesconto([{ qtd: 2, precoUnitarioCentavos: 1000 }], 2000)).toEqual([{ indice: 0, qtd: 2, precoUnitarioCentavos: 1000 }]);
+  });
+
+  it("o centavo que sobra vai para o item de quantidade 1", () => {
+    const ls = distribuirDesconto(
+      [
+        { qtd: 3, precoUnitarioCentavos: 3333 },
+        { qtd: 1, precoUnitarioCentavos: 1001 },
+      ],
+      10000,
+    )!;
+    expect(total(ls)).toBe(10000);
+    expect(ls).toHaveLength(2);
+  });
+
+  it("sem item de quantidade 1, divide uma linha em duas e a soma fecha no centavo", () => {
+    const ls = distribuirDesconto([{ qtd: 3, precoUnitarioCentavos: 1000 }], 2999)!;
+    expect(total(ls)).toBe(2999);
+    expect(ls).toEqual([
+      { indice: 0, qtd: 1, precoUnitarioCentavos: 999 },
+      { indice: 0, qtd: 2, precoUnitarioCentavos: 1000 },
+    ]);
+  });
+
+  it("fecha sempre, em muitos casos, sem passar do preço original nem ficar negativo", () => {
+    let semente = 7;
+    const aleatorio = (n: number) => ((semente = (semente * 1103515245 + 12345) % 2147483648), semente % n);
+    for (let t = 0; t < 500; t++) {
+      const itens = Array.from({ length: 1 + aleatorio(4) }, () => ({ qtd: 1 + aleatorio(5), precoUnitarioCentavos: 1 + aleatorio(300000) }));
+      const soma = total(itens);
+      const alvo = soma - aleatorio(Math.max(1, Math.floor(soma / 3)));
+      const ls = distribuirDesconto(itens, alvo)!;
+      expect(total(ls)).toBe(alvo);
+      for (const l of ls) {
+        expect(l.precoUnitarioCentavos).toBeGreaterThanOrEqual(0);
+        expect(l.precoUnitarioCentavos).toBeLessThanOrEqual(itens[l.indice].precoUnitarioCentavos);
+      }
+      // cada item continua com a mesma quantidade total
+      itens.forEach((i, k) => expect(ls.filter((l) => l.indice === k).reduce((s, l) => s + l.qtd, 0)).toBe(i.qtd));
+    }
+  });
+
+  it("alvo maior que os itens ou negativo é recusado", () => {
+    expect(distribuirDesconto([{ qtd: 1, precoUnitarioCentavos: 100 }], 101)).toBeNull();
+    expect(distribuirDesconto([{ qtd: 1, precoUnitarioCentavos: 100 }], -1)).toBeNull();
+  });
+});
+
+describe("tabela de preço", () => {
+  it("2ou1: o preço 2 quando tiver, senão o 1", () => {
+    expect(precoDaTabela([12480, 11000, null, null], "2ou1")).toBe(11000);
+    expect(precoDaTabela([12480, null, null, null], "2ou1")).toBe(12480);
+    expect(precoDaTabela([12480, 11000, null, null], 1)).toBe(12480);
+    expect(lerTabela("2ou1")).toBe("2ou1");
+    expect(lerTabela("3")).toBe(3);
+    expect(lerTabela("")).toBe(1);
+    expect(lerTabela("9")).toBe(1);
   });
 });
 

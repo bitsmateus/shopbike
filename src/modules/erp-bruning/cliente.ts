@@ -3,6 +3,8 @@
  * a URL completa nunca vai para log, erro ou tela: toda mensagem passa por `semToken`.
  */
 import "server-only";
+import { lerTabela, type TabelaPreco } from "./produtos";
+import { FORMA_CARTAO_PADRAO, FORMA_PIX_PADRAO } from "./venda";
 
 // endereços publicados na documentação (docs/bruning/API-Bruning-Sistemas.md); a conta é escolhida pelo token
 const URL_PRODUTOS = "https://wt6uqxxpx5.execute-api.sa-east-1.amazonaws.com/v1/produtos";
@@ -13,27 +15,32 @@ export type ConfigBruning = {
   configurado: boolean;
   urlProdutos: string;
   urlVendas: string;
-  tabela: 1 | 2 | 3 | 4;
+  tabela: TabelaPreco;
   intervaloMin: number;
   enviarPedidos: boolean;
   idRepresentante: string;
-  idOrigem: string | null;
+  /** nome da forma de pagamento no JOB (a API não tem código; a Bruning casa pelo nome) */
+  formas: { pix: string; cartao: string };
 };
 
 /** Lida a cada uso (os testes trocam pelo ambiente). */
 export function configBruning(): ConfigBruning {
-  const tabela = Number(process.env.BRUNING_TABELA_PRECO || 1);
+  const tabela = lerTabela(process.env.BRUNING_TABELA_PRECO);
   const intervalo = Number(process.env.BRUNING_INTERVALO_MIN || 15);
   return {
     configurado: Boolean(process.env.BRUNING_TOKEN),
     urlProdutos: process.env.BRUNING_URL_PRODUTOS || URL_PRODUTOS,
     urlVendas: process.env.BRUNING_URL_VENDAS || URL_VENDAS,
-    tabela: ([1, 2, 3, 4].includes(tabela) ? tabela : 1) as 1 | 2 | 3 | 4,
+    tabela,
     intervaloMin: Number.isFinite(intervalo) && intervalo >= 1 ? Math.floor(intervalo) : 15,
     enviarPedidos: process.env.BRUNING_ENVIAR_PEDIDOS === "1",
-    // TODO(confirmar): código do vendedor "site" na Bruning
-    idRepresentante: process.env.BRUNING_ID_REPRESENTANTE || "1",
-    idOrigem: process.env.BRUNING_ID_ORIGEM || null,
+    // vendedor 80 = "SITE" no JOB (resposta da Bruning, 17/12/2026). id_origem não vai.
+    idRepresentante: process.env.BRUNING_ID_REPRESENTANTE || "80",
+    formas: {
+      // TODO(confirmar): a ShopBike escolhe entre 105 "PIX E DEPÓSITO BANCÁRIO" e 111 "PIX (MERCADO PAGO) SITE"
+      pix: process.env.BRUNING_FORMA_PIX || FORMA_PIX_PADRAO,
+      cartao: process.env.BRUNING_FORMA_CARTAO || FORMA_CARTAO_PADRAO,
+    },
   };
 }
 
