@@ -1364,3 +1364,24 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - **Motivo:** desde 16/12/2026 o Docker Hub respondia "429 Too Many Requests" aos downloads anônimos do GitHub, e o CI falhava antes de rodar qualquer teste (3 vezes seguidas, sem relação com o código).
 - O CI passa a baixar as **mesmas imagens oficiais** por espelho: Postgres e Node pelo ECR público da AWS (`public.ecr.aws/docker/library/...`), Meilisearch pelo `mirror.gcr.io`.
 - O `Dockerfile` ganhou `ARG NODE_IMAGE=node:22-bookworm-slim`: o Easypanel continua usando o padrão (Docker Hub); só o CI passa o espelho. Nada muda na imagem de produção.
+
+## 16/12/2026 · Ativar produtos na loja fica para o fim
+
+- **Decisão da ShopBike:** a ativação dos produtos no site oficial fica para a etapa final. Descrição e o que faltar no cadastro serão trazidos da loja atual (Climba), nem que seja à mão, na hora de cadastrar.
+- Por isso **não** vamos gerar descrições com IA agora. A fila "Prontos para ativar" e a edição em lote já ficam prontas para essa etapa.
+- Hoje (cópia local): 1.880 de 1.881 produtos da Bruning chegam sem descrição; seguem em rascunho até lá.
+
+## 16/12/2026 · Produtos da loja antiga: descrição e 301 exato
+
+- **Motivo:** os produtos da Bruning chegam sem descrição (1.880 de 1.881) e nenhum dos 2.324 endereços antigos de produto estava ligado a um produto novo: na virada, todos cairiam no 302 provisório (busca), perdendo a posição no Google. A exportação da Climba, que traria o vínculo exato, ficou para depois.
+- **Catálogo › Endereços da Climba › Ligar produtos da loja antiga:** o painel lê as páginas públicas de produto da loja atual (uma por segundo, em segundo plano, com o robots.txt permitindo) e guarda nome, marca, trilha de categorias, descrição (em texto, sem o rodapé padrão da loja nem o vídeo) e os endereços das fotos (tabela `conteudo_climba`, migração 0039).
+- **Sugestão pelo nome:** a página só traz o código interno da Climba (sem EAN nem referência), então o par é sugerido pelo nome (palavras em comum, números valem mais, marca igual ajuda, "seminovo" de um lado só derruba). **Provável** = nota de 70% ou mais e 10 pontos à frente da segunda opção (com 60% apareciam enganos de cor e de modelo na amostra conferida); o resto a equipe escolhe (busca por nome ou código) ou marca "sem par".
+- **Ao confirmar:** o endereço antigo passa a ir direto para o produto (301) e, se o produto não tem descrição, ganha a da loja antiga. **Descrição escrita nunca é trocada.** Várias cores da loja antiga podem cair no mesmo produto novo; só a primeira copia a descrição. "Desfazer" volta o endereço ao 302 (a descrição copiada fica).
+- **Fotos:** só os endereços ficam guardados; a importação entra com o R2 (Cloudflare).
+- Auditoria "produto.loja_antiga" em cada produto (aparece no histórico dele). Variável opcional `CLIMBA_LOJA_URL`.
+- Coerente com a decisão de deixar a ativação para o fim: a leitura e a confirmação podem ser feitas a qualquer momento; nada vai para a loja sem alguém ativar o produto.
+- **Testes:** unidade (leitura da página real em miniatura, texto, nome com enchimento, normalização, nota, provável) e integração (leitura com 404, sugestão, 301 depois de ligar, descrição só onde falta e uma vez por produto, histórico, desfazer, sem par, confirmar prováveis).
+- **Medido com os dados reais (cópia local, 16 e 17/12/2026):** as 2.324 páginas lidas em cerca de 55 min, nenhuma com erro (2.305 com descrição, 2.298 com fotos). Confirmar as prováveis ligou **1.051 endereços** e deu descrição a **1.006 produtos** (53% do catálogo) em poucos segundos; sobram 1.272 páginas para escolher ou marcar sem par (boa parte são produtos que a Climba tem e a Bruning não manda). Recalcular as sugestões leva cerca de 1 min.
+- Também é provável o **nome com exatamente as mesmas palavras** quando nenhum outro produto tem o nome igual: a outra cor do mesmo modelo fica perto na nota, mas não é igual.
+- **O 301 só vale para produto ativo** (regra que já existia): produto em rascunho continua com o 302 para a busca. Quando a equipe ativar os produtos no fim, os endereços ligados passam a 301 sozinhos.
+- Os dados da cópia local foram restaurados depois do teste: no servidor, a leitura é feita pelo botão, quando a equipe quiser.

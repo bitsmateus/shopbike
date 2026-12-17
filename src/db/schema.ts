@@ -1823,3 +1823,38 @@ export const enderecoClimba = pgTable(
     check("endereco_climba_origem", sql`${t.origem} in ('sitemap', 'exportacao', 'manual')`),
   ],
 );
+
+/**
+ * Conteúdo das páginas de produto da loja antiga (Climba), lido do site público para ligar cada uma a um
+ * produto novo (redirecionamento 301 exato) e aproveitar a descrição. Uma linha por produto da Climba.
+ */
+export const conteudoClimba = pgTable(
+  "conteudo_climba",
+  {
+    climbaId: integer("climba_id").primaryKey(),
+    caminho: text("caminho").notNull(),
+    nome: text("nome").notNull().default(""),
+    marca: text("marca").notNull().default(""),
+    /** "Peças › Pedivela" (trilha da página) */
+    categoria: text("categoria").notNull().default(""),
+    /** descrição em texto simples (parágrafos separados por linha em branco) */
+    descricao: text("descricao").notNull().default(""),
+    /** endereços das fotos na loja antiga (importadas depois, com o R2) */
+    imagens: jsonb("imagens").$type<string[]>().notNull().default([]),
+    /** quando a página foi lida; erro = motivo da última falha (404, fora do ar) */
+    lidoEm: timestamp("lido_em", { withTimezone: true }),
+    erro: text("erro"),
+    /** melhor candidato pelo nome (calculado ao ler a página e ao recalcular), nota de 0 a 100 */
+    sugestaoId: uuid("sugestao_id").references(() => produto.id, { onDelete: "set null" }),
+    sugestaoNota: integer("sugestao_nota"),
+    /** nota alta e bem à frente da segunda opção: pode ser confirmado em lote */
+    provavel: boolean("provavel").notNull().default(false),
+    /** produto novo escolhido pela equipe (sugestão confirmada ou escolha manual) */
+    produtoId: uuid("produto_id").references(() => produto.id, { onDelete: "set null" }),
+    /** a equipe disse que não há par (produto que não existe mais) */
+    semPar: boolean("sem_par").notNull().default(false),
+    confirmadoEm: timestamp("confirmado_em", { withTimezone: true }),
+    confirmadoPor: text("confirmado_por"),
+  },
+  (t) => [index("conteudo_climba_produto").on(t.produtoId)],
+);

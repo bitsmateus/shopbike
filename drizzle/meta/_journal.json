@@ -274,6 +274,13 @@
       "when": 1797454680712,
       "tag": "0038_peso_padrao_categoria",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797456726638,
+      "tag": "0039_conteudo_climba",
+      "breakpoints": true
     }
   ]
 }

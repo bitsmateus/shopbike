@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { connection } from "next/server";
 import { exigirUsuario } from "@/modules/auth";
 import { painelEnderecos } from "@/modules/climba/repositorio";
@@ -30,6 +31,11 @@ export default async function EnderecosClimbaPage({ searchParams }: Props) {
           { icon: "alert", rotulo: "302 provisório", valor: numero(c.provisorio) },
           { icon: "doc", rotulo: "Página faltando", valor: numero(c.faltando) },
         ]}
+        acoes={
+          <Link href="/admin/enderecos-climba/produtos" className="inline-flex h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-white hover:bg-ink-2">
+            Ligar produtos da loja antiga
+          </Link>
+        }
       />
       <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
         <ListaEnderecos linhas={r.linhas.map((l) => ({ ...l, ultimoAcesso: l.ultimoAcesso?.toISOString() ?? null }))} filtro={filtro} total={r.total} pagina={r.pagina} paginas={r.paginas} />

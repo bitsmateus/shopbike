@@ -4,6 +4,9 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { exigirUsuarioAcao } from "@/modules/auth";
+import { z } from "zod";
+import { registrar } from "@/modules/auditoria";
+import * as conteudo from "./conteudo-repositorio";
 import * as repo from "./repositorio";
 
 async function contexto() {
@@ -47,4 +50,71 @@ export async function salvarDestino(caminho: string, destino: string) {
   const r = await repo.definirDestino(String(caminho).slice(0, 500), String(destino ?? "").slice(0, 500) || null, u, await contexto());
   if (r.ok) revalidatePath("/admin/enderecos-climba");
   return r;
+}
+
+/* ------------------------------------------------ produtos da loja antiga (descrição e 301 exato) */
+
+const IdClimba = z.number().int().positive();
+const IdProduto = z.string().uuid();
+const rotaConteudo = "/admin/enderecos-climba/produtos";
+
+/** Começa a ler as páginas de produto da loja antiga em segundo plano (uma por segundo). */
+export async function lerLojaAntiga() {
+  const u = await exigirUsuarioAcao("catalogo");
+  const comecou = conteudo.iniciarLeitura();
+  if (comecou) await registrar({ categoria: "acao", acao: "produto.loja_antiga", descricao: "Começou a ler as páginas de produto da loja antiga", usuario: u, alvo: "Loja antiga", ip: (await contexto()).ip });
+  return { ok: true as const, comecou };
+}
+
+export async function pararLeituraLojaAntiga() {
+  await exigirUsuarioAcao("catalogo");
+  conteudo.pararLeitura();
+  return { ok: true as const };
+}
+
+export async function estadoLeituraLojaAntiga() {
+  await exigirUsuarioAcao("catalogo");
+  return conteudo.estadoLeitura();
+}
+
+export async function recalcularSugestoesLojaAntiga() {
+  await exigirUsuarioAcao("catalogo");
+  const n = await conteudo.recalcularSugestoes();
+  revalidatePath(rotaConteudo);
+  return { ok: true as const, recalculadas: n };
+}
+
+export async function ligarProdutoLojaAntiga(climbaId: number, produtoId: string) {
+  const u = await exigirUsuarioAcao("catalogo");
+  const e = z.object({ climbaId: IdClimba, produtoId: IdProduto }).safeParse({ climbaId, produtoId });
+  if (!e.success) return { ok: false as const, erro: "Dados inválidos." };
+  const r = await conteudo.ligar([e.data], u, await contexto());
+  revalidatePath(rotaConteudo);
+  return { ok: true as const, ...r };
+}
+
+export async function confirmarProvaveisLojaAntiga() {
+  const u = await exigirUsuarioAcao("catalogo");
+  const r = await conteudo.confirmarProvaveis(u, await contexto());
+  revalidatePath(rotaConteudo);
+  return { ok: true as const, ...r };
+}
+
+export async function semParLojaAntiga(climbaId: number, semPar: boolean) {
+  const u = await exigirUsuarioAcao("catalogo");
+  const r = await conteudo.marcarSemPar(IdClimba.parse(climbaId), z.boolean().parse(semPar), u, await contexto());
+  revalidatePath(rotaConteudo);
+  return r;
+}
+
+export async function desligarLojaAntiga(climbaId: number) {
+  const u = await exigirUsuarioAcao("catalogo");
+  const r = await conteudo.desligar(IdClimba.parse(climbaId), u, await contexto());
+  revalidatePath(rotaConteudo);
+  return r;
+}
+
+export async function buscarProdutoNovo(q: string) {
+  await exigirUsuarioAcao("catalogo");
+  return conteudo.buscarProdutosNovos(z.string().max(120).parse(q));
 }
