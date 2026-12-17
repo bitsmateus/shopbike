@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { htmlParaTexto, lerPaginaProduto, limparNome, melhoresCandidatos, notaDoPar, palavrasDoNome, provavel } from "./conteudo";
+import { htmlParaTexto, lerPaginaProduto, limparNome, melhoresCandidatos, nomeParaProduto, notaDoPar, palavrasDoNome, provavel } from "./conteudo";
 
 const PAGINA = `<html><head><meta property="og:title" content="Pedivela Shimano Tourney TX801 48/38/28d 175mm - Shopbike" />
 <script type="application/ld+json">{"@type":"Organization","name":"Shopbike"}</script>
@@ -75,5 +75,24 @@ describe("pareamento pelo nome", () => {
         { nota: 1, igual: true },
       ]),
     ).toBe(false);
+  });
+});
+
+describe("nome da loja antiga para o produto novo", () => {
+  it("produto com uma variação: o nome inteiro", () => {
+    expect(nomeParaProduto("Pneu 29x2.10 Arisun Skinwall Mount Bona", [{ cor: "PRETO", tamanho: "" }])).toBe("Pneu 29x2.10 Arisun Skinwall Mount Bona");
+  });
+  it("várias cores/tamanhos: tira a cor e o tamanho do fim", () => {
+    const vs = [
+      { cor: "CACAU", tamanho: "M" },
+      { cor: "AZUL MARINHO", tamanho: "G" },
+    ];
+    expect(nomeParaProduto("Camisa Furbo Euro Essence Unissex Manga Longa - Cacau ㅤ", vs)).toBe("Camisa Furbo Euro Essence Unissex Manga Longa");
+    expect(nomeParaProduto("Camisa Furbo Euro Essence Azul Marinho G", vs)).toBe("Camisa Furbo Euro Essence");
+    expect(nomeParaProduto("Capacete Branco/Preto", [{ cor: "BRANCO", tamanho: "" }, { cor: "PRETO", tamanho: "" }])).toBe("Capacete");
+  });
+  it("nome todo em maiúsculas ou vazio não serve", () => {
+    expect(nomeParaProduto("PNEU KENDA", [])).toBeNull();
+    expect(nomeParaProduto("ㅤ", [])).toBeNull();
   });
 });

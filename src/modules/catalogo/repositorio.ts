@@ -11,6 +11,7 @@ import { apagarSoltas } from "@/modules/midia/servidor";
 import { precoVigente } from "@/modules/precos/promocao";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import { descreverMudanca, type MudancaLote } from "./lote";
+import { nomeEmCaixaNormal } from "./nome";
 import { dadosDoCadastro, notaCadastro, LIMITE_CADASTRO_FRACO } from "./qualidade";
 import { errosPorCampo, gerarSlug, normalizarEntrada, ProdutoEntrada, problemasParaPublicar, ROTULO_STATUS } from "./regras";
 
@@ -522,6 +523,42 @@ export async function editarEmLote(ids: string[], m: MudancaLote, u: Quem, ctx: 
     produtos.map((p) => ({ categoria: "acao", acao: "produto.alterado", descricao: `Alterou o produto ${p.nome}: ${texto} (em lote)`, usuario: u, alvo: p.nome, detalhe: { produtoId: p.id, lote: m }, ip: ctx.ip })),
   );
   return { ok: true, alterados: lista.length, nome };
+}
+
+/* ---------------------------------------------------------------- nomes em maiúsculas */
+
+/** Nomes que mudariam (só os inteiros em maiúsculas), com exemplos para a equipe conferir. */
+export async function previaNomes(ids: string[], exemplos = 30) {
+  if (!ids.length) return { total: 0, mudam: 0, exemplos: [] as { id: string; antes: string; depois: string }[] };
+  const produtos = await db().select({ id: produto.id, nome: produto.nome }).from(produto).where(inArray(produto.id, ids));
+  const mudam = produtos.flatMap((p) => {
+    const depois = nomeEmCaixaNormal(p.nome);
+    return depois ? [{ id: p.id, antes: p.nome, depois }] : [];
+  });
+  return { total: produtos.length, mudam: mudam.length, exemplos: mudam.slice(0, exemplos) };
+}
+
+/**
+ * Passa os nomes inteiros em maiúsculas para caixa normal. Nome com minúsculas (escrito por alguém)
+ * não muda. O endereço (slug) não muda. Um registro de auditoria por produto (histórico dele).
+ */
+export async function arrumarNomes(ids: string[], u: Quem, ctx: Contexto): Promise<{ alterados: number }> {
+  if (!ids.length) return { alterados: 0 };
+  const produtos = await db().select({ id: produto.id, nome: produto.nome }).from(produto).where(inArray(produto.id, ids));
+  const mudam = produtos.flatMap((p) => {
+    const depois = nomeEmCaixaNormal(p.nome);
+    return depois ? [{ id: p.id, antes: p.nome, depois }] : [];
+  });
+  if (!mudam.length) return { alterados: 0 };
+  const agora = new Date();
+  await db().transaction(async (tx) => {
+    // confere de novo dentro da transação: só troca se o nome ainda é o mesmo que foi lido
+    for (const m of mudam) await tx.update(produto).set({ nome: m.depois, atualizadoEm: agora }).where(and(eq(produto.id, m.id), eq(produto.nome, m.antes)));
+  });
+  await registrarVarios(
+    mudam.map((m) => ({ categoria: "acao", acao: "produto.alterado", descricao: `Alterou o produto ${m.depois}: nome "${m.antes}" → "${m.depois}" (em lote)`, usuario: u, alvo: m.depois, detalhe: { produtoId: m.id, nomeAntes: m.antes }, ip: ctx.ip })),
+  );
+  return { alterados: mudam.length };
 }
 
 /* ---------------------------------------------------------------- categorias */

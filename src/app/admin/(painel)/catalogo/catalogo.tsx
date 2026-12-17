@@ -11,6 +11,7 @@ import { Icon } from "@/ui/icons";
 import { useAviso } from "@/ui/painel/controles";
 import { BarraLote, Botao, Card, Chip, plural } from "@/ui/painel/ui";
 import { EdicaoLote, type TipoLote } from "./edicao-lote";
+import { NomesLote } from "./nomes-lote";
 
 export type ItemLista = {
   id: string;
@@ -69,6 +70,7 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
   /** seleção de todos os produtos do filtro, não só os da página */
   const [doFiltro, setDoFiltro] = useState(false);
   const [editando, setEditando] = useState<TipoLote | null>(null);
+  const [nomes, setNomes] = useState(false);
   const [busca, setBusca] = useState(filtros.q);
   const [pendente, iniciar] = useTransition();
   const router = useRouter();
@@ -382,6 +384,7 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
             { rotulo: "Categoria", onClick: () => setEditando("categoria") },
             { rotulo: "Marca", onClick: () => setEditando("marca") },
             { rotulo: "Peso", onClick: () => setEditando("peso") },
+            { rotulo: "Nomes", onClick: () => setNomes(true) },
           ]}
           limpar={limpar}
         />
@@ -397,6 +400,19 @@ export function Catalogo({ itens, total, pagina, porPagina, filtros, categorias,
           aoTerminar={(a) => {
             avisar(a);
             setEditando(null);
+            limpar();
+            router.refresh();
+          }}
+        />
+      )}
+      {nomes && sel.length > 0 && (
+        <NomesLote
+          alvo={alvo}
+          quantos={quantos}
+          fechar={() => setNomes(false)}
+          aoTerminar={(a) => {
+            avisar(a);
+            setNomes(false);
             limpar();
             router.refresh();
           }}

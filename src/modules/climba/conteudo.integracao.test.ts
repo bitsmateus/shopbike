@@ -52,14 +52,17 @@ describe("produtos da loja antiga", () => {
       u,
       ctx,
     );
-    expect(r).toEqual({ ligados: 3, descricoes: 1 });
+    expect(r).toEqual({ ligados: 3, descricoes: 1, nomes: 1 });
     expect((await produto(semDesc)).descricao).toBe("Coroas 48/38/28 ç");
+    // o nome da Bruning (maiúsculas) dá lugar ao da loja antiga; o nome escrito pela equipe fica
+    expect((await produto(semDesc)).nome).toBe(nome);
+    expect((await produto(comDesc)).nome).not.toContain("Selim");
     expect((await produto(comDesc)).descricao).toBe("Escrita pela equipe");
     const [p] = await db().select({ slug: schema.produto.slug }).from(schema.produto).where(eq(schema.produto.id, semDesc));
     expect(await redirecionar(caminhos[1], new URLSearchParams())).toMatchObject({ status: 301, destino: `/p/${p.slug}` });
     const hist = await db().select().from(schema.auditoria).where(eq(schema.auditoria.acao, "produto.loja_antiga"));
     expect(hist.filter((h) => (h.detalhe as { produtoId?: string })?.produtoId === semDesc).map((h) => h.descricao)).toEqual([
-      expect.stringMatching(/e copiou a descrição$/),
+      expect.stringMatching(/e copiou a descrição e trocou o nome "PEDIVELA TESTE .*" pelo de lá$/),
       expect.not.stringMatching(/copiou/),
     ]);
 

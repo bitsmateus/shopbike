@@ -203,3 +203,28 @@ export function provavel(cs: { nota: number; igual?: boolean }[]): boolean {
   if (cs[0].igual && !cs.slice(1).some((c) => c.igual)) return true;
   return cs[0].nota >= NOTA_PROVAVEL && (cs.length < 2 || cs[0].nota - cs[1].nota >= FOLGA_PROVAVEL);
 }
+
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/**
+ * Nome da loja antiga para o produto novo. Na Climba cada cor costuma ser um produto ("Camisa Furbo
+ * Euro Essence Cacau"); na loja nova as cores são variações de um produto só. Então, se o produto
+ * tem mais de uma variação, tira do fim do nome as palavras que são cor ou tamanho de alguma delas.
+ * Devolve null se o nome não serve (vazio, todo em maiúsculas ou curto demais depois de limpar).
+ */
+export function nomeParaProduto(nomeAntigo: string, variacoes: { cor: string; tamanho: string }[]): string | null {
+  const nome = limparNome(nomeAntigo);
+  if (!nome || nome === nome.toLocaleUpperCase("pt-BR")) return null;
+  if (variacoes.length < 2) return nome;
+  const extras = new Set(variacoes.flatMap((v) => `${v.cor} ${v.tamanho}`.split(/[\s/,-]+/)).map(semAcento).filter(Boolean));
+  const palavras = nome.split(" ");
+  while (palavras.length > 1) {
+    const ultima = palavras[palavras.length - 1];
+    const limpa = semAcento(ultima).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    const partes = limpa.split(/[/-]/).filter(Boolean);
+    if (!limpa || ["-", "–", "|"].includes(ultima) || (partes.length && partes.every((p) => extras.has(p)))) palavras.pop();
+    else break;
+  }
+  const saida = palavras.join(" ").replace(/[\s\-–|,]+$/, "");
+  return saida.length >= 3 ? saida : null;
+}

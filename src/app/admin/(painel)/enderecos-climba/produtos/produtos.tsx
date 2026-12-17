@@ -36,7 +36,7 @@ function urlDe(f: Filtro, mudar: Partial<Filtro>) {
 
 /**
  * Liga cada produto da loja antiga ao produto novo: o endereço antigo passa a ir direto para ele (301)
- * e a descrição de lá entra no produto que ainda não tem. A sugestão é pelo nome; a equipe confirma.
+ * e a descrição (e o nome, se o produto ainda tem o da Bruning em maiúsculas) de lá entra no produto que ainda não tem. A sugestão é pelo nome; a equipe confirma.
  */
 export function ProdutosLojaAntiga({
   linhas,
@@ -87,7 +87,7 @@ export function ProdutosLojaAntiga({
   const confirmarProvaveis = () =>
     iniciar(async () => {
       const r = await acoes.confirmarProvaveisLojaAntiga();
-      avisar(`${numero(r.ligados)} ligada(s) · ${numero(r.descricoes)} produto(s) ganharam a descrição`);
+      avisar(`${numero(r.ligados)} ligada(s) · ${numero(r.descricoes)} produto(s) ganharam a descrição · ${numero(r.nomes)} o nome`);
       router.refresh();
     });
   const recalcular = () =>
@@ -102,7 +102,7 @@ export function ProdutosLojaAntiga({
       <Card titulo="Descrição e endereço de cada produto">
         <p className="-mt-2 text-sm text-muted">
           A loja nova lê as páginas de produto da loja atual (shopbike.com.br) e sugere, pelo nome, o produto novo de cada uma. Ao confirmar, o endereço antigo passa a ir direto para o produto
-          (redirecionamento definitivo, que mantém a posição no Google) e a descrição de lá entra no produto que ainda não tem. Descrição já escrita nunca é trocada. As fotos ficam anotadas para
+          (redirecionamento definitivo, que mantém a posição no Google) e a descrição de lá entra no produto que ainda não tem. O nome de lá também entra, sem a cor e o tamanho do fim, se o produto ainda tem o nome da Bruning em maiúsculas. Descrição e nome já escritos nunca são trocados. As fotos ficam anotadas para
           importar quando o armazenamento de imagens estiver ligado.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -218,7 +218,8 @@ function LinhaProduto({ l, avisar, aoMudar }: { l: Linha; avisar: (m: string) =>
     iniciar(async () => {
       const r = await acoes.ligarProdutoLojaAntiga(l.climbaId, produtoId);
       if (!r.ok) return avisar(r.erro);
-      avisar(r.descricoes ? "Ligado e com a descrição da loja antiga" : "Ligado");
+      const trouxe = [r.descricoes ? "a descrição" : "", r.nomes ? "o nome" : ""].filter(Boolean);
+      avisar(trouxe.length ? `Ligado, com ${trouxe.join(" e ")} da loja antiga` : "Ligado");
       setEscolhendo(false);
       aoMudar();
     });

@@ -254,3 +254,22 @@ export async function preencherPesosSugeridos() {
   revalidatePath("/admin/catalogo");
   return r;
 }
+
+/** Prévia dos nomes em maiúsculas que passariam para caixa normal (nada muda). */
+export async function previaNomesEmLote(alvo: AlvoLote) {
+  await quem();
+  const a = await idsDoAlvo(alvo);
+  if (!a.ok) return { ok: false as const, erro: a.erro };
+  return { ok: true as const, ...(await repo.previaNomes(a.ids)) };
+}
+
+/** Passa para caixa normal os nomes inteiros em maiúsculas (os escritos por alguém não mudam). */
+export async function arrumarNomesEmLote(alvo: AlvoLote) {
+  const u = await quem();
+  const a = await idsDoAlvo(alvo);
+  if (!a.ok) return { ok: false as const, erro: a.erro };
+  const r = await repo.arrumarNomes(a.ids, u, await contexto());
+  if (r.alterados) await aoMudarProdutos(a.ids);
+  revalidatePath("/admin/catalogo");
+  return { ok: true as const, alterados: r.alterados, aviso: r.alterados ? `${r.alterados.toLocaleString("pt-BR")} nome${r.alterados === 1 ? "" : "s"} em caixa normal` : "Nenhum nome em maiúsculas na seleção" };
+}

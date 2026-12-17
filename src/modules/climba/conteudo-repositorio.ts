@@ -10,12 +10,13 @@ import { registrar, registrarVarios } from "@/modules/auditoria";
 import type { Contexto, UsuarioSessao } from "@/modules/auth/sessao";
 import { aoMudarProdutos } from "@/modules/busca/repositorio";
 import { recalcularNota } from "@/modules/catalogo/repositorio";
-import { lerPaginaProduto, melhoresCandidatos, provavel, type Candidato } from "./conteudo";
+import { estaEmMaiusculas } from "@/modules/catalogo/nome";
+import { lerPaginaProduto, melhoresCandidatos, nomeParaProduto, provavel, type Candidato } from "./conteudo";
 import { limparCacheEnderecos } from "./repositorio";
 
 const log = (nivel: "info" | "erro", evento: string, extra: Record<string, unknown> = {}) => console.log(JSON.stringify({ nivel, evento, ...extra }));
 
-const { conteudoClimba, enderecoClimba, produto, marca } = schema;
+const { conteudoClimba, enderecoClimba, produto, marca, variacao } = schema;
 type Quem = Pick<UsuarioSessao, "id" | "nome">;
 
 function db() {
@@ -207,7 +208,7 @@ export async function buscarProdutosNovos(q: string) {
  * produto não tem descrição, ganha a da loja antiga. Descrição já escrita nunca é trocada.
  */
 export async function ligar(pares: { climbaId: number; produtoId: string }[], u: Quem, ctx: Contexto) {
-  if (!pares.length) return { ligados: 0, descricoes: 0 };
+  if (!pares.length) return { ligados: 0, descricoes: 0, nomes: 0 };
   const linhas = await db()
     .select()
     .from(conteudoClimba)
@@ -223,13 +224,22 @@ export async function ligar(pares: { climbaId: number; produtoId: string }[], u:
     .from(produto)
     .where(inArray(produto.id, [...new Set(pares.map((p) => p.produtoId))]));
   const prodPorId = new Map(produtos.map((p) => [p.id, p]));
+  const vars = await db()
+    .select({ produtoId: variacao.produtoId, cor: variacao.cor, tamanho: variacao.tamanho })
+    .from(variacao)
+    .where(inArray(variacao.produtoId, [...prodPorId.keys()]));
+  const varsPorProduto = new Map<string, { cor: string; tamanho: string }[]>();
+  for (const v of vars) varsPorProduto.set(v.produtoId, [...(varsPorProduto.get(v.produtoId) ?? []), v]);
   const agora = new Date();
   const comDescricao = new Set<string>();
+  const comNome = new Set<string>();
   const registros: Parameters<typeof registrarVarios>[0] = [];
   for (const par of pares) {
     const l = porId.get(par.climbaId);
     const p = prodPorId.get(par.produtoId);
     if (!l || !p) continue;
+    // nome: só se o produto ainda tem o nome da Bruning (todo em maiúsculas); a primeira página ligada vale
+    const novoNome = !comNome.has(p.id) && estaEmMaiusculas(p.nome) ? nomeParaProduto(l.nome, varsPorProduto.get(p.id) ?? []) : null;
     await db().transaction(async (tx) => {
       await tx.update(conteudoClimba).set({ produtoId: p.id, semPar: false, confirmadoEm: agora, confirmadoPor: u.nome }).where(eq(conteudoClimba.climbaId, l.climbaId));
       await tx
@@ -241,14 +251,20 @@ export async function ligar(pares: { climbaId: number; produtoId: string }[], u:
         await tx.update(produto).set({ descricao: l.descricao, atualizadoEm: agora }).where(eq(produto.id, p.id));
         comDescricao.add(p.id);
       }
+      if (novoNome) {
+        await tx.update(produto).set({ nome: novoNome, atualizadoEm: agora }).where(eq(produto.id, p.id));
+        comNome.add(p.id);
+      }
     });
+    const nomeAntes = novoNome ? p.nome : null;
+    if (novoNome) p.nome = novoNome;
     registros.push({
       categoria: "acao",
       acao: "produto.loja_antiga",
-      descricao: `Ligou o produto ${p.nome} à página da loja antiga ${l.caminho}${comDescricao.has(p.id) && !p.descricao.trim() ? " e copiou a descrição" : ""}`,
+      descricao: `Ligou o produto ${p.nome} à página da loja antiga ${l.caminho}${comDescricao.has(p.id) && !p.descricao.trim() ? " e copiou a descrição" : ""}${nomeAntes ? ` e trocou o nome "${nomeAntes}" pelo de lá` : ""}`,
       usuario: u,
       alvo: p.nome,
-      detalhe: { produtoId: p.id, climbaId: l.climbaId, caminho: l.caminho },
+      detalhe: { produtoId: p.id, climbaId: l.climbaId, caminho: l.caminho, ...(nomeAntes ? { nomeAntes } : {}) },
       ip: ctx.ip,
     });
     p.descricao = comDescricao.has(p.id) ? l.descricao : p.descricao;
@@ -256,8 +272,9 @@ export async function ligar(pares: { climbaId: number; produtoId: string }[], u:
   await registrarVarios(registros);
   for (const id of comDescricao) await recalcularNota(id);
   limparCacheEnderecos();
-  if (comDescricao.size) await aoMudarProdutos([...comDescricao]);
-  return { ligados: registros.length, descricoes: comDescricao.size };
+  const mudados = [...new Set([...comDescricao, ...comNome])];
+  if (mudados.length) await aoMudarProdutos(mudados);
+  return { ligados: registros.length, descricoes: comDescricao.size, nomes: comNome.size };
 }
 
 /** Confirma de uma vez todas as sugestões prováveis ainda abertas. */

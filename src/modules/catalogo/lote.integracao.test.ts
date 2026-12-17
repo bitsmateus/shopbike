@@ -4,7 +4,7 @@ import { schema } from "@/db";
 import type { UsuarioSessao } from "@/modules/auth/sessao";
 import { criarUsuario, db } from "@/test/apoio";
 import { problemasParaPublicar, type ProdutoEntrada } from "./regras";
-import { editarEmLote, entradaDoProduto, historicoDoProduto, idsDoFiltro, listarProdutos, mudarStatusEmLote, obterProduto, salvarCategoria, salvarMarca, salvarProduto } from "./repositorio";
+import { arrumarNomes, editarEmLote, entradaDoProduto, previaNomes, historicoDoProduto, idsDoFiltro, listarProdutos, mudarStatusEmLote, obterProduto, salvarCategoria, salvarMarca, salvarProduto } from "./repositorio";
 
 const ctx = { ip: "10.0.0.4" };
 let n = 0;
@@ -142,5 +142,30 @@ describe("prontos para ativar e ações em lote", () => {
     expect(hist.some((h) => /marca → Marca lote/.test(h))).toBe(true);
 
     expect(await editarEmLote([a], { tipo: "categoria", categoriaId: "00000000-0000-0000-0000-000000000000", modo: "trocar" }, u, ctx)).toEqual({ ok: false, erro: "Categoria não encontrada." });
+  });
+});
+
+describe("nomes em caixa normal", () => {
+  it("prévia não muda nada; aplicar muda só os nomes em maiúsculas, sem mexer no endereço, com histórico", async () => {
+    const u = await editor();
+    const a = await criar(u, {});
+    const b = await criar(u, {});
+    const k = unico().toUpperCase();
+    await db().update(schema.produto).set({ nome: `PNEU 29X2.2 KENDA ${k} PRETO` }).where(eq(schema.produto.id, a));
+    const [antes] = await db().select({ slug: schema.produto.slug, nome: schema.produto.nome }).from(schema.produto).where(eq(schema.produto.id, b));
+
+    const p = await previaNomes([a, b]);
+    expect(p).toMatchObject({ total: 2, mudam: 1 });
+    expect(p.exemplos[0].depois).toMatch(/^Pneu 29x2\.2 Kenda .* Preto$/);
+    expect((await db().select({ nome: schema.produto.nome }).from(schema.produto).where(eq(schema.produto.id, a)))[0].nome).toBe(`PNEU 29X2.2 KENDA ${k} PRETO`);
+
+    const [slugA] = await db().select({ slug: schema.produto.slug }).from(schema.produto).where(eq(schema.produto.id, a));
+    expect(await arrumarNomes([a, b], u, ctx)).toEqual({ alterados: 1 });
+    const [depoisA] = await db().select({ slug: schema.produto.slug, nome: schema.produto.nome }).from(schema.produto).where(eq(schema.produto.id, a));
+    expect(depoisA).toEqual({ slug: slugA.slug, nome: p.exemplos[0].depois });
+    expect((await db().select({ nome: schema.produto.nome }).from(schema.produto).where(eq(schema.produto.id, b)))[0].nome).toBe(antes.nome);
+    expect((await historicoDoProduto(a)).some((h) => h.descricao.includes(`nome "PNEU 29X2.2 KENDA ${k} PRETO"`))).toBe(true);
+    // de novo: nada mais em maiúsculas
+    expect(await arrumarNomes([a, b], u, ctx)).toEqual({ alterados: 0 });
   });
 });
