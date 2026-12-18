@@ -113,6 +113,8 @@ const ACENTOS: Record<string, string> = {
   extensao: "extensão",
   adesao: "adesão",
   revisao: "revisão",
+  reservatorio: "reservatório",
+  hidratacao: "hidratação",
   assimetrica: "assimétrica",
   assimetrico: "assimétrico",
   eletronico: "eletrônico",
@@ -208,4 +210,34 @@ function palavraInteira(palavra: string, primeira: boolean): string {
   const sozinha = pedacos.length === 1;
   const novo = pedacos.map((p, i) => (p === "/" || p === "-" ? p : parte(p, primeira && i === 0, sozinha))).join("");
   return antes + novo + depois;
+}
+
+/**
+ * Acerto leve para nome já escrito em caixa mista (o da loja antiga): palavra toda minúscula ganha
+ * inicial maiúscula, palavra curta no meio ("Com", "Para", "E") fica minúscula e as palavras sem
+ * acento mais comuns ganham acento ("Suspensao" → "Suspensão"). Palavra com maiúscula no meio, sigla
+ * ou número (GTS, X-Time, CL566R, 9v) fica como está.
+ */
+export function ajustarNome(nome: string): string {
+  let primeira = true;
+  return nome
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .map((palavra) => {
+      const m = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u.exec(palavra)!;
+      const [, antes, miolo, depois] = m;
+      if (!miolo) return palavra;
+      const era = primeira;
+      primeira = false;
+      if (/\d/.test(miolo) || !/^\p{L}+$/u.test(miolo)) return palavra;
+      const baixo = miolo.toLocaleLowerCase("pt-BR");
+      const toda = miolo === baixo;
+      const capitalizada = miolo === capitalizar(baixo);
+      if (!toda && !capitalizada) return palavra; // sigla ou caixa mista: fica
+      const acentuada = ACENTOS[baixo] ?? baixo;
+      if (!era && MINUSCULAS.has(acentuada)) return antes + acentuada + depois;
+      return antes + capitalizar(acentuada) + depois;
+    })
+    .join(" ");
 }

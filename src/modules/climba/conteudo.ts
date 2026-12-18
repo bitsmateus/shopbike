@@ -3,6 +3,7 @@
  * produtos novos (Bruning). A página só traz o código interno da Climba (sem EAN nem referência), então
  * o par é uma SUGESTÃO pelo nome: a equipe confirma antes de valer.
  */
+import { ajustarNome } from "@/modules/catalogo/nome";
 
 export type PaginaProduto = { nome: string; marca: string; categoria: string; descricao: string; imagens: string[] };
 
@@ -215,16 +216,18 @@ const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 export function nomeParaProduto(nomeAntigo: string, variacoes: { cor: string; tamanho: string }[]): string | null {
   const nome = limparNome(nomeAntigo);
   if (!nome || nome === nome.toLocaleUpperCase("pt-BR")) return null;
-  if (variacoes.length < 2) return nome;
+  if (variacoes.length < 2) return ajustarNome(nome);
   const extras = new Set(variacoes.flatMap((v) => `${v.cor} ${v.tamanho}`.split(/[\s/,-]+/)).map(semAcento).filter(Boolean));
   const palavras = nome.split(" ");
   while (palavras.length > 1) {
     const ultima = palavras[palavras.length - 1];
     const limpa = semAcento(ultima).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
     const partes = limpa.split(/[/-]/).filter(Boolean);
-    if (!limpa || ["-", "–", "|"].includes(ultima) || (partes.length && partes.every((p) => extras.has(p)))) palavras.pop();
+    // "Branca e Laranja": tirada a última cor, o "e" e a cor de antes saem juntos
+    const conector = ["e", "com"].includes(limpa) && palavras.length > 2 && extras.has(semAcento(palavras[palavras.length - 2]).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""));
+    if (!limpa || ["-", "–", "|"].includes(ultima) || conector || (partes.length && partes.every((p) => extras.has(p)))) palavras.pop();
     else break;
   }
   const saida = palavras.join(" ").replace(/[\s\-–|,]+$/, "");
-  return saida.length >= 3 ? saida : null;
+  return saida.length >= 3 ? ajustarNome(saida) : null;
 }

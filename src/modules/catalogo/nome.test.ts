@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estaEmMaiusculas, nomeEmCaixaNormal } from "./nome";
+import { ajustarNome, estaEmMaiusculas, nomeEmCaixaNormal } from "./nome";
 
 describe("nome em caixa normal", () => {
   it("nomes reais da Bruning", () => {
@@ -33,5 +33,14 @@ describe("nome em caixa normal", () => {
 
   it("sem mudança devolve null", () => {
     expect(nomeEmCaixaNormal("MTB 29")).toBeNull();
+  });
+});
+
+describe("ajuste leve de nome em caixa mista", () => {
+  it("só mexe em palavra toda minúscula ou só com inicial", () => {
+    expect(ajustarNome("Mao de Obra Revisão de Canote")).toBe("Mão de Obra Revisão de Canote");
+    expect(ajustarNome("Parafuso Expander Para Bicicleta")).toBe("Parafuso Expander para Bicicleta");
+    expect(ajustarNome("Óculos HB Apex Light Matte Black")).toBe("Óculos HB Apex Light Matte Black");
+    expect(ajustarNome("de rosa bike")).toBe("De Rosa Bike");
   });
 });

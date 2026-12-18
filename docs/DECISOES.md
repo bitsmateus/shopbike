@@ -1421,3 +1421,8 @@ O Passo 24 foi dividido: os e-mails (esta parte, o SMTP já funciona) e o WhatsA
 - **Conferido na loja atual (páginas públicas) contra a API da Bruning:** o "De R$ X por R$ Y" da Climba não é o preço 1 da Bruning (ex.: "De R$ 169 por R$ 139" com preço 1 de R$ 299; "De R$ 59,90" com só R$ 49,90 na Bruning). O "De" é digitado à mão na Climba.
 - Por isso a loja nova **não** usa o preço 1 como "De" automático. O "Por" segue a decisão da tabela de preço; o "De" é o campo "preço de" do produto, que a equipe preenche onde quiser.
 - `TODO(confirmar)` fechados com as respostas da Bruning: `grade_agrupa` é o código da grade; a nota fiscal é sempre digitada pela equipe (a API não devolve NF-e), mesmo com o envio de vendas ligado.
+
+## 17/12/2026 · Nome da loja antiga conferido com dados reais
+
+- **Teste só de leitura** com 60 páginas da loja atual e a lista da Bruning: 28 acharam o produto pela regra de "provável"; em 6 o produto novo tem várias cores/tamanhos.
+- Dois acertos depois do teste: (1) cores ligadas por "e" saem juntas ("… Supreme Branca e Laranja" → "… Supreme"; antes sobrava "Branca e"); (2) a loja antiga também tem nomes descuidados ("Meia nomad apex cinza", "Suspensao", "Mao de Obra", "Tubo Com 10"): o nome de lá passa por um acerto leve (inicial maiúscula em palavra toda minúscula, acento das palavras comuns, palavra curta minúscula no meio). Sigla, caixa mista e número ficam como estão (GTS, X-Time, CL566R, 9-10v).

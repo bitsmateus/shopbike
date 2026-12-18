@@ -96,3 +96,20 @@ describe("nome da loja antiga para o produto novo", () => {
     expect(nomeParaProduto("ㅤ", [])).toBeNull();
   });
 });
+
+describe("nome da loja antiga: casos reais", () => {
+  it("duas cores ligadas por 'e' saem juntas", () => {
+    const vs = [
+      { cor: "BRANCA/LARANJA", tamanho: "M" },
+      { cor: "PRETA", tamanho: "G" },
+    ];
+    expect(nomeParaProduto("Camisa Jersey Masculina Manga Curta Furbo Euro Supreme Branca e Laranja", vs)).toBe("Camisa Jersey Masculina Manga Curta Furbo Euro Supreme");
+  });
+  it("nome descuidado da loja antiga ganha maiúscula, acento e palavra curta minúscula", () => {
+    expect(nomeParaProduto("Meia nomad apex cinza", [{ cor: "CINZA", tamanho: "" }])).toBe("Meia Nomad Apex Cinza");
+    expect(nomeParaProduto("Suspensao Hupi Box 120mm Branca", [])).toBe("Suspensão Hupi Box 120mm Branca");
+    expect(nomeParaProduto("Rolamento Absolute 6902-2rs Tubo Com 10", [])).toBe("Rolamento Absolute 6902-2rs Tubo com 10");
+    expect(nomeParaProduto("Manopla GTS Gel Verde", [])).toBe("Manopla GTS Gel Verde");
+    expect(nomeParaProduto("Eixo Central X-Time 34.7 com Rolamento 126mm", [])).toBe("Eixo Central X-Time 34.7 com Rolamento 126mm");
+  });
+});
