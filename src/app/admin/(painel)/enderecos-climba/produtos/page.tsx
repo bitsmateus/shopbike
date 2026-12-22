@@ -36,7 +36,7 @@ export default async function ProdutosLojaAntigaPage({ searchParams }: Props) {
           </Link>
         }
       />
-      <ProdutosLojaAntiga linhas={r.linhas} resumo={c} leitura={r.leitura} filtro={{ q: filtro.q, situacao: filtro.situacao ?? "", pagina: r.pagina }} total={r.total} paginas={r.paginas} />
+      <ProdutosLojaAntiga linhas={r.linhas} resumo={c} leitura={r.leitura} filtro={{ q: filtro.q, situacao: filtro.situacao ?? "", pagina: r.pagina }} total={r.total} sugeridas={r.sugeridas} paginas={r.paginas} />
     </>
   );
 }

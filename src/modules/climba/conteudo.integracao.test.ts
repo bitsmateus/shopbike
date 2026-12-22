@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { schema } from "@/db";
 import { db } from "@/test/apoio";
 import { admin, ctx, novoProduto, unico } from "@/test/loja";
-import { confirmarProvaveis, desligar, lerPagina, ligar, marcarSemPar, painelConteudo } from "./conteudo-repositorio";
+import { buscarProdutosNovos, confirmarProvaveis, confirmarSugestoes, desligar, lerPagina, ligar, marcarSemPar, painelConteudo } from "./conteudo-repositorio";
 import { limparCacheEnderecos, redirecionar } from "./repositorio";
 
 const pagina = (nome: string, descricao: string) =>
@@ -96,5 +96,33 @@ describe("produtos da loja antiga", () => {
     expect(r.ligados).toBeGreaterThanOrEqual(1);
     expect((await conteudo(base)).produtoId).toBe(produtoId);
     expect((await conteudo(base + 1)).produtoId).toBeNull();
+  });
+
+  it("confirma as sugestões da aba Para escolher só da busca, e a busca do produto acha as palavras em qualquer ordem", async () => {
+    const u = await admin();
+    const k = unico().toLowerCase();
+    const base = 990_000 + Math.floor(Math.random() * 9_000);
+    const { produtoId } = await novoProduto(u);
+    await db().update(schema.produto).set({ nome: `CAMISA JERSEY FURBO ${k.toUpperCase()} LILY FEMININA` }).where(eq(schema.produto.id, produtoId));
+    const linhas = [
+      { climbaId: base, nome: `Bicicleta ${k} Preta`, sugestaoId: produtoId as string | null },
+      { climbaId: base + 1, nome: `Bicicleta ${k} Verde`, sugestaoId: null },
+      { climbaId: base + 2, nome: `Camisa ${k} Lily`, sugestaoId: produtoId as string | null },
+    ];
+    await db()
+      .insert(schema.enderecoClimba)
+      .values(linhas.map((l) => ({ caminho: `/x-${l.climbaId}/p/${l.climbaId}`, tipo: "produto", climbaId: l.climbaId })));
+    await db()
+      .insert(schema.conteudoClimba)
+      .values(linhas.map((l) => ({ climbaId: l.climbaId, caminho: `/x-${l.climbaId}/p/${l.climbaId}`, nome: l.nome, lidoEm: new Date(), sugestaoId: l.sugestaoId, sugestaoNota: 60, provavel: false })));
+
+    expect((await painelConteudo({ situacao: "escolher", q: `bicicleta ${k}` })).sugeridas).toBe(1);
+    const r = await confirmarSugestoes(`bicicleta ${k}`, u, ctx);
+    expect(r.ligados).toBe(1);
+    expect((await conteudo(base)).produtoId).toBe(produtoId);
+    expect((await conteudo(base + 1)).produtoId).toBeNull(); // sem sugestão: fica
+    expect((await conteudo(base + 2)).produtoId).toBeNull(); // fora da busca: fica
+
+    expect((await buscarProdutosNovos(`Camisa Jersey Feminina ${k}`)).map((p) => p.id)).toContain(produtoId);
   });
 });

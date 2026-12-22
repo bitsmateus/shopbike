@@ -149,7 +149,7 @@ export async function painelConteudo(f: FiltroConteudo = {}) {
   const pagina = Math.max(1, f.pagina ?? 1);
   const sug = sql`(select p.nome from ${produto} p where p.id = ${conteudoClimba.sugestaoId})`;
   const lig = sql`(select p.nome from ${produto} p where p.id = ${conteudoClimba.produtoId})`;
-  const [linhas, [{ total }], [resumo]] = await Promise.all([
+  const [linhas, [{ total }], [{ total: sugeridas }], [resumo]] = await Promise.all([
     db()
       .select({
         climbaId: conteudoClimba.climbaId,
@@ -175,6 +175,7 @@ export async function painelConteudo(f: FiltroConteudo = {}) {
       .limit(POR_PAGINA)
       .offset((pagina - 1) * POR_PAGINA),
     db().select({ total: count() }).from(conteudoClimba).where(onde(f)),
+    db().select({ total: count() }).from(conteudoClimba).where(and(onde({ situacao: "escolher", q: f.q }), isNotNull(conteudoClimba.sugestaoId))),
     db().execute(sql`
       select
         (select count(*)::int from "endereco_climba" where "tipo" = 'produto') as "enderecos",
@@ -186,17 +187,20 @@ export async function painelConteudo(f: FiltroConteudo = {}) {
         count(*) filter (where "produto_id" is null and not "sem_par" and "erro" is null and "lido_em" is not null and not "provavel")::int as "escolher"
       from "conteudo_climba"`) as unknown as Promise<{ enderecos: number; lidos: number; erros: number; ligados: number; semPar: number; provaveis: number; escolher: number }[]>,
   ]);
-  return { linhas, total, pagina, paginas: Math.max(1, Math.ceil(total / POR_PAGINA)), resumo, leitura: estadoLeitura() };
+  return { linhas, total, sugeridas, pagina, paginas: Math.max(1, Math.ceil(total / POR_PAGINA)), resumo, leitura: estadoLeitura() };
 }
 
 /** Busca de produto novo para a escolha manual (nome ou código). */
 export async function buscarProdutosNovos(q: string) {
-  const t = `%${q.trim().replace(/[%_\\]/g, (x) => "\\" + x)}%`;
   if (q.trim().length < 2) return [];
+  const like = (x: string) => `%${x.replace(/[%_\\]/g, (c) => "\\" + c)}%`;
+  // cada palavra em qualquer ordem no nome ("Camisa Jersey Feminina" acha "CAMISA JERSEY FURBO ... FEMININA"); ou o código inteiro
+  const palavras = q.trim().split(/\s+/).slice(0, 8);
+  const t = like(q.trim());
   return db()
     .select({ id: produto.id, nome: produto.nome, codigo: produto.codigo })
     .from(produto)
-    .where(or(ilike(produto.nome, t), ilike(produto.codigo, t), ilike(produto.codigoErp, t)))
+    .where(or(and(...palavras.map((p) => ilike(produto.nome, like(p)))), ilike(produto.codigo, t), ilike(produto.codigoErp, t)))
     .orderBy(asc(produto.nome))
     .limit(20);
 }
@@ -283,6 +287,22 @@ export async function confirmarProvaveis(u: Quem, ctx: Contexto) {
     .select({ climbaId: conteudoClimba.climbaId, produtoId: conteudoClimba.sugestaoId })
     .from(conteudoClimba)
     .where(and(isNull(conteudoClimba.produtoId), eq(conteudoClimba.semPar, false), isNull(conteudoClimba.erro), eq(conteudoClimba.provavel, true), isNotNull(conteudoClimba.sugestaoId)));
+  return ligar(
+    rs.map((r) => ({ climbaId: r.climbaId, produtoId: r.produtoId! })),
+    u,
+    ctx,
+  );
+}
+
+/**
+ * Confirma de uma vez as sugestões da aba "Para escolher" (as que têm sugestão), só as da busca, se houver.
+ * A equipe conferiu por amostra; dá para desfazer uma a uma na aba Ligadas.
+ */
+export async function confirmarSugestoes(q: string, u: Quem, ctx: Contexto) {
+  const rs = await db()
+    .select({ climbaId: conteudoClimba.climbaId, produtoId: conteudoClimba.sugestaoId })
+    .from(conteudoClimba)
+    .where(and(onde({ situacao: "escolher", q }), isNotNull(conteudoClimba.sugestaoId)));
   return ligar(
     rs.map((r) => ({ climbaId: r.climbaId, produtoId: r.produtoId! })),
     u,

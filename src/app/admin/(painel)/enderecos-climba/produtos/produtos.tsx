@@ -44,6 +44,7 @@ export function ProdutosLojaAntiga({
   leitura,
   filtro,
   total,
+  sugeridas,
   paginas,
 }: {
   linhas: Linha[];
@@ -51,6 +52,7 @@ export function ProdutosLojaAntiga({
   leitura: Dados["leitura"];
   filtro: Filtro;
   total: number;
+  sugeridas: number;
   paginas: number;
 }) {
   const router = useRouter();
@@ -90,6 +92,15 @@ export function ProdutosLojaAntiga({
       avisar(`${numero(r.ligados)} ligada(s) · ${numero(r.descricoes)} produto(s) ganharam a descrição · ${numero(r.nomes)} o nome`);
       router.refresh();
     });
+  const confirmarSugestoes = () => {
+    const onde = filtro.q ? ` da busca "${filtro.q}"` : "";
+    if (!window.confirm(`Confirmar as ${numero(sugeridas)} sugestões${onde} da aba Para escolher? Cada endereço antigo passa a ir para o produto sugerido. Dá para desfazer uma a uma na aba Ligadas.`)) return;
+    iniciar(async () => {
+      const r = await acoes.confirmarSugestoesLojaAntiga(filtro.q);
+      avisar(`${numero(r.ligados)} ligada(s) · ${numero(r.descricoes)} produto(s) ganharam a descrição · ${numero(r.nomes)} o nome`);
+      router.refresh();
+    });
+  };
   const recalcular = () =>
     iniciar(async () => {
       const r = await acoes.recalcularSugestoesLojaAntiga();
@@ -155,6 +166,11 @@ export function ProdutosLojaAntiga({
               </button>
             ))}
           </div>
+          {filtro.situacao === "escolher" && sugeridas > 0 && (
+            <Botao tamanho="card" disabled={pendente} onClick={confirmarSugestoes}>
+              Confirmar as {numero(sugeridas)} sugestões{filtro.q ? " da busca" : ""}
+            </Botao>
+          )}
           <form
             role="search"
             className="campo ml-auto flex h-10 min-w-[220px] items-center gap-2 rounded-xl px-3"

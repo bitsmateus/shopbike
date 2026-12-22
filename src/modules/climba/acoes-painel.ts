@@ -100,6 +100,14 @@ export async function confirmarProvaveisLojaAntiga() {
   return { ok: true as const, ...r };
 }
 
+/** Confirma as sugestões da aba "Para escolher" (só as da busca, se houver). */
+export async function confirmarSugestoesLojaAntiga(q: string) {
+  const u = await exigirUsuarioAcao("catalogo");
+  const r = await conteudo.confirmarSugestoes(z.string().max(200).parse(q ?? ""), u, await contexto());
+  revalidatePath(rotaConteudo);
+  return { ok: true as const, ...r };
+}
+
 export async function semParLojaAntiga(climbaId: number, semPar: boolean) {
   const u = await exigirUsuarioAcao("catalogo");
   const r = await conteudo.marcarSemPar(IdClimba.parse(climbaId), z.boolean().parse(semPar), u, await contexto());
