@@ -116,6 +116,8 @@ describe("produtos da loja antiga", () => {
       .insert(schema.conteudoClimba)
       .values(linhas.map((l) => ({ climbaId: l.climbaId, caminho: `/x-${l.climbaId}/p/${l.climbaId}`, nome: l.nome, lidoEm: new Date(), sugestaoId: l.sugestaoId, sugestaoNota: 60, provavel: false })));
 
+    // antes de ligar: ligar troca o nome em maiúsculas pelo da loja antiga
+    expect((await buscarProdutosNovos(`Camisa Jersey Feminina ${k}`)).map((p) => p.id)).toContain(produtoId);
     expect((await painelConteudo({ situacao: "escolher", q: `bicicleta ${k}` })).sugeridas).toBe(1);
     const r = await confirmarSugestoes(`bicicleta ${k}`, u, ctx);
     expect(r.ligados).toBe(1);
@@ -123,6 +125,5 @@ describe("produtos da loja antiga", () => {
     expect((await conteudo(base + 1)).produtoId).toBeNull(); // sem sugestão: fica
     expect((await conteudo(base + 2)).produtoId).toBeNull(); // fora da busca: fica
 
-    expect((await buscarProdutosNovos(`Camisa Jersey Feminina ${k}`)).map((p) => p.id)).toContain(produtoId);
   });
 });
